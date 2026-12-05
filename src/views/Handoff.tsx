@@ -28,6 +28,7 @@ export function HandoffView() {
   const kickoff = M.medianTimeToKickoff(accounts, p)
   const onTime = M.onTimeGoLive(accounts, p)
   const recentIncomplete = M.handoffsInWindow(accounts, p).filter((x) => x.handoff.completeness < 1)
+  const lead = filters.persona === 'leadership'
 
   return (
     <div className="stack">
@@ -45,9 +46,13 @@ export function HandoffView() {
             })
           }
         />
-        <Tile label="Time to accept, Handoff A" value={Number.isFinite(acceptA) ? `${acceptA.toFixed(1)} days` : '—'} foot="Sales → Onboarding, median" />
-        <Tile label="Time to accept, Handoff B" value={Number.isFinite(acceptB) ? `${acceptB.toFixed(1)} days` : '—'} foot="Onboarding → CSM, median" />
-        <Tile label="Time to kickoff" value={Number.isFinite(kickoff) ? `${Math.round(kickoff)} days` : '—'} foot="Signature → kickoff, median" />
+        {!lead && (
+          <>
+            <Tile label="Time to accept, Handoff A" value={Number.isFinite(acceptA) ? `${acceptA.toFixed(1)} days` : '—'} foot="Sales → Onboarding, median" />
+            <Tile label="Time to accept, Handoff B" value={Number.isFinite(acceptB) ? `${acceptB.toFixed(1)} days` : '—'} foot="Onboarding → CSM, median" />
+            <Tile label="Time to kickoff" value={Number.isFinite(kickoff) ? `${Math.round(kickoff)} days` : '—'} foot="Signature → kickoff, median" />
+          </>
+        )}
         <Tile
           label="Time to value"
           value={ttv.n ? `${Math.round(ttv.days)} days` : '—'}
@@ -57,16 +62,22 @@ export function HandoffView() {
       </div>
 
       <CompletenessTrend />
-      <div className="grid grid-2">
-        <ItemCard kind="A" />
-        <ItemCard kind="B" />
-      </div>
-      <div className="grid grid-2">
-        <OutcomeCard />
-        <SenderCard />
-      </div>
-      <OnboardingProjects />
-      <PromisesCard />
+      {lead ? (
+        <HandoffProof />
+      ) : (
+        <>
+          <div className="grid grid-2">
+            <ItemCard kind="A" />
+            <ItemCard kind="B" />
+          </div>
+          <div className="grid grid-2">
+            <OutcomeCard />
+            <SenderCard />
+          </div>
+          <OnboardingProjects />
+          <PromisesCard />
+        </>
+      )}
     </div>
   )
 }
@@ -276,6 +287,29 @@ function PromisesCard() {
         noteLabel="Overdue"
         note={(a) => a.promises.filter((p) => p.status === 'Overdue').map((p) => `${p.text} (due ${fmtDate(p.dueDay)})`).join('; ')}
       />
+    </Card>
+  )
+}
+
+/** Leadership version of "does a complete handoff matter?": two numbers, no table. */
+function HandoffProof() {
+  const { accounts } = useAppState()
+  const o = M.outcomeByHandoffQuality(accounts)
+  const Stat = ({ label, good, bad, fmt }: { label: string; good: number; bad: number; fmt: (v: number) => string }) => (
+    <div className="proof-stat">
+      <div className="tile-label">{label}</div>
+      <div className="proof-row">
+        <span><span className="tile-value num">{fmt(good)}</span> <span className="muted small">complete handoff</span></span>
+        <span><span className="tile-value num danger">{fmt(bad)}</span> <span className="muted small">incomplete</span></span>
+      </div>
+    </div>
+  )
+  return (
+    <Card title="Why complete handoffs matter" sub={`${o.complete.accounts} accounts with both handoffs complete, against ${o.incomplete.accounts} with something missing`}>
+      <div className="grid grid-2">
+        <Stat label="At risk 90 days after go-live" good={o.complete.atRiskAt90} bad={o.incomplete.atRiskAt90} fmt={(v) => fmtPct(v)} />
+        <Stat label="Median time to value" good={o.complete.medianTtv} bad={o.incomplete.medianTtv} fmt={(v) => `${v} days`} />
+      </div>
     </Card>
   )
 }

@@ -4,7 +4,7 @@ import * as M from '../data/metrics.ts'
 import { useAppState } from '../state.tsx'
 import { fmtMoney, fmtPct, fmtRelDays, plural } from '../format.ts'
 import { Card, Delta, Pill, Tile, MiniBar } from '../components/ui.tsx'
-import { HealthTrendChart } from '../components/charts.tsx'
+import { actionStatus, riskReason } from '../components/actionStatus.ts'
 import { SignalRows, sortForAttention } from '../components/signals.tsx'
 import { AccountTable } from '../components/AccountTable.tsx'
 
@@ -230,20 +230,6 @@ function Journey() {
   )
 }
 
-function HealthCard() {
-  const { accounts } = useAppState()
-  const data = M.healthTrend(accounts)
-  return (
-    <Card
-      title="Health distribution over time"
-      sub="Active accounts by health band, weekly"
-      table={{ head: ['Week', 'Healthy', 'Watch', 'At risk'], rows: data.map((d) => [d.week, d.Healthy, d.Watch, d['At risk']]) }}
-    >
-      <HealthTrendChart data={data} />
-    </Card>
-  )
-}
-
 function NeedsAttention({ overdueOnly = false }: { overdueOnly?: boolean }) {
   const { signals, setTab } = useAppState()
   const list = sortForAttention(signals).filter((s) => !overdueOnly || s.dueDay < 0)
@@ -263,11 +249,23 @@ function LeadershipBody() {
   return (
     <>
       <Journey />
-      <div className="grid grid-2">
-        <NeedsAttention />
-        <HealthCard />
-      </div>
+      <TopAtRisk />
     </>
+  )
+}
+
+/** Leadership sees only the five largest at-risk accounts and whether someone is acting on each. */
+function TopAtRisk() {
+  const { accounts, signals, setTab } = useAppState()
+  const atRisk = M.activeAccounts(accounts).filter(M.isAtRisk)
+  return (
+    <Card
+      title="Largest accounts at risk"
+      sub={`Top 5 of ${plural(atRisk.length, 'account')} at risk (${fmtMoney(M.totalArr(atRisk))} ARR), and whether anyone is acting on each`}
+      actions={<button className="btn" onClick={() => setTab('signals')}>Risk signals</button>}
+    >
+      <AccountTable accounts={atRisk} limit={5} defaultSort="arr" compact noteLabel="Action" note={(a) => `${riskReason(a)} · ${actionStatus(a, signals)}`} />
+    </Card>
   )
 }
 

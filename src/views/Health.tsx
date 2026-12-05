@@ -3,7 +3,7 @@
 import { HEALTH_PART_LABELS, HEALTH_WEIGHTS, healthBand, type Account, type HealthParts } from '../data/generate.ts'
 import * as M from '../data/metrics.ts'
 import { useAppState } from '../state.tsx'
-import { fmtPct, plural } from '../format.ts'
+import { fmtMoney, fmtPct, plural } from '../format.ts'
 import { Card, Delta, MiniBar, Tile } from '../components/ui.tsx'
 import { HealthTrendChart, Legend } from '../components/charts.tsx'
 import { AccountTable } from '../components/AccountTable.tsx'
@@ -21,7 +21,8 @@ const moveNote = (a: Account) => {
 }
 
 export function HealthView() {
-  const { accounts, openList } = useAppState()
+  const { accounts, filters, openList } = useAppState()
+  const lead = filters.persona === 'leadership'
   const live = M.activeAccounts(accounts)
   const trend = M.healthTrend(accounts)
   const avg = Math.round(M.ratio(M.sum(live.map((a) => a.health)), live.length))
@@ -33,6 +34,46 @@ export function HealthView() {
 
   const drops = live.filter((a) => M.healthChange4w(a) <= -5).sort((a, b) => M.healthChange4w(a) - M.healthChange4w(b))
   const gains = live.filter((a) => M.healthChange4w(a) >= 5).sort((a, b) => M.healthChange4w(b) - M.healthChange4w(a))
+
+  const trendCard = (
+    <Card
+      title="Health over time"
+      sub="Active accounts in each health band, weekly"
+      table={{ head: ['Week', 'Healthy', 'Watch', 'At risk'], rows: trend.map((t) => [t.week, t.Healthy, t.Watch, t['At risk']]) }}
+    >
+      <HealthTrendChart data={trend} />
+      {lead && <ScoreCheck />}
+    </Card>
+  )
+
+  if (lead) {
+    return (
+      <div className="stack">
+        <div className="tiles">
+          <Tile
+            label="Healthy (70+)"
+            value={fmtPct(M.ratio(M.totalArr(healthy), M.totalArr(live)))}
+            foot={`of ARR · ${plural(healthy.length, 'account')}`}
+            onClick={() => openList({ title: 'Healthy accounts', subtitle: 'Health score 70 or above', accounts: healthy })}
+          />
+          <Tile
+            label="ARR with health under 50"
+            value={fmtMoney(M.totalArr(atRisk))}
+            danger
+            foot={plural(atRisk.length, 'account')}
+            onClick={() => openList({ title: 'At-risk accounts', subtitle: 'Health score under 50', accounts: atRisk, note: (a) => `Weakest: ${weakestPart(a)}` })}
+          />
+          <Tile
+            label="Newly under 50"
+            value={fmtMoney(M.totalArr(newlyRed))}
+            foot={`${plural(newlyRed.length, 'account')} crossed under 50 in 4 weeks`}
+            onClick={() => openList({ title: 'Newly at risk', subtitle: 'Were 50 or above 4 weeks ago, under 50 now', accounts: newlyRed, note: moveNote })}
+          />
+        </div>
+        {trendCard}
+      </div>
+    )
+  }
 
   return (
     <div className="stack">
@@ -67,13 +108,7 @@ export function HealthView() {
         />
       </div>
 
-      <Card
-        title="Health over time"
-        sub="Active accounts in each health band, weekly"
-        table={{ head: ['Week', 'Healthy', 'Watch', 'At risk'], rows: trend.map((t) => [t.week, t.Healthy, t.Watch, t['At risk']]) }}
-      >
-        <HealthTrendChart data={trend} />
-      </Card>
+      {trendCard}
 
       <div className="grid grid-2">
         <Card title="Biggest drops" sub={`Down 5+ points in 4 weeks: ${plural(drops.length, 'account')}`}>
@@ -173,5 +208,19 @@ function BacktestCard() {
         A useful signal is red often before losses and rarely before renewals. Logins alone barely separate the two, which is why the score weights usage depth, not logins.
       </p>
     </Card>
+  )
+}
+
+/** One line for leadership: does the score's strongest signal separate losses from renewals? */
+function ScoreCheck() {
+  const { accounts } = useAppState()
+  const bt = M.healthBacktest(accounts)
+  if (!bt.lost || !bt.kept) return null
+  const best = [...bt.rows].sort((a, b) => b.lost - b.kept - (a.lost - a.kept))[0]
+  return (
+    <p className="small muted" style={{ marginTop: 10 }}>
+      Does the score predict? Over the last 12 months, “{best.signal.toLowerCase()}” was red 90 days before {fmtPct(best.lost)} of the {bt.lost} losses and
+      downsells, against {fmtPct(best.kept)} of the {bt.kept} renewals.
+    </p>
   )
 }

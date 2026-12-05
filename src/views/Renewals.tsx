@@ -19,7 +19,8 @@ const CP_TONE: Record<Checkpoint['status'], Tone> = { Done: 'good', 'Done late':
 const CP_NAME: Record<Checkpoint['t'], string> = { 120: 'Value review', 90: 'Exec sponsor', 60: 'Proposal', 30: 'Signature' }
 
 export function RenewalsView() {
-  const { accounts, openList } = useAppState()
+  const { accounts, filters, openList } = useAppState()
+  const lead = filters.persona === 'leadership'
   const now = M.retentionAt(accounts, 24)
   const before = M.retentionAt(accounts, 21)
   const fc = M.renewalForecast(accounts, 180)
@@ -34,21 +35,23 @@ export function RenewalsView() {
         <Tile label="GRR (last 12 months)" value={fmtPct(now.grr, 1)} foot={<Delta value={(now.grr - before.grr) * 100} suffix="vs 3 months ago" />} />
         <Tile label="NRR (last 12 months)" value={fmtPct(now.nrr, 1)} foot={<Delta value={(now.nrr - before.nrr) * 100} suffix="vs 3 months ago" />} />
         <Tile label="Logo churn" value={fmtPct(M.logoChurn(accounts), 1)} foot="Customers 12 months ago who left" />
-        <Tile
-          label="Renewing, next 180 days"
-          value={fmtMoney(fc.renewing)}
-          foot={plural(fc.accounts, 'account')}
-          onClick={() =>
-            openList({
-              title: 'Renewing in the next 180 days',
-              subtitle: 'Sorted by renewal date',
-              accounts: [...upcoming].sort((a, b) => a.renewalDay! - b.renewalDay!),
-              note: (a) => `${a.forecast} · ${fmtRelDays(a.renewalDay!)}`,
-            })
-          }
-        />
-        <Tile label="Risk-adjusted forecast" value={fmtMoney(fc.riskAdjusted)} foot={`${fmtPct(M.ratio(fc.riskAdjusted, fc.renewing))} of renewing ARR`} />
-        <Tile label="Checkpoints on time" value={fmtPct(checkpointRate)} foot="Renewal checkpoints done by their date" />
+        {!lead && (
+          <Tile
+            label="Renewing, next 180 days"
+            value={fmtMoney(fc.renewing)}
+            foot={plural(fc.accounts, 'account')}
+            onClick={() =>
+              openList({
+                title: 'Renewing in the next 180 days',
+                subtitle: 'Sorted by renewal date',
+                accounts: [...upcoming].sort((a, b) => a.renewalDay! - b.renewalDay!),
+                note: (a) => `${a.forecast} · ${fmtRelDays(a.renewalDay!)}`,
+              })
+            }
+          />
+        )}
+        <Tile label="Risk-adjusted forecast" value={fmtMoney(fc.riskAdjusted)} foot={`${fmtPct(M.ratio(fc.riskAdjusted, fc.renewing))} of ${fmtMoney(fc.renewing)} renewing in 180 days`} />
+        {!lead && <Tile label="Checkpoints on time" value={fmtPct(checkpointRate)} foot="Renewal checkpoints done by their date" />}
       </div>
 
       <Card
@@ -80,10 +83,14 @@ export function RenewalsView() {
         />
       </Card>
 
-      <div className="grid grid-2">
-        <CheckpointCard />
+      {lead ? (
         <ChurnCard />
-      </div>
+      ) : (
+        <div className="grid grid-2">
+          <CheckpointCard />
+          <ChurnCard />
+        </div>
+      )}
     </div>
   )
 }

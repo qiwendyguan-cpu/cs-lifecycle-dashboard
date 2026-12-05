@@ -7,6 +7,7 @@ import { ACCOUNT_BY_ID, useAppState } from '../state.tsx'
 import { fmtMoney, fmtPct, fmtRelDays, plural, signalDeadline } from '../format.ts'
 import { BarList, Card, MiniBar, Pill, Segmented, Select, SimpleTable, Tile } from '../components/ui.tsx'
 import { SIGNAL_TONE, sortForAttention } from '../components/signals.tsx'
+import { AccountTable } from '../components/AccountTable.tsx'
 
 type View = 'open' | 'overdue' | 'recent'
 const STATUS_TONE = { Open: 'warning', Responded: 'accent', Saved: 'good', Resolved: 'good', Lost: 'critical' } as const
@@ -20,6 +21,28 @@ export function SignalsView() {
   const open = signals.filter((s) => s.status === 'Open')
   const overdue = open.filter(M.isOverdue)
   const covered = accounts.filter((a) => signals.some((s) => s.accountId === a.id && (s.status === 'Open' || s.status === 'Responded')))
+
+  if (filters.persona === 'leadership') {
+    const overdueAccts = accountsOf(overdue)
+    return (
+      <div className="stack">
+        <div className="tiles">
+          <Tile
+            label="ARR with an overdue signal"
+            value={fmtMoney(M.totalArr(overdueAccts))}
+            danger={overdue.length > 0}
+            foot={`${plural(overdueAccts.length, 'account')} past the response deadline`}
+            onClick={() => openList({ title: 'Overdue signals', subtitle: 'Past the response deadline with no answer', accounts: overdueAccts, note: (a) => noteFor(a.id, overdue) })}
+          />
+          <Tile label="Answered on time" value={fmtPct(winStats.onTime)} foot={`Signals raised in the last ${p} days`} />
+          <Tile label="Save rate" value={fmtPct(stats.saveRate)} foot="Save actions closed in 12 months" />
+        </div>
+        <Card title="Largest overdue accounts" sub="Top 5 by ARR, with the signal, the action and who owns it">
+          <AccountTable accounts={overdueAccts} limit={5} defaultSort="arr" compact noteLabel="Overdue signal" note={(a) => overdue.filter((s) => s.accountId === a.id).map((s) => `${s.type} · ${s.action.toLowerCase()} (${s.owner}), ${signalDeadline(s).text.toLowerCase()}`).join('; ')} />
+        </Card>
+      </div>
+    )
+  }
 
   return (
     <div className="stack">

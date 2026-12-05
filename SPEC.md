@@ -171,6 +171,19 @@ Signal status: Open → Responded → Closed (Saved / Lost / Resolved). Overdue 
 | **CSM Manager** | Which CSMs, senders and accounts need my help this week? | Team comparison table (book size, health, overdue signals, checkpoint completion); handoff quality by sender; capacity vs. benchmarks |
 | **My book** (pick one CSM) | What do I need to do today? | Filtered to one CSM; Overview becomes a worklist (overdue signals, handoffs to accept, renewals due, accounts with no contact in 30+ days) |
 
+**Leadership view rule (applies to every tab and every later phase).** The leadership view shows only what a Head of CS reviews: at most 4 headline numbers per tab, stated in ARR where possible; one or two charts, each against a trend or benchmark (Renewals has three); and at most a top-5 exception list showing who owns each item. Item breakdowns, sender tables, signal feeds, rule tables and long account lists appear only in the CS Manager and My book views. Nothing is removed from the product; it sits in the view of the person who acts on it.
+
+| Tab | Leadership sees |
+|---|---|
+| Overview | 6 headline tiles; customer journey with handoff gates; top 5 at-risk accounts by ARR with action status |
+| Handoff and onboarding | Complete handoffs, time to value, on-time go-live; completeness trend; complete vs incomplete handoff outcomes (two numbers) |
+| Adoption | Median license utilization; ARR under 40% utilization; ARR by utilization band |
+| Health | % of ARR healthy; ARR with health under 50; ARR newly under 50; health over time with a one-line score check |
+| Risk signals | ARR with an overdue signal; answered on time; save rate; top 5 overdue accounts by ARR |
+| Renewals | GRR, NRR, logo churn, risk-adjusted forecast; retention vs benchmark; renewals by month by forecast; churn reasons |
+| Expansion | Expansion ARR, open pipeline, CSM-sourced share; ARR bridge |
+| Accounts | Same for every persona (a lookup tool) |
+
 ## 11. Screens
 
 Global row: persona switcher · Segment · Region · CSM · Period. Every number on the page reflects the same filters.
@@ -246,3 +259,4 @@ Use 3–5 headline figures at most, cite the original studies, and mark vendor r
 |---|---|---|
 | 4 Dec 2026 | "90-day churn" replaced by "% At risk 90 days after go-live" and "churn at first renewal" | Contracts are annual, so churn can't happen within 90 days |
 | 4 Dec 2026 | Integration stall threshold is day 30 for Enterprise (day 14 for others) | Enterprise onboarding plans run ~90 days, so day 14 would flag almost every project |
+| 4 Dec 2026 | Leadership view trimmed to the numbers and charts a Head of CS reviews; detail moved to the CS Manager view (§10) | Reviewer feedback: the leadership tabs were too dense to digest |
