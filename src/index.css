@@ -12,3 +12,14 @@ body { margin: 0; }
 .placeholder h1 { font-size: 24px; font-weight: 500; margin: 0 0 12px; }
 .muted { color: #666; }
 @media (prefers-color-scheme: dark) { .muted { color: #9c9c9c; } }
+
+.check { max-width: 860px; margin: 40px auto; padding: 0 24px 80px; line-height: 1.5; font-size: 14px; }
+.check h1 { font-size: 22px; font-weight: 500; margin: 0 0 6px; }
+.check h2 { font-size: 16px; font-weight: 500; margin: 32px 0 8px; }
+.check table { width: 100%; border-collapse: collapse; margin: 8px 0 16px; font-variant-numeric: tabular-nums; }
+.check th { text-align: left; font-weight: 500; color: #666; font-size: 12px; border-bottom: 1px solid #c2c2c2; padding: 6px 8px; }
+.check td { border-bottom: 1px solid #e7e7e7; padding: 6px 8px; white-space: pre; }
+@media (prefers-color-scheme: dark) {
+  .check th { color: #9c9c9c; border-color: #474747; }
+  .check td { border-color: #303030; }
+}

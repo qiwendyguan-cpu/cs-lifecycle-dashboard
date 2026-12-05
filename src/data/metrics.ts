@@ -1,0 +1,284 @@
+// Every metric in SPEC §6, written once. Screens only call these functions, so a
+// definition change happens in one place.
+import {
+  type Account, type Signal, type Handoff, type Forecast,
+  healthBand, dateOf, monthStartDay, MONTH_LABELS, WEEK_LABELS, FEATURES, SIGNAL_RULES,
+  HANDOFF_A_ITEMS, HANDOFF_B_ITEMS, AES, ONBOARDING_SPECIALISTS, CSMS,
+} from './generate.ts'
+
+// ---------- helpers ----------
+export const sum = (xs: number[]) => xs.reduce((a, b) => a + b, 0)
+export const median = (xs: number[]) => {
+  if (!xs.length) return 0
+  const s = [...xs].sort((a, b) => a - b)
+  const mid = Math.floor(s.length / 2)
+  return s.length % 2 ? s[mid] : (s[mid - 1] + s[mid]) / 2
+}
+const ratio = (a: number, b: number) => (b ? a / b : 0)
+export const activeAccounts = (accts: Account[]) => accts.filter((a) => a.stage !== 'Churned')
+export const utilization = (a: Account) => ratio(a.activeSeats, a.seats)
+
+// ---------- retention ----------
+/** NRR and GRR over the 12 months ending at history month m (24 = now). */
+export function retentionAt(accts: Account[], m = 24) {
+  const base = accts.filter((a) => a.arrHistory[m - 12] > 0)
+  const start = sum(base.map((a) => a.arrHistory[m - 12]))
+  return {
+    nrr: ratio(sum(base.map((a) => a.arrHistory[m])), start),
+    grr: ratio(sum(base.map((a) => Math.min(a.arrHistory[m], a.arrHistory[m - 12]))), start),
+  }
+}
+export function retentionTrend(accts: Account[]) {
+  return Array.from({ length: 13 }, (_, i) => {
+    const m = 12 + i
+    const r = retentionAt(accts, m)
+    return { month: MONTH_LABELS[m], NRR: +(r.nrr * 100).toFixed(1), GRR: +(r.grr * 100).toFixed(1) }
+  })
+}
+export function logoChurn(accts: Account[]) {
+  const base = accts.filter((a) => a.arrHistory[12] > 0)
+  return ratio(base.filter((a) => a.arrHistory[24] === 0).length, base.length)
+}
+export function arrBridge(accts: Account[]) {
+  let start = 0, newLogo = 0, expansion = 0, contraction = 0, churn = 0
+  for (const a of accts) {
+    const then = a.arrHistory[12]
+    const now = a.arrHistory[24]
+    start += then
+    if (then === 0) newLogo += now
+    else if (now === 0) churn += then
+    else if (now > then) expansion += now - then
+    else contraction += then - now
+  }
+  return { start, newLogo, expansion, contraction, churn, end: start + newLogo + expansion - contraction - churn }
+}
+export const totalArr = (accts: Account[]) => sum(accts.map((a) => a.arr))
+
+// ---------- risk ----------
+export const isAtRisk = (a: Account) =>
+  a.stage !== 'Churned' && (a.health < 50 || a.forecast === 'At risk' || a.forecast === 'Churn expected')
+export const arrAtRisk = (accts: Account[]) => sum(accts.filter(isAtRisk).map((a) => a.arr))
+
+// ---------- handoffs ----------
+export function handoffsInWindow(accts: Account[], days = 90) {
+  const out: { account: Account; handoff: Handoff }[] = []
+  for (const a of accts) {
+    for (const h of [a.handoffA, a.handoffB]) {
+      if (h && h.acceptedDay !== null && h.sentDay >= -days) out.push({ account: a, handoff: h })
+    }
+  }
+  return out
+}
+/** % of handoffs (A and B) accepted in the window with every required item filled. */
+export function completeHandoffRate(accts: Account[], days = 90, kind?: 'A' | 'B') {
+  const hs = handoffsInWindow(accts, days).filter((x) => !kind || x.handoff.kind === kind)
+  return ratio(hs.filter((x) => x.handoff.completeness === 1).length, hs.length)
+}
+/** % complete for accepted handoffs sent between fromDay and toDay (day offsets, negative = past). */
+export function completeHandoffRateBetween(accts: Account[], fromDay: number, toDay: number) {
+  const hs = accts
+    .flatMap((a) => [a.handoffA, a.handoffB])
+    .filter((h): h is Handoff => !!h && h.acceptedDay !== null && h.sentDay >= fromDay && h.sentDay < toDay)
+  return { rate: ratio(hs.filter((h) => h.completeness === 1).length, hs.length), n: hs.length }
+}
+/** Monthly % of complete handoffs over the last 12 months: answers "is the handoff problem getting better?" */
+export function handoffCompletenessTrend(accts: Account[]) {
+  return Array.from({ length: 12 }, (_, i) => {
+    const m = 12 + i // the last 12 full months (month 24, the current month, has just started)
+    const r = completeHandoffRateBetween(accts, monthStartDay(m), monthStartDay(m + 1))
+    return { month: MONTH_LABELS[m], complete: +(r.rate * 100).toFixed(1), n: r.n }
+  })
+}
+export function completenessByItem(accts: Account[], kind: 'A' | 'B', days = 365) {
+  const labels = kind === 'A' ? HANDOFF_A_ITEMS : HANDOFF_B_ITEMS
+  const hs = handoffsInWindow(accts, days).filter((x) => x.handoff.kind === kind)
+  return labels.map((item, i) => ({ item, pct: ratio(hs.filter((x) => x.handoff.items[i]).length, hs.length) }))
+}
+export function completenessBySender(accts: Account[], days = 365) {
+  const hs = handoffsInWindow(accts, days)
+  return [...AES, ...ONBOARDING_SPECIALISTS].map((s) => {
+    const mine = hs.filter((x) => x.handoff.sender === s.name)
+    return {
+      sender: s.name,
+      role: s.role,
+      handoffs: mine.length,
+      complete: ratio(mine.filter((x) => x.handoff.completeness === 1).length, mine.length),
+      avgCompleteness: ratio(sum(mine.map((x) => x.handoff.completeness)), mine.length),
+    }
+  })
+}
+export function medianTimeToAccept(accts: Account[], days = 365) {
+  return median(handoffsInWindow(accts, days).map((x) => x.handoff.acceptedDay! - x.handoff.sentDay))
+}
+export function medianTimeToKickoff(accts: Account[], days = 365) {
+  return median(accts.filter((a) => a.closeDay >= -days && a.onboarding.kickoffDay <= -a.closeDay).map((a) => a.onboarding.kickoffDay))
+}
+
+// ---------- onboarding ----------
+/** Accounts that went live in the last `days` days. */
+const recentGoLives = (accts: Account[], days: number) =>
+  accts.filter((a) => a.onboarding.goLiveDay !== null && a.closeDay + a.onboarding.goLiveDay >= -days)
+export const medianTtv = (accts: Account[], days = 180) => median(recentGoLives(accts, days).map((a) => a.onboarding.goLiveDay!))
+export function onTimeGoLive(accts: Account[], days = 180) {
+  const xs = recentGoLives(accts, days)
+  return ratio(xs.filter((a) => a.onboarding.goLiveDay! <= a.onboarding.plannedGoLiveDay).length, xs.length)
+}
+export function ttvByCohort(accts: Account[]) {
+  // Median TTV by contract-signed quarter, last 6 quarters that have go-lives
+  const groups = new Map<string, { sort: number; xs: number[] }>()
+  for (const a of accts) {
+    if (a.onboarding.goLiveDay === null) continue
+    const d = dateOf(a.closeDay)
+    const sortKey = d.getFullYear() * 4 + Math.floor(d.getMonth() / 3)
+    const label = `Q${Math.floor(d.getMonth() / 3) + 1} ${d.getFullYear()}`
+    if (!groups.has(label)) groups.set(label, { sort: sortKey, xs: [] })
+    groups.get(label)!.xs.push(a.onboarding.goLiveDay)
+  }
+  return [...groups.entries()]
+    .sort(([, a], [, b]) => a.sort - b.sort)
+    .slice(-6)
+    .map(([cohort, g]) => ({ cohort, days: Math.round(median(g.xs)), n: g.xs.length }))
+}
+
+/** SPEC §6 "Outcome by handoff quality" (see change log: annual contracts). */
+export function outcomeByHandoffQuality(accts: Account[]) {
+  const groups = { complete: [] as Account[], incomplete: [] as Account[] }
+  for (const a of accts) {
+    const complete = a.handoffA.completeness === 1 && (a.handoffB ? a.handoffB.completeness === 1 : true)
+    groups[complete ? 'complete' : 'incomplete'].push(a)
+  }
+  const summarize = (xs: Account[]) => {
+    const live = xs.filter((a) => a.onboarding.goLiveDay !== null)
+    const at90 = xs.filter((a) => a.healthAt90 !== null)
+    const firstRenewals = xs.flatMap((a) => a.renewals.filter((r) => r.first))
+    return {
+      accounts: xs.length,
+      medianTtv: Math.round(median(live.map((a) => a.onboarding.goLiveDay!))),
+      atRiskAt90: ratio(at90.filter((a) => a.healthAt90! < 50).length, at90.length),
+      firstRenewalChurn: ratio(firstRenewals.filter((r) => r.outcome === 'Churned').length, firstRenewals.length),
+      firstRenewals: firstRenewals.length,
+    }
+  }
+  return { complete: summarize(groups.complete), incomplete: summarize(groups.incomplete) }
+}
+export function overduePromises(accts: Account[]) {
+  const xs = activeAccounts(accts).filter((a) => a.promises.some((p) => p.status === 'Overdue'))
+  return { accounts: xs.length, arr: totalArr(xs), promises: sum(xs.map((a) => a.promises.filter((p) => p.status === 'Overdue').length)) }
+}
+
+// ---------- adoption ----------
+export function utilizationBuckets(accts: Account[]) {
+  const live = activeAccounts(accts).filter((a) => a.onboarding.goLiveDay !== null)
+  const buckets: [string, number, number][] = [['Under 40%', 0, 0.4], ['40–60%', 0.4, 0.6], ['60–80%', 0.6, 0.8], ['80–95%', 0.8, 0.95], ['95%+', 0.95, 9]]
+  return buckets.map(([bucket, lo, hi]) => ({ bucket, accounts: live.filter((a) => utilization(a) >= lo && utilization(a) < hi).length }))
+}
+export function featureAdoption(accts: Account[]) {
+  const live = activeAccounts(accts).filter((a) => a.onboarding.goLiveDay !== null)
+  return FEATURES.map((feature, i) => ({ feature, pct: ratio(live.filter((a) => a.features[i]).length, live.length) }))
+}
+export const featureBreadth = (a: Account) => a.features.filter(Boolean).length
+
+// ---------- health ----------
+export function healthTrend(accts: Account[]) {
+  const live = activeAccounts(accts)
+  return WEEK_LABELS.map((week, w) => {
+    const row = { week, Healthy: 0, Watch: 0, 'At risk': 0 }
+    for (const a of live) row[healthBand(a.healthWeekly[w])]++
+    return row
+  })
+}
+/** SPEC §7 back-test: share of renewals in the last 12 months where each signal was red 90 days before. */
+export function healthBacktest(accts: Account[]) {
+  const events = accts.flatMap((a) => a.renewals.filter((r) => r.day >= -365 && r.day <= 0))
+  const lost = events.filter((e) => e.outcome === 'Churned' || e.outcome === 'Downsold')
+  const kept = events.filter((e) => e.outcome === 'Renewed' || e.outcome === 'Expanded')
+  const signals = ['Usage drop >25%', 'Utilization <40%', 'Champion change', 'Open P1 escalation', 'Late payment', 'Logins down (logins only)']
+  return {
+    lost: lost.length,
+    kept: kept.length,
+    rows: signals.map((s) => ({
+      signal: s,
+      lost: ratio(lost.filter((e) => e.redAt90.includes(s)).length, lost.length),
+      kept: ratio(kept.filter((e) => e.redAt90.includes(s)).length, kept.length),
+    })),
+  }
+}
+
+// ---------- risk signals ----------
+export const isOverdue = (s: Signal) => s.status === 'Open' && s.dueDay < 0
+export function signalStats(signals: Signal[], accts: Account[]) {
+  const ids = new Set(accts.map((a) => a.id))
+  const mine = signals.filter((s) => ids.has(s.accountId))
+  const open = mine.filter((s) => s.status === 'Open')
+  const responded = mine.filter((s) => s.respondedDay !== null)
+  const due = mine.filter((s) => s.respondedDay !== null || s.dueDay < 0)
+  const closedSave = mine.filter((s) => s.status === 'Saved' || s.status === 'Lost')
+  const openIds = new Set(mine.filter((s) => s.status === 'Open' || s.status === 'Responded').map((s) => s.accountId))
+  return {
+    total: mine.length,
+    open: open.length,
+    overdue: open.filter(isOverdue).length,
+    onTime: ratio(responded.filter((s) => s.respondedDay! <= s.dueDay).length, due.length),
+    saveRate: ratio(closedSave.filter((s) => s.status === 'Saved').length, closedSave.length),
+    arrCovered: totalArr(accts.filter((a) => openIds.has(a.id))),
+  }
+}
+export function saveRateByAction(signals: Signal[]) {
+  const actions = [...new Set(SIGNAL_RULES.filter((r) => r.save).map((r) => r.action))]
+  return actions
+    .map((action) => {
+      const closed = signals.filter((s) => s.action === action && (s.status === 'Saved' || s.status === 'Lost'))
+      return { action, closed: closed.length, rate: ratio(closed.filter((s) => s.status === 'Saved').length, closed.length) }
+    })
+    .filter((r) => r.closed > 0)
+    .sort((a, b) => b.rate - a.rate)
+}
+
+// ---------- renewals ----------
+export const FORECAST_WEIGHT: Record<Forecast, number> = { Committed: 0.95, Likely: 0.8, 'At risk': 0.5, 'Churn expected': 0.1 }
+export function renewalForecast(accts: Account[], days = 180) {
+  const xs = activeAccounts(accts).filter((a) => a.renewalDay !== null && a.renewalDay <= days && a.forecast)
+  return { renewing: totalArr(xs), riskAdjusted: sum(xs.map((a) => a.arr * FORECAST_WEIGHT[a.forecast!])), accounts: xs.length }
+}
+export function checkpointOnTime(accts: Account[]) {
+  const cps = activeAccounts(accts).flatMap((a) => a.checkpoints).filter((c) => c.dueDay <= 0)
+  return ratio(cps.filter((c) => c.status === 'Done').length, cps.length)
+}
+
+// ---------- expansion ----------
+export function expansionPipeline(accts: Account[]) {
+  const opps = activeAccounts(accts).flatMap((a) => a.opportunities)
+  const bySource = ['CSM-sourced', 'Product signal', 'Customer request'].map((source) => ({
+    source,
+    amount: sum(opps.filter((o) => o.source === source).map((o) => o.amount)),
+  }))
+  return { total: sum(opps.map((o) => o.amount)), count: opps.length, bySource }
+}
+
+// ---------- team ----------
+export const BOOK_BENCHMARK = { 'High-touch': 22, 'Mid-touch': 49, Pooled: 144 } as const
+export function csmBooks(accts: Account[], signals: Signal[]) {
+  return CSMS.map((c) => {
+    const book = activeAccounts(accts).filter((a) => a.csm === c.name)
+    const s = signalStats(signals, book)
+    return {
+      csm: c.name,
+      coverage: c.coverage,
+      accounts: book.length,
+      arr: totalArr(book),
+      avgHealth: Math.round(ratio(sum(book.map((a) => a.health)), book.length)),
+      atRisk: book.filter(isAtRisk).length,
+      overdueSignals: s.overdue,
+      benchmark: BOOK_BENCHMARK[c.coverage],
+    }
+  })
+}
+
+// ---------- formatting ----------
+export const fmtMoney = (n: number) => {
+  const abs = Math.abs(n)
+  if (abs >= 1e6) return `$${(n / 1e6).toFixed(1)}M`
+  if (abs >= 1e3) return `$${Math.round(n / 1e3)}K`
+  return `$${Math.round(n)}`
+}
+export const fmtPct = (x: number, digits = 0) => `${(x * 100).toFixed(digits)}%`

@@ -107,7 +107,7 @@ Each handoff is a record with these items, a sender, a receiver, a sent time and
 | Time to kickoff | Days from close-won to kickoff meeting | Handoff |
 | Time to value (TTV) | Days from close-won to go-live. The median is shown. | Overview, Handoff |
 | On-time go-live | % of go-lives on or before the planned date | Handoff |
-| Outcome by handoff quality | TTV and 90-day churn for complete vs. incomplete handoffs | Handoff |
+| Outcome by handoff quality | For complete vs. incomplete handoffs: median TTV, % of accounts At risk 90 days after go-live, and churn rate at first renewal (contracts are annual, so churn can only happen at renewal) | Handoff |
 | Overdue promises | Count and ARR of accounts with a Handoff A promise past its due date | Handoff, Health |
 | License utilization | Active seats in the last 30 days ÷ licensed seats | Adoption |
 | Feature breadth | Key features used, out of 8 | Adoption |
@@ -142,7 +142,7 @@ The score is transparent: the parts are always shown, not only the total.
 |---|---|---|---|---|
 | Handoff A incomplete | Required items missing 2 business days after close | **AE** | 48h | Complete handoff |
 | Handoff B incomplete | Required items missing 5 business days after go-live | **Onboarding Specialist** | 48h | Complete handoff |
-| Onboarding stalled | No integration live by day 14, or any milestone 14+ days late | Onboarding Specialist | 48h | Unblock implementation |
+| Onboarding stalled | No integration live by day 14 of onboarding (SMB, Mid-Market) or day 30 (Enterprise), or any milestone 14+ days late | Onboarding Specialist | 48h | Unblock implementation |
 | Promise overdue | A Handoff A promise is past its due date | CSM + AE | 5 days | Commitment review |
 | Usage drop | Active seats down >25% over 4 weeks | CSM | 48h | Adoption recovery |
 | Champion or sponsor left | Contact changed jobs, emails bouncing, or key user deactivated | CSM | 24h | Multi-thread to exec |
@@ -239,3 +239,10 @@ Global row: persona switcher · Segment · Region · CSM · Period. Every number
 ## 17. Sources to verify before citing on the About page
 
 Use 3–5 headline figures at most, cite the original studies, and mark vendor research as such. From the research report: Benchmarkit/Aleph 2025 (median GRR 84%), SaaS Capital 2025 (NRR 101%, GRR 91%), Bain & Company Dec 2025 (~65% of CSM time automatable, self-reported), Customer Success Collective State of CS 2026 (52.1% fragmented data), OnRamp 2026 (62% lack onboarding visibility), Rocketlane 2025 (59.7% say handoff practices are the most outdated part of onboarding).
+
+## 18. Change log
+
+| Date | Change | Why |
+|---|---|---|
+| 4 Dec 2026 | "90-day churn" replaced by "% At risk 90 days after go-live" and "churn at first renewal" | Contracts are annual, so churn can't happen within 90 days |
+| 4 Dec 2026 | Integration stall threshold is day 30 for Enterprise (day 14 for others) | Enterprise onboarding plans run ~90 days, so day 14 would flag almost every project |
