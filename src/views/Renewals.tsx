@@ -1,0 +1,172 @@
+// Renewals (SPEC §9, §11): are we keeping revenue, what is coming up, are the renewal
+// checkpoints happening on time, and why do customers leave?
+import { monthStartDay, type Checkpoint, type Forecast } from '../data/generate.ts'
+import * as M from '../data/metrics.ts'
+import { useAppState } from '../state.tsx'
+import { fmtMoney, fmtPct, fmtRelDays, plural } from '../format.ts'
+import { BarList, Card, Delta, Pill, Tile, forecastTone, type Tone } from '../components/ui.tsx'
+import { RetentionChart, StackedBars } from '../components/charts.tsx'
+
+/** Median for private B2B SaaS companies (SaaS Capital, 2025). Sources are listed on the About tab. */
+const BENCHMARK = { NRR: 101, GRR: 91, source: 'SaaS Capital 2025' }
+const FORECASTS: { key: Forecast; color: string }[] = [
+  { key: 'Committed', color: 'var(--good)' },
+  { key: 'Likely', color: 'var(--series-1)' },
+  { key: 'At risk', color: 'var(--serious)' },
+  { key: 'Churn expected', color: 'var(--critical)' },
+]
+const CP_TONE: Record<Checkpoint['status'], Tone> = { Done: 'good', 'Done late': 'warning', Missed: 'critical', 'Due soon': 'accent', Upcoming: 'neutral' }
+const CP_NAME: Record<Checkpoint['t'], string> = { 120: 'Value review', 90: 'Exec sponsor', 60: 'Proposal', 30: 'Signature' }
+
+export function RenewalsView() {
+  const { accounts, openList } = useAppState()
+  const now = M.retentionAt(accounts, 24)
+  const before = M.retentionAt(accounts, 21)
+  const fc = M.renewalForecast(accounts, 180)
+  const upcoming = M.activeAccounts(accounts).filter((a) => a.renewalDay !== null && a.renewalDay <= 180 && a.forecast)
+  const trend = M.retentionTrend(accounts)
+  const byMonth = M.renewalsByMonth(accounts)
+  const checkpointRate = M.checkpointOnTime(accounts)
+
+  return (
+    <div className="stack">
+      <div className="tiles">
+        <Tile label="GRR (last 12 months)" value={fmtPct(now.grr, 1)} foot={<Delta value={(now.grr - before.grr) * 100} suffix="vs 3 months ago" />} />
+        <Tile label="NRR (last 12 months)" value={fmtPct(now.nrr, 1)} foot={<Delta value={(now.nrr - before.nrr) * 100} suffix="vs 3 months ago" />} />
+        <Tile label="Logo churn" value={fmtPct(M.logoChurn(accounts), 1)} foot="Customers 12 months ago who left" />
+        <Tile
+          label="Renewing, next 180 days"
+          value={fmtMoney(fc.renewing)}
+          foot={plural(fc.accounts, 'account')}
+          onClick={() =>
+            openList({
+              title: 'Renewing in the next 180 days',
+              subtitle: 'Sorted by renewal date',
+              accounts: [...upcoming].sort((a, b) => a.renewalDay! - b.renewalDay!),
+              note: (a) => `${a.forecast} · ${fmtRelDays(a.renewalDay!)}`,
+            })
+          }
+        />
+        <Tile label="Risk-adjusted forecast" value={fmtMoney(fc.riskAdjusted)} foot={`${fmtPct(M.ratio(fc.riskAdjusted, fc.renewing))} of renewing ARR`} />
+        <Tile label="Checkpoints on time" value={fmtPct(checkpointRate)} foot="Renewal checkpoints done by their date" />
+      </div>
+
+      <Card
+        title="Retention over time"
+        sub={`Trailing 12-month NRR and GRR, against the ${BENCHMARK.source} median for private B2B SaaS`}
+        table={{ head: ['Month', 'NRR', 'GRR'], rows: trend.map((t) => [t.month, `${t.NRR}%`, `${t.GRR}%`]) }}
+      >
+        <RetentionChart data={trend} benchmarks={BENCHMARK} />
+      </Card>
+
+      <Card
+        title="Renewals by month"
+        sub="ARR up for renewal in the next 6 months, by forecast. Click a month to see the accounts."
+        table={{ head: ['Month', 'Accounts', ...FORECASTS.map((f) => f.key)], rows: byMonth.map((r) => [r.month, r.accounts, ...FORECASTS.map((f) => fmtMoney(r[f.key]))]) }}
+      >
+        <StackedBars
+          data={byMonth}
+          x="month"
+          series={FORECASTS.map((f) => ({ key: f.key, label: f.key, color: f.color }))}
+          format={fmtMoney}
+          onBarClick={(row) => {
+            const i = byMonth.findIndex((r) => r.month === row.month)
+            openList({
+              title: `Renewing in ${row.month}`,
+              accounts: upcoming.filter((a) => a.renewalDay! >= monthStartDay(24 + i) && a.renewalDay! < monthStartDay(25 + i)).sort((a, b) => b.arr - a.arr),
+              note: (a) => `${a.forecast} · ${fmtRelDays(a.renewalDay!)}`,
+            })
+          }}
+        />
+      </Card>
+
+      <div className="grid grid-2">
+        <CheckpointCard />
+        <ChurnCard />
+      </div>
+    </div>
+  )
+}
+
+function CheckpointCard() {
+  const { accounts, openAccount } = useAppState()
+  const rows = M.activeAccounts(accounts)
+    .filter((a) => a.renewalDay !== null && a.renewalDay >= 0 && a.renewalDay <= 120 && a.checkpoints.length)
+    .sort((a, b) => a.renewalDay! - b.renewalDay!)
+  return (
+    <Card title="Renewal checkpoints" sub={`${plural(rows.length, 'renewal')} in the next 120 days, soonest first. Value review at 120 days out, exec sponsor at 90, proposal at 60, signature at 30.`}>
+      {rows.length === 0 ? (
+        <div className="empty">No renewals in the next 120 days for this filter.</div>
+      ) : (
+        <div className="table-wrap" style={{ maxHeight: 420, overflowY: 'auto' }}>
+          <table className="data">
+            <thead>
+              <tr>
+                <th>Account</th>
+                {[120, 90, 60, 30].map((t) => <th key={t}>T-{t}</th>)}
+              </tr>
+            </thead>
+            <tbody>
+              {rows.map((a) => (
+                <tr
+                  key={a.id}
+                  className="clickable"
+                  tabIndex={0}
+                  onClick={() => openAccount(a.id)}
+                  onKeyDown={(e) => (e.key === 'Enter' || e.key === ' ') && (e.preventDefault(), openAccount(a.id))}
+                >
+                  <td>
+                    <div className="acct-name">{a.name}</div>
+                    <div className="acct-sub">{fmtMoney(a.arr)} · {fmtRelDays(a.renewalDay!)} · <Pill tone={forecastTone(a.forecast!)} dot={false}>{a.forecast}</Pill></div>
+                  </td>
+                  {([120, 90, 60, 30] as const).map((t) => {
+                    const c = a.checkpoints.find((x) => x.t === t)
+                    return (
+                      <td key={t} title={c ? `${CP_NAME[t]}: ${c.status}` : undefined}>
+                        {c ? <Pill tone={CP_TONE[c.status]} dot={false}>{c.status}</Pill> : <span className="muted">—</span>}
+                      </td>
+                    )
+                  })}
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      )}
+    </Card>
+  )
+}
+
+function ChurnCard() {
+  const { accounts, openList } = useAppState()
+  const rows = M.churnReasons(accounts)
+  const churned = accounts.filter((a) => a.churnDay !== null && a.churnDay >= -365)
+  return (
+    <Card
+      title="Why customers left"
+      sub={`Churned in the last 12 months: ${plural(churned.length, 'account')}, ${fmtMoney(M.sum(rows.map((r) => r.arr)))} ARR lost. Click a reason to see the accounts.`}
+      table={{ head: ['Reason', 'Accounts', 'ARR lost'], rows: rows.map((r) => [r.reason, r.accounts, fmtMoney(r.arr)]) }}
+    >
+      {rows.length === 0 ? (
+        <div className="empty">No churn in the last 12 months for this filter.</div>
+      ) : (
+        <BarList
+          rows={rows.map((r) => ({
+            label: (
+              <button
+                className="link-btn"
+                onClick={() => openList({ title: `Churned: ${r.reason}`, subtitle: 'Last 12 months', accounts: churned.filter((a) => (a.churnReason ?? 'Unknown') === r.reason), note: (a) => `Left ${fmtRelDays(a.churnDay!)}` })}
+              >
+                {r.reason} ({r.accounts})
+              </button>
+            ),
+            value: r.arr,
+          }))}
+          max={Math.max(...rows.map((r) => r.arr))}
+          format={fmtMoney}
+          color="var(--series-2)"
+        />
+      )}
+    </Card>
+  )
+}

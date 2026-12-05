@@ -14,7 +14,7 @@ export const median = (xs: number[]) => {
   const mid = Math.floor(s.length / 2)
   return s.length % 2 ? s[mid] : (s[mid - 1] + s[mid]) / 2
 }
-const ratio = (a: number, b: number) => (b ? a / b : 0)
+export const ratio = (a: number, b: number) => (b ? a / b : 0)
 export const activeAccounts = (accts: Account[]) => accts.filter((a) => a.stage !== 'Churned')
 export const utilization = (a: Account) => ratio(a.activeSeats, a.seats)
 
@@ -81,11 +81,12 @@ export function completeHandoffRateBetween(accts: Account[], fromDay: number, to
     .filter((h): h is Handoff => !!h && h.acceptedDay !== null && h.sentDay >= fromDay && h.sentDay < toDay)
   return { rate: ratio(hs.filter((h) => h.completeness === 1).length, hs.length), n: hs.length }
 }
-/** Monthly % of complete handoffs over the last 12 months: answers "is the handoff problem getting better?" */
+/** % of complete handoffs over the last 12 months, as a 3-month rolling window (a single month has
+ *  only 5–25 handoffs, too few to read): answers "is the handoff problem getting better?" */
 export function handoffCompletenessTrend(accts: Account[]) {
   return Array.from({ length: 12 }, (_, i) => {
     const m = 12 + i // the last 12 full months (month 24, the current month, has just started)
-    const r = completeHandoffRateBetween(accts, monthStartDay(m), monthStartDay(m + 1))
+    const r = completeHandoffRateBetween(accts, monthStartDay(m - 2), monthStartDay(m + 1))
     return { month: MONTH_LABELS[m], complete: +(r.rate * 100).toFixed(1), n: r.n }
   })
 }
@@ -291,3 +292,65 @@ export const fmtMoney = (n: number) => {
   return `$${Math.round(n)}`
 }
 export const fmtPct = (x: number, digits = 0) => `${(x * 100).toFixed(digits)}%`
+
+// ---------- added for the stage tabs (phase 4) ----------
+/** Median business-day-ish gap from sent to accepted, per handoff kind. */
+export function medianTimeToAcceptByKind(accts: Account[], kind: 'A' | 'B', days = 365) {
+  return median(handoffsInWindow(accts, days).filter((x) => x.handoff.kind === kind).map((x) => x.handoff.acceptedDay! - x.handoff.sentDay))
+}
+/** Health change over the last 4 weeks (positive = improving). */
+export const healthChange4w = (a: Account) => a.healthWeekly[12] - a.healthWeekly[8]
+/** Average of each health part across active accounts, and the share of accounts where that part is red (<50). */
+export function healthPartSummary(accts: Account[]) {
+  const live = activeAccounts(accts)
+  const keys = Object.keys(live[0]?.healthParts ?? {}) as (keyof Account['healthParts'])[]
+  return keys.map((k) => ({
+    part: k,
+    avg: Math.round(ratio(sum(live.map((a) => a.healthParts[k])), live.length)),
+    redShare: ratio(live.filter((a) => a.healthParts[k] < 50).length, live.length),
+  }))
+}
+/** Renewing ARR by month for the next 6 months, split by forecast category. */
+export function renewalsByMonth(accts: Account[]) {
+  const live = activeAccounts(accts).filter((a) => a.renewalDay !== null && a.renewalDay <= 183 && a.forecast)
+  return Array.from({ length: 6 }, (_, i) => {
+    const m = 24 + i
+    const from = monthStartDay(m)
+    const to = monthStartDay(m + 1)
+    const xs = live.filter((a) => a.renewalDay! >= from && a.renewalDay! < to)
+    const row: { month: string; accounts: number } & Record<Forecast, number> = {
+      month: monthLabelAhead(i), accounts: xs.length, Committed: 0, Likely: 0, 'At risk': 0, 'Churn expected': 0,
+    }
+    for (const a of xs) row[a.forecast!] += a.arr
+    return row
+  })
+}
+const monthLabelAhead = (i: number) => {
+  const d = dateOf(monthStartDay(24 + i) + 1)
+  return d.toLocaleString('en-US', { month: 'short', year: '2-digit' })
+}
+export function churnReasons(accts: Account[]) {
+  const churned = accts.filter((a) => a.churnDay !== null && a.churnDay >= -365)
+  const map = new Map<string, { accounts: number; arr: number }>()
+  for (const a of churned) {
+    const lost = a.arrHistory.findLast((x) => x > 0) ?? 0
+    const r = map.get(a.churnReason ?? 'Unknown') ?? { accounts: 0, arr: 0 }
+    r.accounts++
+    r.arr += lost
+    map.set(a.churnReason ?? 'Unknown', r)
+  }
+  return [...map.entries()].map(([reason, v]) => ({ reason, ...v })).sort((a, b) => b.arr - a.arr)
+}
+export const OPP_STAGES = ['Identified', 'Qualified', 'Proposal', 'Negotiation'] as const
+export function pipelineByStage(accts: Account[]) {
+  const opps = activeAccounts(accts).flatMap((a) => a.opportunities)
+  return OPP_STAGES.map((stage) => {
+    const xs = opps.filter((o) => o.stage === stage)
+    return { stage, count: xs.length, amount: sum(xs.map((o) => o.amount)) }
+  })
+}
+/** Live (gone-live, not churned) accounts: the base for adoption metrics. */
+export const liveAccounts = (accts: Account[]) => activeAccounts(accts).filter((a) => a.onboarding.goLiveDay !== null)
+/** Live accounts using 90%+ of purchased seats, fullest first: one definition for Adoption and Expansion. */
+export const nearLicenseCap = (accts: Account[]) =>
+  liveAccounts(accts).filter((a) => utilization(a) >= 0.9).sort((a, b) => utilization(b) - utilization(a))

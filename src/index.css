@@ -105,6 +105,7 @@ a { color: var(--accent-text); }
 .segmented button[aria-pressed='true'] { background: var(--surface); color: var(--text); box-shadow: 0 0 0 0.5px var(--border-strong); }
 .select { appearance: none; border: 0.5px solid var(--border-strong); background: var(--surface) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='10' height='6'%3E%3Cpath d='M1 1l4 4 4-4' fill='none' stroke='%23888' stroke-width='1.5'/%3E%3C/svg%3E") no-repeat right 10px center; border-radius: var(--radius); padding: 5px 28px 5px 10px; cursor: pointer; }
 .select-label { display: inline-flex; flex-direction: column; font-size: 11px; color: var(--text-2); gap: 2px; }
+.input { border: 0.5px solid var(--border-strong); background: var(--surface); border-radius: var(--radius); padding: 5px 10px; min-width: 220px; flex: 0 1 280px; }
 .tabs { display: flex; gap: 2px; border-bottom: 0.5px solid var(--border-strong); margin: 8px 0 20px; overflow-x: auto; scrollbar-width: none; }
 .tabs button { border: 0; background: none; padding: 8px 12px; color: var(--text-2); cursor: pointer; white-space: nowrap; border-bottom: 2px solid transparent; margin-bottom: -0.5px; }
 .tabs button[aria-selected='true'] { color: var(--text); border-bottom-color: var(--text); font-weight: 500; }
@@ -134,13 +135,14 @@ button.tile:hover { box-shadow: 0 0 0 0.5px var(--border-strong); background: va
 
 /* ---------- cards ---------- */
 .card { background: var(--surface); box-shadow: 0 0 0 0.5px var(--border); border-radius: var(--radius-lg); padding: 16px; min-width: 0; }
-.card-head { display: flex; align-items: flex-start; gap: 12px; margin-bottom: 12px; }
+.card-head { display: flex; flex-wrap: wrap; align-items: flex-start; gap: 8px 12px; margin-bottom: 12px; }
+.card-head > div:first-child { flex: 1 1 200px; min-width: 0; }
 .card-head h2 { font-size: 15px; }
 .card-sub { color: var(--text-2); font-size: 12px; margin-top: 2px; }
-.card-actions { margin-left: auto; display: flex; gap: 6px; flex-shrink: 0; }
+.card-actions { margin-left: auto; display: flex; flex-wrap: wrap; justify-content: flex-end; align-items: center; gap: 6px; }
 .btn { border: 0.5px solid var(--border-strong); background: transparent; border-radius: var(--radius); padding: 4px 10px; cursor: pointer; font-size: 12px; color: var(--text-2); }
 .btn:hover { background: var(--hover); color: var(--text); }
-.link-btn { border: 0; background: none; padding: 0; color: var(--accent-text); cursor: pointer; font-size: 13px; }
+.link-btn { border: 0; background: none; padding: 0; text-align: left; color: var(--accent-text); cursor: pointer; font-size: 13px; }
 .link-btn:hover { text-decoration: underline; }
 
 /* ---------- pills ---------- */
@@ -193,7 +195,7 @@ button.row:hover { background: var(--hover); }
 .gate strong { font-size: 16px; font-weight: 500; color: var(--text); }
 
 /* ---------- bars ---------- */
-.hbar { display: grid; grid-template-columns: minmax(90px, 160px) 1fr 48px; gap: 8px; align-items: center; font-size: 13px; padding: 3px 0; }
+.hbar { display: grid; grid-template-columns: minmax(90px, 200px) 1fr 48px; gap: 8px; align-items: center; font-size: 13px; padding: 3px 0; }
 .hbar-track { height: 10px; background: var(--neutral-bg); border-radius: 0 4px 4px 0; overflow: hidden; }
 .hbar-fill { height: 100%; border-radius: 0 4px 4px 0; background: var(--series-1); }
 

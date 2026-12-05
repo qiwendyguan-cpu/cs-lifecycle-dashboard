@@ -245,6 +245,9 @@ export const WEEK_LABELS: string[] = Array.from({ length: 13 }, (_, w) =>
   dateOf((w - 12) * 7).toLocaleString('en-US', { month: 'short', day: 'numeric' }),
 )
 
+/** Day the handoff forms started requiring every item (about 6 months ago). */
+export const REQUIRED_FIELDS_DAY = -182
+
 export const FEATURES = ['Workflows', 'Approvals', 'Integrations', 'Analytics', 'Mobile app', 'AI assistant', 'SSO / SCIM', 'Public API']
 
 export function healthBand(score: number): HealthBand {
@@ -333,7 +336,7 @@ function buildHandoff(kind: 'A' | 'B', sender: Sender, receiver: string, sentDay
   const items = ease.map((e, i) => {
     if (kind === 'B' && i === 5 && noPromises) return true // no promises to report on
     // Required handoff fields were introduced 6 months ago (day -182): completeness improves after that
-    const required = sentDay > -182 ? 0.1 : -0.06
+    const required = sentDay > REQUIRED_FIELDS_DAY ? 0.1 : -0.06
     return chance(clamp(e * (0.55 + 0.5 * sender.diligence + required), 0.05, 0.995))
   })
   const accept = sentDay + (kind === 'A' ? int(0, 4) : int(0, 5))

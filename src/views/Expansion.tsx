@@ -1,0 +1,103 @@
+// Expansion (SPEC §11): where did ARR come from and go in the last 12 months, what is in the
+// pipeline, and which accounts are about to outgrow their license?
+import type { Account } from '../data/generate.ts'
+import * as M from '../data/metrics.ts'
+import { useAppState } from '../state.tsx'
+import { fmtMoney, fmtPct, plural } from '../format.ts'
+import { BarList, Card, Tile } from '../components/ui.tsx'
+import { Waterfall } from '../components/charts.tsx'
+import { AccountTable } from '../components/AccountTable.tsx'
+
+const oppNote = (a: Account) =>
+  a.opportunities.length
+    ? a.opportunities.map((o) => `${o.type}, ${fmtMoney(o.amount)} (${o.stage.toLowerCase()})`).join('; ')
+    : 'No open opportunity'
+
+export function ExpansionView() {
+  const { accounts, openList } = useAppState()
+  const bridge = M.arrBridge(accounts)
+  const pipe = M.expansionPipeline(accounts)
+  const stages = M.pipelineByStage(accounts)
+  const live = M.activeAccounts(accounts)
+  const withOpps = live.filter((a) => a.opportunities.length)
+  const nearCap = M.nearLicenseCap(accounts)
+  const capNoOpp = nearCap.filter((a) => !a.opportunities.length)
+  const csmSourced = pipe.bySource.find((s) => s.source === 'CSM-sourced')?.amount ?? 0
+
+  return (
+    <div className="stack">
+      <div className="tiles">
+        <Tile label="Expansion ARR (12 months)" value={fmtMoney(bridge.expansion)} foot={`${fmtPct(M.ratio(bridge.expansion, bridge.start), 1)} of starting ARR`} />
+        <Tile label="Contraction and churn" value={fmtMoney(bridge.contraction + bridge.churn)} foot="Lost from existing customers" />
+        <Tile
+          label="Open pipeline"
+          value={fmtMoney(pipe.total)}
+          foot={`${plural(pipe.count, 'opportunity', 'opportunities')} on ${plural(withOpps.length, 'account')}`}
+          onClick={() => openList({ title: 'Accounts with open expansion', accounts: withOpps, note: oppNote })}
+        />
+        <Tile label="CSM-sourced" value={fmtPct(M.ratio(csmSourced, pipe.total))} foot={`${fmtMoney(csmSourced)} of pipeline`} />
+        <Tile
+          label="Near cap, no opportunity"
+          value={capNoOpp.length}
+          foot="90%+ seats active, nothing open"
+          onClick={() => openList({ title: 'Near license cap with no opportunity', subtitle: 'Expansion conversations nobody has started', accounts: capNoOpp, note: (a) => `${fmtPct(M.utilization(a))} of ${a.seats} seats active` })}
+        />
+      </div>
+
+      <Card
+        title="ARR bridge, last 12 months"
+        sub="Starting ARR, plus new logos and expansion, minus contraction and churn"
+        table={{
+          head: ['Step', 'ARR'],
+          rows: [
+            ['ARR 12 months ago', fmtMoney(bridge.start)],
+            ['New logos', `+${fmtMoney(bridge.newLogo)}`],
+            ['Expansion', `+${fmtMoney(bridge.expansion)}`],
+            ['Contraction', `−${fmtMoney(bridge.contraction)}`],
+            ['Churn', `−${fmtMoney(bridge.churn)}`],
+            ['ARR now', fmtMoney(bridge.end)],
+          ],
+        }}
+      >
+        <Waterfall
+          format={fmtMoney}
+          steps={[
+            { label: '12 months ago', value: bridge.start, kind: 'total' },
+            { label: 'New logos', value: bridge.newLogo, kind: 'up' },
+            { label: 'Expansion', value: bridge.expansion, kind: 'up' },
+            { label: 'Contraction', value: bridge.contraction, kind: 'down' },
+            { label: 'Churn', value: bridge.churn, kind: 'down' },
+            { label: 'Now', value: bridge.end, kind: 'total' },
+          ]}
+        />
+      </Card>
+
+      <div className="grid grid-2">
+        <Card
+          title="Pipeline by stage"
+          sub="Open expansion opportunities on active accounts"
+          table={{ head: ['Stage', 'Opportunities', 'Amount'], rows: stages.map((s) => [s.stage, s.count, fmtMoney(s.amount)]) }}
+        >
+          <BarList rows={stages.map((s) => ({ label: `${s.stage} (${s.count})`, value: s.amount }))} max={Math.max(...stages.map((s) => s.amount), 1)} format={fmtMoney} color="var(--series-1)" />
+        </Card>
+        <Card
+          title="Pipeline by source"
+          sub="Who found the opportunity"
+          table={{ head: ['Source', 'Amount'], rows: pipe.bySource.map((s) => [s.source, fmtMoney(s.amount)]) }}
+        >
+          <BarList rows={pipe.bySource.map((s) => ({ label: s.source, value: s.amount }))} max={Math.max(...pipe.bySource.map((s) => s.amount), 1)} format={fmtMoney} color="var(--series-1)" />
+        </Card>
+      </div>
+
+      <Card title="Near license cap" sub={`${plural(nearCap.length, 'account')} with 90% or more of purchased seats active: the most natural expansion conversations`}>
+        <AccountTable
+          accounts={nearCap}
+          defaultSort="given"
+          limit={10}
+          noteLabel="Seats and open opportunity"
+          note={(a) => `${a.activeSeats} of ${a.seats} seats · ${oppNote(a)}`}
+        />
+      </Card>
+    </div>
+  )
+}

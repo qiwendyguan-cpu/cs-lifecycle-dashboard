@@ -5,15 +5,18 @@ import { fmtMoney, fmtRelDays } from '../format.ts'
 import { HealthPill, Pill } from './ui.tsx'
 
 type SortKey = 'name' | 'arr' | 'health' | 'renewal'
+/** "given" keeps the order the caller passed in until a column header is clicked. */
+type DefaultSort = SortKey | 'given'
 
 export function AccountTable({
-  accounts, note, noteLabel = 'Why it is here', limit = 25, defaultSort = 'arr', compact = false,
-}: { accounts: Account[]; note?: (a: Account) => ReactNode; noteLabel?: string; limit?: number; defaultSort?: SortKey; compact?: boolean }) {
+  accounts, note, noteLabel = 'Why it is here', limit = 25, defaultSort = 'arr', compact = false, showRenewal = true,
+}: { accounts: Account[]; note?: (a: Account) => ReactNode; noteLabel?: string; limit?: number; defaultSort?: DefaultSort; compact?: boolean; showRenewal?: boolean }) {
   const { openAccount } = useAppState()
-  const [sort, setSort] = useState<{ key: SortKey; dir: 1 | -1 }>({ key: defaultSort, dir: defaultSort === 'name' || defaultSort === 'renewal' ? 1 : -1 })
+  const [sort, setSort] = useState<{ key: DefaultSort; dir: 1 | -1 }>({ key: defaultSort, dir: defaultSort === 'name' || defaultSort === 'renewal' ? 1 : -1 })
   const [showAll, setShowAll] = useState(false)
 
   const sorted = useMemo(() => {
+    if (sort.key === 'given') return accounts
     const val = (a: Account): number | string =>
       sort.key === 'name' ? a.name : sort.key === 'arr' ? a.arr : sort.key === 'health' ? a.health : (a.renewalDay ?? 99999)
     return [...accounts].sort((a, b) => {
@@ -43,7 +46,7 @@ export function AccountTable({
               {header('arr', 'ARR', true)}
               {header('health', 'Health')}
               {!compact && <th>Stage</th>}
-              {header('renewal', 'Renewal')}
+              {showRenewal && header('renewal', 'Renewal')}
               {note && <th>{noteLabel}</th>}
             </tr>
           </thead>
@@ -63,7 +66,7 @@ export function AccountTable({
                 <td className="right num">{fmtMoney(a.arr)}</td>
                 <td>{a.stage === 'Churned' ? <Pill>Churned</Pill> : <HealthPill score={a.health} />}</td>
                 {!compact && <td className="small">{a.stage}</td>}
-                <td className="small">{a.renewalDay === null ? '—' : fmtRelDays(a.renewalDay)}</td>
+                {showRenewal && <td className="small">{a.renewalDay === null ? '—' : fmtRelDays(a.renewalDay)}</td>}
                 {note && <td className="small">{note(a)}</td>}
               </tr>
             ))}

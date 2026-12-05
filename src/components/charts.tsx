@@ -1,6 +1,7 @@
 // Shared chart pieces. Marks are thin, grids recessive, and every chart has a hover tooltip
 // plus a table view (via Card) so no value depends on hovering or on color alone.
-import { Bar, BarChart, CartesianGrid, ResponsiveContainer, Tooltip, XAxis, YAxis, type TooltipContentProps } from 'recharts'
+import { useEffect, useState } from 'react'
+import { Bar, BarChart, CartesianGrid, Cell, LabelList, Line, LineChart, ReferenceLine, ResponsiveContainer, Tooltip, XAxis, YAxis, type TooltipContentProps } from 'recharts'
 
 export const axisProps = {
   stroke: 'var(--axis)',
@@ -76,4 +77,154 @@ export function HealthTrendChart({ data, height = 220 }: { data: { week: string;
       </div>
     </>
   )
+}
+
+/** NRR and GRR over time on one % axis, with dashed industry-median reference lines. */
+export function RetentionChart({ data, benchmarks, height = 240 }: { data: { month: string; NRR: number; GRR: number }[]; benchmarks: { NRR: number; GRR: number; source: string }; height?: number }) {
+  const lo = Math.floor(Math.min(...data.map((d) => d.GRR), benchmarks.GRR) / 5) * 5 - 5
+  const hi = Math.ceil(Math.max(...data.map((d) => d.NRR), benchmarks.NRR) / 5) * 5 + 5
+  const ticks = Array.from({ length: (hi - lo) / 5 + 1 }, (_, i) => lo + i * 5)
+  return (
+    <>
+      <Legend
+        items={[
+          { label: 'NRR', color: 'var(--series-1)', shape: 'line' },
+          { label: 'GRR', color: 'var(--series-2)', shape: 'line' },
+          { label: `Median (${benchmarks.source})`, color: 'var(--text-3)', shape: 'line' },
+        ]}
+      />
+      <div style={{ height }}>
+        <ResponsiveContainer width="100%" height="100%">
+          <LineChart data={data} margin={{ top: 8, right: 104, bottom: 0, left: -12 }}>
+            <CartesianGrid vertical={false} stroke="var(--grid)" />
+            <XAxis dataKey="month" {...axisProps} interval="preserveStartEnd" minTickGap={20} />
+            <YAxis {...axisProps} axisLine={false} domain={[lo, hi]} ticks={ticks} tickFormatter={(v) => `${v}%`} />
+            <Tooltip content={<ChartTooltip format={(v) => `${v.toFixed(1)}%`} />} cursor={{ stroke: 'var(--axis)' }} />
+            <ReferenceLine y={benchmarks.NRR} stroke="var(--text-3)" strokeDasharray="4 4" label={{ value: `NRR median ${benchmarks.NRR}%`, position: 'right', fill: 'var(--text-2)', fontSize: 11 }} />
+            <ReferenceLine y={benchmarks.GRR} stroke="var(--text-3)" strokeDasharray="4 4" label={{ value: `GRR median ${benchmarks.GRR}%`, position: 'right', fill: 'var(--text-2)', fontSize: 11 }} />
+            <Line type="monotone" dataKey="NRR" name="NRR" stroke="var(--series-1)" strokeWidth={2} dot={false} activeDot={{ r: 4 }} isAnimationActive={false} />
+            <Line type="monotone" dataKey="GRR" name="GRR" stroke="var(--series-2)" strokeWidth={2} dot={false} activeDot={{ r: 4 }} isAnimationActive={false} />
+          </LineChart>
+        </ResponsiveContainer>
+      </div>
+    </>
+  )
+}
+
+/** Stacked bars over categories; series carry their own colors and labels. */
+type Row = Record<string, string | number>
+export function StackedBars({
+  data, x, series, format, height = 240, onBarClick,
+}: { data: Row[]; x: string; series: { key: string; label: string; color: string }[]; format: (v: number) => string; height?: number; onBarClick?: (row: Row) => void }) {
+  return (
+    <>
+      <Legend items={series.map((s) => ({ label: s.label, color: s.color }))} />
+      <div style={{ height }}>
+        <ResponsiveContainer width="100%" height="100%">
+          <BarChart data={data} margin={{ top: 4, right: 4, bottom: 0, left: 0 }} barCategoryGap="28%">
+            <CartesianGrid vertical={false} stroke="var(--grid)" />
+            <XAxis dataKey={x} {...axisProps} />
+            <YAxis {...axisProps} axisLine={false} tickFormatter={(v) => format(Number(v))} width={56} />
+            <Tooltip content={<ChartTooltip format={format} />} cursor={{ fill: 'var(--hover)' }} />
+            {series.map((s, i) => (
+              <Bar
+                key={s.key}
+                dataKey={s.key}
+                name={s.label}
+                stackId="s"
+                fill={s.color}
+                stroke="var(--surface)"
+                strokeWidth={1}
+                radius={i === series.length - 1 ? [4, 4, 0, 0] : 0}
+                isAnimationActive={false}
+                cursor={onBarClick ? 'pointer' : undefined}
+                onClick={onBarClick ? (d: { payload?: Row }) => d.payload && onBarClick(d.payload) : undefined}
+              />
+            ))}
+          </BarChart>
+        </ResponsiveContainer>
+      </div>
+    </>
+  )
+}
+
+/** One series over time, with an optional labelled vertical marker (e.g. a process change). */
+export function TrendLine({
+  data, x, y, label, format, height = 220, marker, domain,
+}: { data: Record<string, string | number>[]; x: string; y: string; label: string; format: (v: number) => string; height?: number; marker?: { x: string; label: string }; domain?: [number, number] }) {
+  return (
+    <div style={{ height }}>
+      <ResponsiveContainer width="100%" height="100%">
+        <LineChart data={data} margin={{ top: 20, right: 12, bottom: 0, left: -12 }}>
+          <CartesianGrid vertical={false} stroke="var(--grid)" />
+          <XAxis dataKey={x} {...axisProps} interval="preserveStartEnd" minTickGap={20} />
+          <YAxis {...axisProps} axisLine={false} domain={domain} tickFormatter={(v) => format(Number(v))} />
+          <Tooltip content={<ChartTooltip format={format} />} cursor={{ stroke: 'var(--axis)' }} />
+          {marker && (
+            <ReferenceLine x={marker.x} stroke="var(--text-3)" strokeDasharray="4 4" label={{ value: marker.label, position: 'insideTopLeft', fill: 'var(--text-2)', fontSize: 11, dy: -18 }} />
+          )}
+          <Line type="monotone" dataKey={y} name={label} stroke="var(--series-1)" strokeWidth={2} dot={{ r: 3, fill: 'var(--series-1)', stroke: 'var(--surface)', strokeWidth: 2 }} activeDot={{ r: 5 }} isAnimationActive={false} />
+        </LineChart>
+      </ResponsiveContainer>
+    </div>
+  )
+}
+
+/** ARR bridge as a waterfall: totals in series-1, additions in series-3, losses in series-2. */
+export function Waterfall({ steps, format, height = 240 }: { steps: { label: string; value: number; kind: 'total' | 'up' | 'down' }[]; format: (v: number) => string; height?: number }) {
+  const narrow = useNarrow()
+  // Each step floats on the running total of the steps before it
+  const data = steps.map((s, i) => {
+    const before = steps.slice(0, i).reduce((t, x) => (x.kind === 'total' ? x.value : x.kind === 'up' ? t + x.value : t - x.value), 0)
+    const base = s.kind === 'total' ? 0 : s.kind === 'up' ? before : before - s.value
+    return { label: s.label, base, value: s.value, kind: s.kind }
+  })
+  const color = { total: 'var(--series-1)', up: 'var(--series-3)', down: 'var(--series-2)' } as const
+  return (
+    <>
+      <Legend items={[{ label: 'ARR', color: color.total }, { label: 'Added', color: color.up }, { label: 'Lost', color: color.down }]} />
+      <div style={{ height }}>
+        <ResponsiveContainer width="100%" height="100%">
+          <BarChart data={data} margin={{ top: 18, right: 4, bottom: 0, left: 0 }} barCategoryGap="24%">
+            <CartesianGrid vertical={false} stroke="var(--grid)" />
+            <XAxis dataKey="label" {...axisProps} interval={0} {...(narrow ? { angle: -35, textAnchor: 'end', height: 64 } : {})} />
+            <YAxis {...axisProps} axisLine={false} tickFormatter={(v) => format(Number(v))} width={56} />
+            <Tooltip
+              cursor={{ fill: 'var(--hover)' }}
+              content={({ active, payload, label }) =>
+                active && payload?.length ? (
+                  <ChartTooltip
+                    active
+                    label={label}
+                    format={format}
+                    payload={[{ ...payload[payload.length - 1], name: (payload[payload.length - 1].payload as { kind: string }).kind === 'down' ? 'Lost' : (payload[payload.length - 1].payload as { kind: string }).kind === 'up' ? 'Added' : 'ARR' }]}
+                  />
+                ) : null
+              }
+            />
+            <Bar dataKey="base" stackId="w" fill="transparent" isAnimationActive={false} />
+            <Bar dataKey="value" stackId="w" radius={[4, 4, 0, 0]} isAnimationActive={false}>
+              <LabelList dataKey="value" position="top" formatter={(v: unknown) => format(Number(v))} style={{ fill: 'var(--text-2)', fontSize: 11 }} />
+              {data.map((d) => (
+                <Cell key={d.label} fill={color[d.kind]} />
+              ))}
+            </Bar>
+          </BarChart>
+        </ResponsiveContainer>
+      </div>
+    </>
+  )
+}
+
+/** True below the given width; follows window resizes. */
+export function useNarrow(px = 560) {
+  const query = `(max-width: ${px}px)`
+  const [narrow, setNarrow] = useState(() => window.matchMedia(query).matches)
+  useEffect(() => {
+    const m = window.matchMedia(query)
+    const on = () => setNarrow(m.matches)
+    m.addEventListener('change', on)
+    return () => m.removeEventListener('change', on)
+  }, [query])
+  return narrow
 }

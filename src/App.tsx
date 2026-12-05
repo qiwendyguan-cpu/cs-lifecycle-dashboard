@@ -1,8 +1,27 @@
-import { StateProvider, useAppState, TABS, PERIODS, type Persona } from './state.tsx'
+import type { ReactNode } from 'react'
+import { StateProvider, useAppState, TABS, PERIODS, type Persona, type TabId } from './state.tsx'
 import { AS_OF, CSMS, HEAD_OF_CS, CS_MANAGER } from './data/generate.ts'
 import { Segmented, Select } from './components/ui.tsx'
 import { Drawer } from './components/Drawer.tsx'
 import { Overview } from './views/Overview.tsx'
+import { HandoffView } from './views/Handoff.tsx'
+import { AdoptionView } from './views/Adoption.tsx'
+import { HealthView } from './views/Health.tsx'
+import { SignalsView } from './views/Signals.tsx'
+import { RenewalsView } from './views/Renewals.tsx'
+import { ExpansionView } from './views/Expansion.tsx'
+import { AccountsView } from './views/Accounts.tsx'
+
+const VIEWS: Partial<Record<TabId, ReactNode>> = {
+  overview: <Overview />,
+  handoff: <HandoffView />,
+  adoption: <AdoptionView />,
+  health: <HealthView />,
+  signals: <SignalsView />,
+  renewals: <RenewalsView />,
+  expansion: <ExpansionView />,
+  accounts: <AccountsView />,
+}
 
 const PERSONA_NOTE: Record<Persona, string> = {
   leadership: `Head of CS view (${HEAD_OF_CS}): are we keeping and growing revenue, and are handoffs getting better?`,
@@ -73,11 +92,9 @@ function Shell() {
       <p className="persona-note">{PERSONA_NOTE[filters.persona]}</p>
 
       <main>
-        {tab === 'overview' ? (
-          <Overview />
-        ) : (
+        {VIEWS[tab] ?? (
           <div className="card">
-            <div className="empty">This tab is being built (phase 4). The Overview is ready for review.</div>
+            <div className="empty">This tab is being built.</div>
           </div>
         )}
       </main>
