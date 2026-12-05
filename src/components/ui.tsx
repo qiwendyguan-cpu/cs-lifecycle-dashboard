@@ -1,4 +1,4 @@
-import { useState, type ReactNode } from 'react'
+import { useId, useState, type ReactNode } from 'react'
 import { healthBand, type Forecast } from '../data/generate.ts'
 
 export type Tone = 'good' | 'warning' | 'serious' | 'critical' | 'neutral' | 'accent'
@@ -71,23 +71,31 @@ export function Card({
   title, sub, actions, children, table, className = '',
 }: { title: string; sub?: ReactNode; actions?: ReactNode; children: ReactNode; table?: TableView; className?: string }) {
   const [showTable, setShowTable] = useState(false)
+  const id = useId()
   return (
-    <section className={`card ${className}`}>
+    <section className={`card ${className}`} aria-labelledby={id}>
       <div className="card-head">
         <div>
-          <h2>{title}</h2>
+          <h2 id={id}>{title}</h2>
           {sub && <div className="card-sub">{sub}</div>}
         </div>
         <div className="card-actions">
           {actions}
           {table && (
-            <button className="btn" onClick={() => setShowTable((s) => !s)} aria-pressed={showTable}>
+            <button className="btn" onClick={() => setShowTable((s) => !s)} aria-pressed={showTable} aria-label={`Show ${title} as a table`}>
               {showTable ? 'Chart' : 'Table'}
             </button>
           )}
         </div>
       </div>
-      {table && showTable ? <SimpleTable {...table} /> : children}
+      {table && showTable ? (
+        <SimpleTable {...table} />
+      ) : table ? (
+        // Charts get a name for screen readers, which are pointed to the table view for the values.
+        <div role="figure" aria-label={`${title}. Chart; the Table button shows the same numbers.`}>{children}</div>
+      ) : (
+        children
+      )}
     </section>
   )
 }

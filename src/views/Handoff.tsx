@@ -295,7 +295,18 @@ function PromisesCard() {
 function HandoffProof() {
   const { accounts } = useAppState()
   const o = M.outcomeByHandoffQuality(accounts)
-  const Stat = ({ label, good, bad, fmt }: { label: string; good: number; bad: number; fmt: (v: number) => string }) => (
+  return (
+    <Card title="Why complete handoffs matter" sub={`${o.complete.accounts} accounts with both handoffs complete, against ${o.incomplete.accounts} with something missing`}>
+      <div className="grid grid-2">
+        <ProofStat label="At risk 90 days after go-live" good={o.complete.atRiskAt90} bad={o.incomplete.atRiskAt90} fmt={(v) => fmtPct(v)} />
+        <ProofStat label="Median time to value" good={o.complete.medianTtv} bad={o.incomplete.medianTtv} fmt={(v) => `${v} days`} />
+      </div>
+    </Card>
+  )
+}
+
+function ProofStat({ label, good, bad, fmt }: { label: string; good: number; bad: number; fmt: (v: number) => string }) {
+  return (
     <div className="proof-stat">
       <div className="tile-label">{label}</div>
       <div className="proof-row">
@@ -303,13 +314,5 @@ function HandoffProof() {
         <span><span className="tile-value num danger">{fmt(bad)}</span> <span className="muted small">incomplete</span></span>
       </div>
     </div>
-  )
-  return (
-    <Card title="Why complete handoffs matter" sub={`${o.complete.accounts} accounts with both handoffs complete, against ${o.incomplete.accounts} with something missing`}>
-      <div className="grid grid-2">
-        <Stat label="At risk 90 days after go-live" good={o.complete.atRiskAt90} bad={o.incomplete.atRiskAt90} fmt={(v) => fmtPct(v)} />
-        <Stat label="Median time to value" good={o.complete.medianTtv} bad={o.incomplete.medianTtv} fmt={(v) => `${v} days`} />
-      </div>
-    </Card>
   )
 }

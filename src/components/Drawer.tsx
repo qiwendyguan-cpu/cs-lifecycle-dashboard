@@ -13,10 +13,33 @@ export function Drawer() {
   const { drawer, back, closeDrawer } = useAppState()
   const top = drawer.at(-1)
   const ref = useRef<HTMLDivElement>(null)
+  const open = !!top
+
+  // On open, remember what had focus; on close, give it back so keyboard users keep their place.
+  useEffect(() => {
+    if (!open) return
+    const opener = document.activeElement as HTMLElement | null
+    return () => opener?.focus()
+  }, [open])
 
   useEffect(() => {
     if (!top) return
-    const onKey = (e: KeyboardEvent) => e.key === 'Escape' && closeDrawer()
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') return closeDrawer()
+      // Keep Tab inside the drawer while it is open.
+      if (e.key !== 'Tab' || !ref.current) return
+      const items = ref.current.querySelectorAll<HTMLElement>('button, a[href], select, input, [tabindex="0"]')
+      const first = items[0]
+      const last = items[items.length - 1]
+      if (!first) return
+      if (e.shiftKey && (document.activeElement === first || document.activeElement === ref.current)) {
+        e.preventDefault()
+        last.focus()
+      } else if (!e.shiftKey && document.activeElement === last) {
+        e.preventDefault()
+        first.focus()
+      }
+    }
     window.addEventListener('keydown', onKey)
     ref.current?.focus()
     return () => window.removeEventListener('keydown', onKey)

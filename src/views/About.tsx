@@ -13,7 +13,7 @@ const STATS = [
     text: 'Median net and gross revenue retention for private B2B SaaS. The Renewals tab compares against these.',
     source: 'SaaS Capital, 2025 B2B SaaS Retention Benchmarks',
     kind: 'Benchmark survey',
-    url: 'https://www.saas-capital.com/research/saas-retention-benchmarks-for-private-b2b-companies/',
+    url: 'https://www.saas-capital.com/blog-posts/what-is-a-good-retention-rate-for-a-private-saas-company/',
   },
   {
     value: '~2/3',

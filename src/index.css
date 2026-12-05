@@ -7,7 +7,7 @@
   --surface-2: #f3f3f2;
   --text: #191919;
   --text-2: #666666;
-  --text-3: #8a8a8a;
+  --text-3: #707070;
   --border: rgba(11, 11, 11, 0.1);
   --border-strong: rgba(11, 11, 11, 0.2);
   --grid: #e7e7e7;
@@ -54,7 +54,7 @@
     --surface-2: #222222;
     --text: #efefef;
     --text-2: #9c9c9c;
-    --text-3: #7a7a7a;
+    --text-3: #8f8f8f;
     --border: rgba(255, 255, 255, 0.1);
     --border-strong: rgba(255, 255, 255, 0.2);
     --grid: #303030;
@@ -144,6 +144,8 @@ button.tile:hover { box-shadow: 0 0 0 0.5px var(--border-strong); background: va
 .btn:hover { background: var(--hover); color: var(--text); }
 .link-btn { border: 0; background: none; padding: 0; text-align: left; color: var(--accent-text); cursor: pointer; font-size: 13px; }
 .link-btn:hover { text-decoration: underline; }
+/* Small text buttons still get a 24px tap target (WCAG 2.2 target size). */
+.link-btn, table.data th > button { min-height: 24px; }
 
 /* ---------- pills ---------- */
 .pill { display: inline-flex; align-items: center; gap: 4px; font-size: 12px; padding: 1px 8px; border-radius: 999px; white-space: nowrap; line-height: 18px; }

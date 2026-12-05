@@ -56,7 +56,7 @@ Every metric definition, signal rule and design decision is in [SPEC.md](SPEC.md
 
 ## Sources cited on the About tab
 
-- SaaS Capital, [2025 B2B SaaS Retention Benchmarks](https://www.saas-capital.com/research/saas-retention-benchmarks-for-private-b2b-companies/): median NRR 101%, GRR 91%
+- SaaS Capital, [2025 B2B SaaS Retention Benchmarks](https://www.saas-capital.com/blog-posts/what-is-a-good-retention-rate-for-a-private-saas-company/): median NRR 101%, GRR 91%
 - Bain & Company, [Customer Success at a Crossroads](https://www.bain.com/insights/customer-success-at-a-crossroads-evolve-with-ai-or-fade-away/) (Dec 2025): about two-thirds of CSM time on work that could be automated (practitioner survey, self-reported)
 - Customer Success Collective, [State of Customer Success 2026](https://www.customersuccesscollective.com/state-of-customer-success/): over half of CS professionals work with fragmented data
 - Rocketlane, [State of Customer Onboarding 2025](https://rocketlane.com/resources/state-of-customer-onboarding-2025): 45% of teams still grapple with siloed tools and information (vendor survey)

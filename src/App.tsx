@@ -1,28 +1,24 @@
-import type { ReactNode } from 'react'
+import { lazy, Suspense, type ComponentType, type KeyboardEvent } from 'react'
 import { StateProvider, useAppState, TABS, PERIODS, type Persona, type TabId } from './state.tsx'
 import { AS_OF, CSMS, HEAD_OF_CS, CS_MANAGER } from './data/generate.ts'
 import { Segmented, Select } from './components/ui.tsx'
 import { Drawer } from './components/Drawer.tsx'
 import { Overview } from './views/Overview.tsx'
-import { HandoffView } from './views/Handoff.tsx'
-import { AdoptionView } from './views/Adoption.tsx'
-import { HealthView } from './views/Health.tsx'
-import { SignalsView } from './views/Signals.tsx'
-import { RenewalsView } from './views/Renewals.tsx'
-import { ExpansionView } from './views/Expansion.tsx'
-import { AccountsView } from './views/Accounts.tsx'
-import { AboutView } from './views/About.tsx'
 
-const VIEWS: Partial<Record<TabId, ReactNode>> = {
-  overview: <Overview />,
-  handoff: <HandoffView />,
-  adoption: <AdoptionView />,
-  health: <HealthView />,
-  signals: <SignalsView />,
-  renewals: <RenewalsView />,
-  expansion: <ExpansionView />,
-  accounts: <AccountsView />,
-  about: <AboutView />,
+// Overview ships in the first load; the other tabs (and the chart library) load when opened.
+const view = <K extends string>(load: () => Promise<Record<K, ComponentType>>, name: K) =>
+  lazy(() => load().then((m) => ({ default: m[name] })))
+
+const VIEWS: Record<TabId, ComponentType> = {
+  overview: Overview,
+  handoff: view(() => import('./views/Handoff.tsx'), 'HandoffView'),
+  adoption: view(() => import('./views/Adoption.tsx'), 'AdoptionView'),
+  health: view(() => import('./views/Health.tsx'), 'HealthView'),
+  signals: view(() => import('./views/Signals.tsx'), 'SignalsView'),
+  renewals: view(() => import('./views/Renewals.tsx'), 'RenewalsView'),
+  expansion: view(() => import('./views/Expansion.tsx'), 'ExpansionView'),
+  accounts: view(() => import('./views/Accounts.tsx'), 'AccountsView'),
+  about: view(() => import('./views/About.tsx'), 'AboutView'),
 }
 
 const PERSONA_NOTE: Record<Persona, string> = {
@@ -33,6 +29,17 @@ const PERSONA_NOTE: Record<Persona, string> = {
 
 function Shell() {
   const { tab, setTab, filters, setFilters } = useAppState()
+  const View = VIEWS[tab]
+  // Standard tab-list keys: arrows move between tabs, Home and End jump to the ends.
+  const onTabKey = (e: KeyboardEvent) => {
+    const i = TABS.findIndex((t) => t.id === tab)
+    const next = { ArrowRight: i + 1, ArrowLeft: i - 1, Home: 0, End: TABS.length - 1 }[e.key]
+    if (next === undefined) return
+    e.preventDefault()
+    const id = TABS[(next + TABS.length) % TABS.length].id
+    setTab(id)
+    document.getElementById(`tab-${id}`)?.focus()
+  }
   return (
     <div className="app">
       <header className="topbar">
@@ -84,21 +91,27 @@ function Shell() {
         </div>
       </header>
 
-      <nav className="tabs" role="tablist" aria-label="Dashboard sections">
+      <nav className="tabs" role="tablist" aria-label="Dashboard sections" onKeyDown={onTabKey}>
         {TABS.map((t) => (
-          <button key={t.id} role="tab" aria-selected={tab === t.id} onClick={() => setTab(t.id)}>
+          <button
+            key={t.id}
+            id={`tab-${t.id}`}
+            role="tab"
+            aria-selected={tab === t.id}
+            aria-controls="tabpanel"
+            tabIndex={tab === t.id ? 0 : -1}
+            onClick={() => setTab(t.id)}
+          >
             {t.label}
           </button>
         ))}
       </nav>
       {tab !== 'about' && <p className="persona-note">{PERSONA_NOTE[filters.persona]}</p>}
 
-      <main>
-        {VIEWS[tab] ?? (
-          <div className="card">
-            <div className="empty">This tab is being built.</div>
-          </div>
-        )}
+      <main id="tabpanel" role="tabpanel" aria-labelledby={`tab-${tab}`}>
+        <Suspense fallback={<div className="card"><div className="empty">Loading…</div></div>}>
+          <View />
+        </Suspense>
       </main>
 
       <footer className="footer">
