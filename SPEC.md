@@ -253,6 +253,16 @@ Global row: persona switcher · Segment · Region · CSM · Period. Every number
 
 Use 3–5 headline figures at most, cite the original studies, and mark vendor research as such. From the research report: Benchmarkit/Aleph 2025 (median GRR 84%), SaaS Capital 2025 (NRR 101%, GRR 91%), Bain & Company Dec 2025 (~65% of CSM time automatable, self-reported), Customer Success Collective State of CS 2026 (52.1% fragmented data), OnRamp 2026 (62% lack onboarding visibility), Rocketlane 2025 (59.7% say handoff practices are the most outdated part of onboarding).
 
+**Verified 4 Dec 2026 (used on the About page):**
+
+| Figure | Source | Result |
+|---|---|---|
+| Median NRR 101%, GRR 91% (private B2B SaaS) | SaaS Capital, 2025 B2B SaaS Retention Benchmarks | Confirmed |
+| About two-thirds (~65%) of CSM time on lower-value work AI could automate | Bain & Company, "Customer Success at a Crossroads", Dec 2025 (practitioner survey, n=235, self-reported) | Confirmed |
+| Over half of CS professionals work with fragmented data | Customer Success Collective, State of Customer Success 2026 | Confirmed as "over half"; the exact 52.1% was not found, so the page uses the source's wording |
+| 45% of teams still grapple with siloed tools and information | Rocketlane, State of Customer Onboarding 2025 (vendor survey, 950+ respondents) | Confirmed; replaces the 59.7% handoff figure, which could not be found |
+| Benchmarkit/Aleph 84% GRR, OnRamp 62% | — | Not used: different samples from SaaS Capital, or not verified |
+
 ## 18. Change log
 
 | Date | Change | Why |

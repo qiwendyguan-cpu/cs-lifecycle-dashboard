@@ -11,6 +11,7 @@ import { SignalsView } from './views/Signals.tsx'
 import { RenewalsView } from './views/Renewals.tsx'
 import { ExpansionView } from './views/Expansion.tsx'
 import { AccountsView } from './views/Accounts.tsx'
+import { AboutView } from './views/About.tsx'
 
 const VIEWS: Partial<Record<TabId, ReactNode>> = {
   overview: <Overview />,
@@ -21,6 +22,7 @@ const VIEWS: Partial<Record<TabId, ReactNode>> = {
   renewals: <RenewalsView />,
   expansion: <ExpansionView />,
   accounts: <AccountsView />,
+  about: <AboutView />,
 }
 
 const PERSONA_NOTE: Record<Persona, string> = {
@@ -89,7 +91,7 @@ function Shell() {
           </button>
         ))}
       </nav>
-      <p className="persona-note">{PERSONA_NOTE[filters.persona]}</p>
+      {tab !== 'about' && <p className="persona-note">{PERSONA_NOTE[filters.persona]}</p>}
 
       <main>
         {VIEWS[tab] ?? (
