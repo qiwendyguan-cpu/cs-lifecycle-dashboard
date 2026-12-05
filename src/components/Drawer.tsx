@@ -1,0 +1,310 @@
+import { useEffect, useRef } from 'react'
+import {
+  SIGNALS, HANDOFF_A_ITEMS, HANDOFF_B_ITEMS, HEALTH_PART_LABELS, HEALTH_WEIGHTS, WEEK_LABELS,
+  type Account, type Handoff, type HealthParts,
+} from '../data/generate.ts'
+import { utilization } from '../data/metrics.ts'
+import { useAppState, ACCOUNT_BY_ID } from '../state.tsx'
+import { fmtDate, fmtMoney, fmtPct, fmtRelDays, signalDeadline } from '../format.ts'
+import { AccountTable } from './AccountTable.tsx'
+import { BarList, HealthPill, Pill, forecastTone, healthTone } from './ui.tsx'
+
+export function Drawer() {
+  const { drawer, back, closeDrawer } = useAppState()
+  const top = drawer.at(-1)
+  const ref = useRef<HTMLDivElement>(null)
+
+  useEffect(() => {
+    if (!top) return
+    const onKey = (e: KeyboardEvent) => e.key === 'Escape' && closeDrawer()
+    window.addEventListener('keydown', onKey)
+    ref.current?.focus()
+    return () => window.removeEventListener('keydown', onKey)
+  }, [top, closeDrawer])
+
+  if (!top) return null
+  const account = top.kind === 'account' ? ACCOUNT_BY_ID.get(top.id) : undefined
+
+  return (
+    <>
+      <div className="scrim" onClick={closeDrawer} />
+      <div className="drawer" role="dialog" aria-modal="true" aria-label={top.kind === 'list' ? top.title : account?.name} tabIndex={-1} ref={ref}>
+        <div className="drawer-head">
+          {drawer.length > 1 && (
+            <button className="icon-btn" onClick={back} aria-label="Back">
+              ←
+            </button>
+          )}
+          <div style={{ flex: 1, minWidth: 0 }}>
+            {top.kind === 'list' ? (
+              <>
+                <h2>{top.title}</h2>
+                <div className="card-sub">{top.subtitle ?? `${top.accounts.length} accounts`}</div>
+              </>
+            ) : account ? (
+              <AccountHeader a={account} />
+            ) : null}
+          </div>
+          <button className="icon-btn" onClick={closeDrawer} aria-label="Close">
+            ×
+          </button>
+        </div>
+        <div className="drawer-body">
+          {top.kind === 'list' ? <AccountTable accounts={top.accounts} note={top.note} limit={50} /> : account ? <AccountPanel a={account} /> : null}
+        </div>
+      </div>
+    </>
+  )
+}
+
+function AccountHeader({ a }: { a: Account }) {
+  return (
+    <>
+      <h2>{a.name}</h2>
+      <div className="card-sub">
+        {a.segment} · {a.region} · {a.industry} · CSM {a.csm}
+      </div>
+      <div style={{ display: 'flex', gap: 6, marginTop: 8, flexWrap: 'wrap' }}>
+        {a.stage === 'Churned' ? <Pill tone="critical">Churned</Pill> : <HealthPill score={a.health} />}
+        <Pill tone="neutral">{a.stage}</Pill>
+        {a.forecast && <Pill tone={forecastTone(a.forecast)}>Forecast: {a.forecast}</Pill>}
+        {a.partialData && <Pill tone="warning">Partial data</Pill>}
+      </div>
+    </>
+  )
+}
+
+function Sparkline({ values, label }: { values: number[]; label: string }) {
+  const w = 220, h = 44, min = 0, max = 100
+  const pts = values.map((v, i) => `${(i / (values.length - 1)) * w},${h - ((v - min) / (max - min)) * h}`).join(' ')
+  return (
+    <svg width={w} height={h} viewBox={`0 0 ${w} ${h}`} role="img" aria-label={label} style={{ overflow: 'visible' }}>
+      <line x1="0" x2={w} y1={h - 0.7 * h} y2={h - 0.7 * h} stroke="var(--grid)" strokeDasharray="3 3" />
+      <line x1="0" x2={w} y1={h - 0.5 * h} y2={h - 0.5 * h} stroke="var(--grid)" strokeDasharray="3 3" />
+      <polyline points={pts} fill="none" stroke="var(--series-1)" strokeWidth="2" strokeLinejoin="round" />
+      <circle cx={w} cy={h - (values.at(-1)! / 100) * h} r="3" fill="var(--series-1)" />
+    </svg>
+  )
+}
+
+function HandoffChecklist({ h, items, title }: { h: Handoff | null; items: readonly string[]; title: string }) {
+  if (!h) return (
+    <div>
+      <div className="small muted" style={{ marginBottom: 4 }}>{title}</div>
+      <div className="empty" style={{ padding: 0 }}>Not sent yet (happens at go-live).</div>
+    </div>
+  )
+  return (
+    <div>
+      <div style={{ display: 'flex', gap: 8, alignItems: 'baseline', marginBottom: 6, flexWrap: 'wrap' }}>
+        <span className="small muted">{title}</span>
+        <Pill tone={h.completeness === 1 ? 'good' : 'warning'}>{fmtPct(h.completeness)} complete</Pill>
+        <span className="small muted">
+          {h.sender} → {h.receiver} · sent {fmtDate(h.sentDay)} · {h.acceptedDay === null ? 'not accepted yet' : `accepted after ${h.acceptedDay - h.sentDay}d`}
+        </span>
+      </div>
+      <ul className="checklist">
+        {items.map((item, i) => (
+          <li key={item}>
+            <span className={h.items[i] ? 'check-yes' : 'check-no'} aria-hidden="true">{h.items[i] ? '✓' : '✕'}</span>
+            <span>
+              {item}
+              <span className="sr-only">{h.items[i] ? ' (filled)' : ' (missing)'}</span>
+            </span>
+          </li>
+        ))}
+      </ul>
+    </div>
+  )
+}
+
+export function AccountPanel({ a }: { a: Account }) {
+  const signals = SIGNALS.filter((s) => s.accountId === a.id)
+  const open = signals.filter((s) => s.status === 'Open' || s.status === 'Responded').sort((x, y) => x.dueDay - y.dueDay)
+  const ob = a.onboarding
+  const goLiveAbs = ob.goLiveDay !== null ? a.closeDay + ob.goLiveDay : null
+  const plannedAbs = a.closeDay + ob.plannedGoLiveDay
+  const parts = Object.keys(HEALTH_PART_LABELS) as (keyof HealthParts)[]
+
+  type Step = { label: string; detail: string; when: string; tone: 'done' | 'warn' | 'bad' | '' }
+  const steps: Step[] = [
+    { label: 'Contract signed', detail: `${fmtMoney(a.arrHistory.find((x) => x > 0) ?? a.arr)} ARR · ${a.termMonths}-month term · AE ${a.ae}`, when: fmtDate(a.closeDay), tone: 'done' },
+    {
+      label: 'Handoff A: Sales → Onboarding',
+      detail: `${fmtPct(a.handoffA.completeness)} complete${a.handoffA.acceptedDay === null ? ' · awaiting acceptance' : ''}`,
+      when: fmtDate(a.handoffA.sentDay),
+      tone: a.handoffA.acceptedDay === null ? '' : a.handoffA.completeness === 1 ? 'done' : 'warn',
+    },
+    { label: 'Kickoff', detail: `Day ${ob.kickoffDay} after signature`, when: fmtDate(a.closeDay + ob.kickoffDay), tone: a.closeDay + ob.kickoffDay <= 0 ? 'done' : '' },
+    {
+      label: 'Go-live',
+      detail:
+        goLiveAbs !== null
+          ? `Day ${ob.goLiveDay} (planned day ${ob.plannedGoLiveDay})`
+          : `Planned day ${ob.plannedGoLiveDay}${ob.stallReason ? ` · ${ob.stallReason}` : ''}`,
+      when: fmtDate(goLiveAbs ?? plannedAbs),
+      tone: goLiveAbs !== null ? (ob.goLiveDay! <= ob.plannedGoLiveDay ? 'done' : 'warn') : ob.stalled ? 'bad' : '',
+    },
+    {
+      label: 'Handoff B: Onboarding → CSM',
+      detail: a.handoffB ? `${fmtPct(a.handoffB.completeness)} complete${a.handoffB.acceptedDay === null ? ' · awaiting acceptance' : ''}` : 'After go-live',
+      when: a.handoffB ? fmtDate(a.handoffB.sentDay) : '',
+      tone: !a.handoffB || a.handoffB.acceptedDay === null ? '' : a.handoffB.completeness === 1 ? 'done' : 'warn',
+    },
+    a.churnDay !== null
+      ? { label: 'Churned', detail: a.churnReason ?? '', when: fmtDate(a.churnDay), tone: 'bad' }
+      : { label: 'Next renewal', detail: a.renewalDay !== null ? fmtRelDays(a.renewalDay) : '', when: fmtDate(a.renewalDay), tone: a.forecast === 'At risk' || a.forecast === 'Churn expected' ? 'bad' : '' },
+  ]
+
+  return (
+    <>
+      <dl className="kv">
+        <div><dt>ARR</dt><dd className="num">{fmtMoney(a.arr)}</dd></div>
+        <div><dt>Active seats</dt><dd className="num">{a.activeSeats} of {a.seats} ({fmtPct(utilization(a))})</dd></div>
+        <div><dt>Renewal</dt><dd>{fmtDate(a.renewalDay)}</dd></div>
+        <div><dt>Coverage</dt><dd>{a.coverage}</dd></div>
+        <div><dt>Last CSM touch</dt><dd>{a.lastTouchDays} days ago</dd></div>
+        <div><dt>NPS</dt><dd>{a.nps ?? '—'}</dd></div>
+      </dl>
+
+      <div className="section">
+        <h3>Open risk signals</h3>
+        {open.length ? (
+          <div className="rows">
+            {open.map((s) => {
+              const d = signalDeadline(s)
+              return (
+                <div className="row" key={s.id}>
+                  <div className="row-main">
+                    <div className="row-title">{s.type}</div>
+                    <div className="row-meta">{s.action} · owner {s.owner}</div>
+                  </div>
+                  <Pill tone={d.tone}>{d.text}</Pill>
+                </div>
+              )
+            })}
+          </div>
+        ) : (
+          <div className="empty" style={{ padding: 0 }}>No open signals.</div>
+        )}
+      </div>
+
+      <div className="section">
+        <h3>Journey</h3>
+        <ol className="timeline">
+          {steps.map((s) => (
+            <li key={s.label}>
+              <span className={`tl-dot ${s.tone}`} aria-hidden="true" />
+              <div>
+                <div>{s.label}</div>
+                <div className="small muted">{s.detail}</div>
+              </div>
+              <span className="small muted">{s.when}</span>
+            </li>
+          ))}
+        </ol>
+      </div>
+
+      <div className="section">
+        <h3>Handoff records</h3>
+        <div className="stack">
+          <HandoffChecklist h={a.handoffA} items={HANDOFF_A_ITEMS} title="Handoff A: Sales → Onboarding" />
+          <HandoffChecklist h={a.handoffB} items={HANDOFF_B_ITEMS} title="Handoff B: Onboarding → CSM" />
+        </div>
+      </div>
+
+      <div className="section">
+        <h3>Promises made at the sale</h3>
+        {a.promises.length ? (
+          <div className="rows">
+            {a.promises.map((p) => (
+              <div className="row" key={p.text}>
+                <div className="row-main">
+                  <div>{p.text}</div>
+                  <div className="row-meta">Due {fmtDate(p.dueDay)}</div>
+                </div>
+                <Pill tone={p.status === 'Delivered' ? 'good' : p.status === 'Overdue' ? 'critical' : 'neutral'}>{p.status}</Pill>
+              </div>
+            ))}
+          </div>
+        ) : (
+          <div className="empty" style={{ padding: 0 }}>
+            {a.handoffA.items[3] ? 'No promises recorded.' : 'Promises were not captured in Handoff A, so none can be tracked.'}
+          </div>
+        )}
+      </div>
+
+      {a.stage !== 'Churned' && (
+        <div className="section">
+          <h3>Health score: {a.health}</h3>
+          <div style={{ display: 'flex', gap: 24, flexWrap: 'wrap', alignItems: 'flex-start' }}>
+            <div style={{ flex: '1 1 260px' }}>
+              <BarList
+                rows={parts.map((k) => ({ label: `${HEALTH_PART_LABELS[k]} (${Math.round(HEALTH_WEIGHTS[k] * 100)}%)`, value: a.healthParts[k] }))}
+                max={100}
+                format={(v) => String(v)}
+              />
+            </div>
+            <div>
+              <div className="small muted">Last 13 weeks</div>
+              <Sparkline values={a.healthWeekly} label={`Health from ${a.healthWeekly[0]} on ${WEEK_LABELS[0]} to ${a.health} now`} />
+              <div className="small muted">
+                {a.healthWeekly[0]} → {a.health}{' '}
+                <Pill tone={healthTone(a.health)} dot={false}>
+                  {a.health - a.healthWeekly[0] >= 0 ? '+' : '−'}
+                  {Math.abs(a.health - a.healthWeekly[0])}
+                </Pill>
+              </div>
+            </div>
+          </div>
+        </div>
+      )}
+
+      <div className="section">
+        <h3>Stakeholders</h3>
+        <dl className="kv">
+          <div>
+            <dt>Champion</dt>
+            <dd>{a.championLeftDay !== null ? <>{a.champion} <Pill tone="critical">Left {fmtRelDays(a.championLeftDay)}</Pill></> : a.champion}</dd>
+          </div>
+          <div><dt>Exec sponsor</dt><dd>{a.sponsor ?? <Pill tone="warning">None</Pill>}</dd></div>
+          <div><dt>Admin</dt><dd>{a.admin}</dd></div>
+        </dl>
+      </div>
+
+      {a.checkpoints.length > 0 && (
+        <div className="section">
+          <h3>Renewal checkpoints</h3>
+          <div className="rows">
+            {a.checkpoints.map((c) => (
+              <div className="row" key={c.t}>
+                <div className="row-main">
+                  <div>T-{c.t}</div>
+                  <div className="row-meta">Due {fmtDate(c.dueDay)}</div>
+                </div>
+                <Pill tone={c.status === 'Done' ? 'good' : c.status === 'Done late' ? 'warning' : c.status === 'Missed' ? 'critical' : 'neutral'}>{c.status}</Pill>
+              </div>
+            ))}
+          </div>
+        </div>
+      )}
+
+      {a.opportunities.length > 0 && (
+        <div className="section">
+          <h3>Expansion opportunities</h3>
+          <div className="rows">
+            {a.opportunities.map((o) => (
+              <div className="row" key={o.id}>
+                <div className="row-main">
+                  <div>{o.type}</div>
+                  <div className="row-meta">{o.source} · {o.stage}</div>
+                </div>
+                <span className="num">{fmtMoney(o.amount)}</span>
+              </div>
+            ))}
+          </div>
+        </div>
+      )}
+    </>
+  )
+}

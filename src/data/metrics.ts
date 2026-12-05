@@ -119,6 +119,15 @@ export function medianTimeToKickoff(accts: Account[], days = 365) {
 const recentGoLives = (accts: Account[], days: number) =>
   accts.filter((a) => a.onboarding.goLiveDay !== null && a.closeDay + a.onboarding.goLiveDay >= -days)
 export const medianTtv = (accts: Account[], days = 180) => median(recentGoLives(accts, days).map((a) => a.onboarding.goLiveDay!))
+/** Median TTV for go-lives between fromDay and toDay. */
+export function medianTtvBetween(accts: Account[], fromDay: number, toDay: number) {
+  const xs = accts.filter((a) => {
+    if (a.onboarding.goLiveDay === null) return false
+    const d = a.closeDay + a.onboarding.goLiveDay
+    return d >= fromDay && d < toDay
+  })
+  return { days: median(xs.map((a) => a.onboarding.goLiveDay!)), n: xs.length }
+}
 export function onTimeGoLive(accts: Account[], days = 180) {
   const xs = recentGoLives(accts, days)
   return ratio(xs.filter((a) => a.onboarding.goLiveDay! <= a.onboarding.plannedGoLiveDay).length, xs.length)

@@ -1,0 +1,171 @@
+import { useState, type ReactNode } from 'react'
+import { healthBand, type Forecast } from '../data/generate.ts'
+
+export type Tone = 'good' | 'warning' | 'serious' | 'critical' | 'neutral' | 'accent'
+
+export function Pill({ tone = 'neutral', children, dot = true }: { tone?: Tone; children: ReactNode; dot?: boolean }) {
+  return (
+    <span className={`pill pill-${tone}`}>
+      {dot && tone !== 'neutral' && tone !== 'accent' && <span className="dot" aria-hidden="true" />}
+      {children}
+    </span>
+  )
+}
+
+export const healthTone = (score: number): Tone => {
+  const b = healthBand(score)
+  return b === 'Healthy' ? 'good' : b === 'Watch' ? 'warning' : 'critical'
+}
+export function HealthPill({ score }: { score: number }) {
+  return (
+    <Pill tone={healthTone(score)}>
+      <span className="num">{score}</span> {healthBand(score)}
+    </Pill>
+  )
+}
+export const forecastTone = (f: Forecast): Tone =>
+  f === 'Committed' ? 'good' : f === 'Likely' ? 'accent' : f === 'At risk' ? 'serious' : 'critical'
+
+export function Delta({ value, unit = 'pts', goodWhen = 'up', suffix }: { value: number; unit?: string; goodWhen?: 'up' | 'down'; suffix?: string }) {
+  if (!isFinite(value)) return null
+  const rounded = Math.abs(value) < 0.05 ? 0 : value
+  const good = goodWhen === 'up' ? rounded > 0 : rounded < 0
+  const cls = rounded === 0 ? '' : good ? 'delta-up' : 'delta-down'
+  const arrow = rounded > 0 ? '▲' : rounded < 0 ? '▼' : '■'
+  return (
+    <span className={cls}>
+      <span aria-hidden="true">{arrow} </span>
+      {rounded > 0 ? '+' : rounded < 0 ? '−' : ''}
+      {Math.abs(rounded).toFixed(1)} {unit}
+      {suffix && <span className="muted"> {suffix}</span>}
+    </span>
+  )
+}
+
+export function Tile({
+  label, value, foot, onClick, danger, hint,
+}: { label: string; value: ReactNode; foot?: ReactNode; onClick?: () => void; danger?: boolean; hint?: string }) {
+  const body = (
+    <>
+      <span className="tile-label">{label}</span>
+      <span className={`tile-value num${danger ? ' danger' : ''}`}>{value}</span>
+      {foot && <span className="tile-foot">{foot}</span>}
+    </>
+  )
+  return onClick ? (
+    <button className="tile" onClick={onClick} title={hint ?? `Show the accounts behind ${label}`}>
+      {body}
+    </button>
+  ) : (
+    <div className="tile">{body}</div>
+  )
+}
+
+export interface TableView {
+  head: string[]
+  rows: (string | number)[][]
+}
+
+/** Card with an optional table view: every chart has an accessible table behind it. */
+export function Card({
+  title, sub, actions, children, table, className = '',
+}: { title: string; sub?: ReactNode; actions?: ReactNode; children: ReactNode; table?: TableView; className?: string }) {
+  const [showTable, setShowTable] = useState(false)
+  return (
+    <section className={`card ${className}`}>
+      <div className="card-head">
+        <div>
+          <h2>{title}</h2>
+          {sub && <div className="card-sub">{sub}</div>}
+        </div>
+        <div className="card-actions">
+          {actions}
+          {table && (
+            <button className="btn" onClick={() => setShowTable((s) => !s)} aria-pressed={showTable}>
+              {showTable ? 'Chart' : 'Table'}
+            </button>
+          )}
+        </div>
+      </div>
+      {table && showTable ? <SimpleTable {...table} /> : children}
+    </section>
+  )
+}
+
+export function SimpleTable({ head, rows }: TableView) {
+  return (
+    <div className="table-wrap">
+      <table className="data">
+        <thead>
+          <tr>{head.map((h) => <th key={h}>{h}</th>)}</tr>
+        </thead>
+        <tbody>
+          {rows.map((r, i) => (
+            <tr key={i}>{r.map((c, j) => <td key={j} className={typeof c === 'number' ? 'right' : ''}>{c}</td>)}</tr>
+          ))}
+        </tbody>
+      </table>
+    </div>
+  )
+}
+
+export function Segmented<T extends string>({ value, options, onChange, label }: { value: T; options: { value: T; label: string }[]; onChange: (v: T) => void; label: string }) {
+  return (
+    <div className="segmented" role="group" aria-label={label}>
+      {options.map((o) => (
+        <button key={o.value} aria-pressed={value === o.value} onClick={() => onChange(o.value)}>
+          {o.label}
+        </button>
+      ))}
+    </div>
+  )
+}
+
+export function Select<T extends string | number>({ value, options, onChange, label }: { value: T; options: { value: T; label: string }[]; onChange: (v: T) => void; label: string }) {
+  return (
+    <select
+      className="select"
+      aria-label={label}
+      value={String(value)}
+      onChange={(e) => {
+        const o = options.find((x) => String(x.value) === e.target.value)
+        if (o) onChange(o.value)
+      }}
+    >
+      {options.map((o) => (
+        <option key={String(o.value)} value={String(o.value)}>
+          {o.label}
+        </option>
+      ))}
+    </select>
+  )
+}
+
+/** Compact bar + value for table cells and list rows. */
+export function MiniBar({ value, max = 1, label, color, width = 80 }: { value: number; max?: number; label: string; color?: string; width?: number }) {
+  return (
+    <span style={{ display: 'inline-flex', alignItems: 'center', gap: 8 }}>
+      <span className="hbar-track" style={{ width, display: 'inline-block' }}>
+        <span className="hbar-fill" style={{ display: 'block', width: `${Math.max(0, Math.min(1, value / max)) * 100}%`, background: color }} />
+      </span>
+      <span className="num small" style={{ minWidth: 36, textAlign: 'right' }}>{label}</span>
+    </span>
+  )
+}
+
+/** Horizontal bar list: label, bar, value. */
+export function BarList({ rows, max = 1, format, color }: { rows: { label: ReactNode; value: number }[]; max?: number; format: (v: number) => string; color?: string }) {
+  return (
+    <div>
+      {rows.map((r, i) => (
+        <div className="hbar" key={i}>
+          <span>{r.label}</span>
+          <div className="hbar-track">
+            <div className="hbar-fill" style={{ width: `${Math.max(0, Math.min(1, r.value / max)) * 100}%`, background: color }} />
+          </div>
+          <span className="num" style={{ textAlign: 'right' }}>{format(r.value)}</span>
+        </div>
+      ))}
+    </div>
+  )
+}

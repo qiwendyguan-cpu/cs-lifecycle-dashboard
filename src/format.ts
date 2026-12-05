@@ -1,0 +1,29 @@
+import { dateOf, type Signal } from './data/generate.ts'
+export { fmtMoney, fmtPct } from './data/metrics.ts'
+
+export const fmtDate = (day: number | null) =>
+  day === null ? '—' : dateOf(day).toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' })
+
+/** "in 42 days" / "12 days ago" / "today" for a day offset from the as-of date. */
+export function fmtRelDays(day: number) {
+  const d = Math.round(day)
+  if (d === 0) return 'today'
+  return d > 0 ? `in ${d} day${d === 1 ? '' : 's'}` : `${-d} day${d === -1 ? '' : 's'} ago`
+}
+
+const fmtSpan = (days: number) => {
+  const hours = Math.round(Math.abs(days) * 24)
+  if (hours < 1) return 'under 1h'
+  return hours < 48 ? `${hours}h` : `${Math.round(Math.abs(days))}d`
+}
+
+/** Deadline text for a signal, relative to now (day 0). */
+export function signalDeadline(s: Signal): { text: string; tone: 'critical' | 'warning' | 'good' | 'neutral' } {
+  if (s.status === 'Open') {
+    return s.dueDay < 0 ? { text: `Overdue ${fmtSpan(s.dueDay)}`, tone: 'critical' } : { text: `${fmtSpan(s.dueDay)} left`, tone: 'warning' }
+  }
+  if (s.status === 'Responded') return { text: 'Responded', tone: 'good' }
+  return { text: s.status, tone: s.status === 'Saved' || s.status === 'Resolved' ? 'good' : 'neutral' }
+}
+
+export const plural = (n: number, word: string, many = `${word}s`) => `${n} ${n === 1 ? word : many}`
