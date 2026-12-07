@@ -1,0 +1,92 @@
+// Playbooks (RUBRIC C4): every risk signal opens an ordered list of steps, each with an owner and a due
+// time counted from when the signal was raised. Step 1 is always due by the signal's response deadline.
+import { CS_MANAGER, SIGNAL_RULES, type Account, type Signal, type SignalType } from './generate.ts'
+
+export type Role = 'CSM' | 'AE' | 'Onboarding' | 'CS manager' | 'Support lead' | 'Finance'
+export interface PlaybookStep { text: string; owner: Role; hours: number }
+
+export const PLAYBOOKS: Record<SignalType, PlaybookStep[]> = {
+  'Handoff A incomplete': [
+    { text: 'Fill the missing required handoff items', owner: 'AE', hours: 48 },
+    { text: 'Walk the onboarding specialist through the deal', owner: 'AE', hours: 96 },
+    { text: 'Confirm the kickoff date with the customer', owner: 'Onboarding', hours: 120 },
+  ],
+  'Handoff B incomplete': [
+    { text: 'Fill the missing required handoff items', owner: 'Onboarding', hours: 48 },
+    { text: 'Run a live handoff call with the CSM', owner: 'Onboarding', hours: 96 },
+    { text: 'CSM accepts the handoff and books the first check-in', owner: 'CSM', hours: 120 },
+  ],
+  'Onboarding stalled': [
+    { text: 'Name the blocker and who owns it on the customer side', owner: 'Onboarding', hours: 48 },
+    { text: 'Agree a recovery plan with new milestone dates', owner: 'Onboarding', hours: 120 },
+    { text: 'Bring in the CSM and AE if the blocker is commercial', owner: 'CS manager', hours: 168 },
+    { text: 'Confirm the first milestone on the new plan is met', owner: 'Onboarding', hours: 336 },
+  ],
+  'Promise overdue': [
+    { text: 'Confirm what was promised and to whom', owner: 'AE', hours: 48 },
+    { text: 'Agree with the customer: deliver, replace or retire it', owner: 'CSM', hours: 120 },
+    { text: 'Write the outcome into the account record', owner: 'CSM', hours: 168 },
+  ],
+  'Usage drop': [
+    { text: 'Find which teams or features dropped', owner: 'CSM', hours: 48 },
+    { text: 'Call the champion to learn why', owner: 'CSM', hours: 96 },
+    { text: 'Run a targeted enablement session', owner: 'CSM', hours: 240 },
+    { text: 'Check usage two weeks later', owner: 'CSM', hours: 576 },
+  ],
+  'Champion or sponsor left': [
+    { text: 'Confirm who replaces them', owner: 'CSM', hours: 24 },
+    { text: 'Meet the new contact and reset goals', owner: 'CSM', hours: 120 },
+    { text: 'Get an executive-to-executive introduction', owner: 'CS manager', hours: 240 },
+    { text: 'Add at least two more active contacts', owner: 'CSM', hours: 504 },
+  ],
+  'Seat reduction': [
+    { text: 'Ask which teams and why', owner: 'CSM', hours: 48 },
+    { text: 'Prepare a value review with usage and outcomes', owner: 'CSM', hours: 120 },
+    { text: 'Hold the value review with the sponsor', owner: 'CSM', hours: 240 },
+    { text: 'Agree the seat count with the AE', owner: 'AE', hours: 336 },
+  ],
+  'Support escalation': [
+    { text: 'Open a shared bridge with support and engineering', owner: 'Support lead', hours: 24 },
+    { text: 'Send the customer a plan with dates', owner: 'CSM', hours: 48 },
+    { text: 'Daily update until resolved', owner: 'Support lead', hours: 120 },
+    { text: 'Review the root cause with the customer', owner: 'CSM', hours: 336 },
+  ],
+  'Late payment': [
+    { text: 'Check the invoice, billing contact and PO', owner: 'Finance', hours: 72 },
+    { text: 'Raise it gently with the champion', owner: 'CSM', hours: 96 },
+    { text: 'Agree a payment date', owner: 'Finance', hours: 240 },
+  ],
+  Detractor: [
+    { text: 'Read the comment and recent tickets', owner: 'CSM', hours: 24 },
+    { text: 'Call the person who responded', owner: 'CSM', hours: 72 },
+    { text: 'Agree one concrete fix and a date', owner: 'CSM', hours: 168 },
+    { text: 'Close the loop and ask them to re-rate', owner: 'CSM', hours: 720 },
+  ],
+  'Renewal checkpoint missed': [
+    { text: 'Complete the checkpoint review', owner: 'CSM', hours: 48 },
+    { text: 'Update the renewal forecast with a reason', owner: 'CSM', hours: 72 },
+    { text: 'Flag to the CS manager if forecast is at risk', owner: 'CSM', hours: 96 },
+  ],
+}
+
+export const isSavePlay = (t: SignalType) => SIGNAL_RULES.find((r) => r.type === t)!.save
+
+export function ownerName(role: Role, a: Account): string {
+  if (role === 'CSM') return a.csm
+  if (role === 'AE') return a.ae
+  if (role === 'Onboarding') return a.onboardingSpecialist
+  if (role === 'CS manager') return CS_MANAGER
+  return role
+}
+
+/** Steps already done in the record (before any visitor edits): closed signals are complete; answered
+ *  ones finished their first steps; open ones have not started. */
+export function recordedSteps(s: Signal): boolean[] {
+  const steps = PLAYBOOKS[s.type]
+  if (s.status === 'Saved' || s.status === 'Lost' || s.status === 'Resolved') return steps.map(() => true)
+  if (s.status === 'Responded') {
+    const since = s.respondedDay !== null ? -s.respondedDay : 0
+    return steps.map((p, i) => i === 0 || (since * 24 >= p.hours - steps[0].hours && i < steps.length - 1))
+  }
+  return steps.map(() => false)
+}

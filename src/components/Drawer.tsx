@@ -5,8 +5,12 @@ import {
 } from '../data/generate.ts'
 import { utilization } from '../data/metrics.ts'
 import { useAppState, ACCOUNT_BY_ID } from '../state.tsx'
-import { fmtDate, fmtMoney, fmtPct, fmtRelDays, signalDeadline } from '../format.ts'
+import { fmtDate, fmtMoney, fmtPct, fmtRelDays } from '../format.ts'
 import { AccountTable } from './AccountTable.tsx'
+import { ActivityTimeline, RecentChanges } from './AccountActivity.tsx'
+import { SignalPlaybook } from './Playbook.tsx'
+import { Relationships } from './Relationships.tsx'
+import { HealthWhy } from './HealthWhy.tsx'
 import { BarList, HealthPill, Pill, forecastTone, healthTone } from './ui.tsx'
 
 export function Drawer() {
@@ -190,27 +194,20 @@ export function AccountPanel({ a }: { a: Account }) {
         <div><dt>NPS</dt><dd>{a.nps ?? '—'}</dd></div>
       </dl>
 
+      <RecentChanges a={a} signals={signals} />
+
       <div className="section">
-        <h3>Open risk signals</h3>
+        <h3>Risk signals in progress</h3>
         {open.length ? (
-          <div className="rows">
-            {open.map((s) => {
-              const d = signalDeadline(s)
-              return (
-                <div className="row" key={s.id}>
-                  <div className="row-main">
-                    <div className="row-title">{s.type}</div>
-                    <div className="row-meta">{s.action} · owner {s.owner}</div>
-                  </div>
-                  <Pill tone={d.tone}>{d.text}</Pill>
-                </div>
-              )
-            })}
+          <div className="plays">
+            {open.map((s) => <SignalPlaybook key={s.id} s={s} a={a} />)}
           </div>
         ) : (
           <div className="empty" style={{ padding: 0 }}>No open signals.</div>
         )}
       </div>
+
+      <ActivityTimeline key={a.id} a={a} signals={signals} />
 
       <div className="section">
         <h3>Journey</h3>
@@ -280,20 +277,11 @@ export function AccountPanel({ a }: { a: Account }) {
               </div>
             </div>
           </div>
+          <HealthWhy key={a.id} a={a} />
         </div>
       )}
 
-      <div className="section">
-        <h3>Stakeholders</h3>
-        <dl className="kv">
-          <div>
-            <dt>Champion</dt>
-            <dd>{a.championLeftDay !== null ? <>{a.champion} <Pill tone="critical">Left {fmtRelDays(a.championLeftDay)}</Pill></> : a.champion}</dd>
-          </div>
-          <div><dt>Exec sponsor</dt><dd>{a.sponsor ?? <Pill tone="warning">None</Pill>}</dd></div>
-          <div><dt>Admin</dt><dd>{a.admin}</dd></div>
-        </dl>
-      </div>
+      <Relationships a={a} />
 
       {a.checkpoints.length > 0 && (
         <div className="section">

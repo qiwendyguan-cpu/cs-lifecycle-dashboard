@@ -1,0 +1,156 @@
+// Activity timeline and "what changed recently" for one account (RUBRIC C1).
+// Built from the account's own fields so it agrees with every other tab: the most recent CSM touch is
+// exactly lastTouchDays ago, ticket counts match tickets30d, and signals, handoffs and renewals come
+// from the same records. Filler details (topics, ticket subjects, survey comments) use a separate seed
+// per account, so adding this did not change any existing number.
+import { HEALTH_PART_LABELS, type Account, type HealthParts, type Signal } from './generate.ts'
+import { healthChange4w } from './metrics.ts'
+import { responsesFor } from './voc.ts'
+
+export type ActivityKind = 'Call' | 'Meeting' | 'Email' | 'Automated email' | 'Note' | 'Ticket' | 'Survey' | 'Risk signal' | 'Handoff' | 'Renewal' | 'Stakeholder'
+export type ActivityGroup = 'Conversations' | 'Support' | 'Risk and renewal'
+
+export interface Activity {
+  id: string
+  day: number // offset from the as-of date; 0 = today
+  kind: ActivityKind
+  group: ActivityGroup
+  title: string
+  detail?: string
+  who?: string
+  tone?: 'good' | 'warning' | 'critical' | 'neutral'
+}
+
+const GROUP: Record<ActivityKind, ActivityGroup> = {
+  Call: 'Conversations', Meeting: 'Conversations', Email: 'Conversations', 'Automated email': 'Conversations', Note: 'Conversations',
+  Ticket: 'Support', Survey: 'Support',
+  'Risk signal': 'Risk and renewal', Handoff: 'Risk and renewal', Renewal: 'Risk and renewal', Stakeholder: 'Risk and renewal',
+}
+
+function seeded(id: string) {
+  let h = 2166136261
+  for (const c of id) h = Math.imul(h ^ c.charCodeAt(0), 16777619)
+  let a = h >>> 0
+  return () => {
+    a = (a + 0x6d2b79f5) | 0
+    let t = Math.imul(a ^ (a >>> 15), 1 | a)
+    t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296
+  }
+}
+
+const TOPICS = ['Rollout to the next team', 'Reporting setup', 'Admin training', 'Usage review', 'Roadmap questions', 'Integration settings', 'Seat planning', 'Success plan check-in']
+const TICKETS = ['SSO login errors', 'Export times out', 'Permissions for new team', 'Webhook not firing', 'Dashboard loads slowly', 'Billing contact change', 'Data sync delay', 'API rate limit questions']
+const PROGRAMS = ['Monthly product digest', 'New feature: workflow templates', 'Admin best practices', 'Usage tips for your team']
+
+export function activityFor(a: Account, signals: Signal[]): Activity[] {
+  const r = seeded(a.id)
+  const pick = <T,>(xs: T[]) => xs[Math.floor(r() * xs.length)]
+  const start = Math.max(a.closeDay, -180)
+  const end = a.churnDay ?? 0
+  const out: Activity[] = []
+  const add = (x: Omit<Activity, 'id' | 'group'>) => {
+    if (x.day >= start && x.day <= 0) out.push({ ...x, id: `${x.kind}:${out.length}`, group: GROUP[x.kind] })
+  }
+
+  // CSM touches: the latest one is exactly lastTouchDays ago; earlier ones follow the coverage cadence.
+  if (a.handoffB?.acceptedDay != null || a.coverage === 'Pooled') {
+    const gap = a.coverage === 'High-touch' ? 14 : a.coverage === 'Mid-touch' ? 26 : 55
+    let day = -a.lastTouchDays
+    for (let i = 0; day >= start && day <= end && i < 30; i++) {
+      const quarterly = i % 6 === 2 && a.coverage !== 'Pooled'
+      const kind: ActivityKind = quarterly ? 'Meeting' : r() < 0.55 ? 'Call' : 'Email'
+      const withWho = quarterly ? (a.sponsor ?? a.champion) : r() < 0.75 ? a.champion : a.admin
+      add({
+        day, kind, who: a.csm,
+        title: quarterly ? `Business review with ${withWho}` : kind === 'Call' ? `Call with ${withWho}` : `Email to ${withWho}`,
+        detail: pick(TOPICS),
+      })
+      day -= Math.max(4, Math.round(gap * (0.6 + r() * 0.8)))
+    }
+  }
+
+  // Tech-touch programs for pooled accounts.
+  if (a.coverage === 'Pooled') {
+    for (let day = -3 - Math.floor(r() * 10); day >= start; day -= 14) {
+      add({ day, kind: 'Automated email', who: 'Digital program', title: pick(PROGRAMS), detail: r() < 0.35 ? 'Opened' : 'Not opened' })
+    }
+  }
+
+  // Support tickets: tickets30d in the last 30 days, then the usual rate before that.
+  // (Young accounts squeeze the 30-day count into the days since signature, so the count still matches.)
+  const span = Math.max(1, Math.min(31, 1 - start))
+  for (let i = 0; i < a.tickets30d; i++) {
+    const p1 = i < a.openP1
+    add({ day: -Math.floor(r() * span), kind: 'Ticket', title: p1 ? `P1: ${pick(TICKETS)}` : pick(TICKETS), detail: p1 ? 'Open, priority 1' : r() < 0.8 ? 'Solved' : 'Open', tone: p1 ? 'critical' : undefined })
+  }
+  for (let m = 1; m < 6; m++) {
+    const n = Math.round(a.ticketBaseline * (0.6 + r() * 0.8))
+    for (let i = 0; i < n; i++) add({ day: -1 - 30 * m - Math.floor(r() * 30), kind: 'Ticket', title: pick(TICKETS), detail: 'Solved' })
+  }
+
+  // Quarterly NPS replies (voc.ts); the latest matches the NPS on the record.
+  for (const v of responsesFor(a)) {
+    add({
+      day: v.day, kind: 'Survey', who: v.who, title: `NPS ${v.score} (${v.band.toLowerCase()})`, detail: `"${v.comment}"`,
+      tone: v.band === 'Promoter' ? 'good' : v.band === 'Detractor' ? 'critical' : 'neutral',
+    })
+  }
+
+  for (const s of signals) {
+    if (s.accountId !== a.id) continue
+    add({ day: s.createdDay, kind: 'Risk signal', title: `${s.type} raised`, detail: `${s.action} · owner ${s.owner}`, tone: 'warning' })
+    if (s.respondedDay !== null) {
+      add({
+        day: s.respondedDay, kind: 'Risk signal', title: `${s.type}: ${s.status === 'Responded' ? 'answered' : s.status.toLowerCase()}`, who: s.owner,
+        tone: s.status === 'Lost' ? 'critical' : s.status === 'Saved' || s.status === 'Resolved' ? 'good' : 'neutral',
+      })
+    }
+  }
+
+  for (const h of [a.handoffA, a.handoffB]) {
+    if (!h) continue
+    const name = h.kind === 'A' ? 'Sales → Onboarding' : 'Onboarding → CSM'
+    add({ day: h.sentDay, kind: 'Handoff', who: h.sender, title: `Handoff ${h.kind} sent (${name})`, detail: `${Math.round(h.completeness * 100)}% of required items` })
+    if (h.acceptedDay !== null) add({ day: h.acceptedDay, kind: 'Handoff', who: h.receiver, title: `Handoff ${h.kind} accepted` })
+  }
+
+  for (const e of a.renewals) {
+    const delta = e.arrAfter - e.arrBefore
+    add({
+      day: e.day, kind: 'Renewal', title: e.outcome === 'Churned' ? 'Did not renew' : `Renewal: ${e.outcome.toLowerCase()}`,
+      detail: delta ? `ARR ${delta > 0 ? '+' : '−'}$${Math.round(Math.abs(delta) / 1000)}K` : 'ARR unchanged',
+      tone: e.outcome === 'Churned' || e.outcome === 'Downsold' ? 'critical' : 'good',
+    })
+  }
+
+  if (a.championLeftDay !== null) add({ day: a.championLeftDay, kind: 'Stakeholder', title: 'Champion left the company', detail: `New champion: ${a.champion}`, tone: 'critical' })
+
+  return out.sort((x, y) => y.day - x.day)
+}
+
+export interface Change { text: string; tone: 'good' | 'warning' | 'critical' | 'neutral' }
+
+/** What moved in the last 30 days, worst first. */
+export function recentChanges(a: Account, signals: Signal[]): Change[] {
+  const out: Change[] = []
+  const dh = healthChange4w(a)
+  if (Math.abs(dh) >= 5) {
+    const weakest = (Object.keys(a.healthParts) as (keyof HealthParts)[]).sort((x, y) => a.healthParts[x] - a.healthParts[y])[0]
+    out.push({
+      text: `Health ${dh < 0 ? 'fell' : 'rose'} ${Math.abs(dh)} points (${a.healthWeekly[8]} → ${a.health})${dh < 0 ? `; weakest part: ${HEALTH_PART_LABELS[weakest].toLowerCase()}` : ''}`,
+      tone: dh < 0 ? (dh <= -10 ? 'critical' : 'warning') : 'good',
+    })
+  }
+  const fresh = signals.filter((s) => s.accountId === a.id && s.createdDay >= -30)
+  if (fresh.length) out.push({ text: `${fresh.length} new risk ${fresh.length === 1 ? 'signal' : 'signals'}: ${[...new Set(fresh.map((s) => s.type))].join(', ')}`, tone: 'warning' })
+  if (a.championLeftDay !== null && a.championLeftDay >= -30) out.push({ text: `Champion changed; new champion ${a.champion}`, tone: 'critical' })
+  if (a.tickets30d >= Math.max(3, a.ticketBaseline * 1.5)) out.push({ text: `Support tickets up: ${a.tickets30d} in 30 days, usually about ${Math.round(a.ticketBaseline)}`, tone: 'warning' })
+  if (a.openP1 > 0) out.push({ text: `${a.openP1} open priority-1 ${a.openP1 === 1 ? 'ticket' : 'tickets'}`, tone: 'critical' })
+  const s0 = a.activeSeatsWeekly[8]
+  const s1 = a.activeSeatsWeekly[12]
+  if (s0 > 0 && Math.abs(s1 - s0) / s0 >= 0.1) out.push({ text: `Active seats ${s1 < s0 ? 'down' : 'up'} ${Math.round((Math.abs(s1 - s0) / s0) * 100)}% (${s0} → ${s1})`, tone: s1 < s0 ? 'warning' : 'good' })
+  for (const e of a.renewals.filter((x) => x.day >= -30)) out.push({ text: `Renewal closed: ${e.outcome.toLowerCase()}`, tone: e.outcome === 'Churned' || e.outcome === 'Downsold' ? 'critical' : 'good' })
+  const rank = { critical: 0, warning: 1, neutral: 2, good: 3 }
+  return out.sort((x, y) => rank[x.tone] - rank[y.tone])
+}

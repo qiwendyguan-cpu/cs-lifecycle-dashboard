@@ -174,9 +174,9 @@ function SaveRateCard() {
   const rows = M.saveRateByAction(signals)
   return (
     <Card
-      title="Save rate by action"
+      title="Save rate by playbook"
       sub="Closed save actions in the last 12 months: share where the account was kept"
-      table={{ head: ['Action', 'Closed', 'Saved'], rows: rows.map((r) => [r.action, r.closed, fmtPct(r.rate)]) }}
+      table={{ head: ['Playbook', 'Closed', 'Saved'], rows: rows.map((r) => [r.action, r.closed, fmtPct(r.rate)]) }}
     >
       {rows.length ? (
         <BarList rows={rows.map((r) => ({ label: `${r.action} (${r.closed})`, value: r.rate }))} format={(v) => fmtPct(v)} color="var(--series-1)" />

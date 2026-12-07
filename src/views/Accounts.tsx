@@ -12,7 +12,7 @@ type Band = HealthBand | 'All' | 'Churned'
 const STAGES: Stage[] = ['Contract signed', 'Onboarding', 'Adopting', 'Mature', 'Renewal window', 'Churned']
 
 export function AccountsView() {
-  const { accounts, signals } = useAppState()
+  const { accounts, signals, filters, setFilters } = useAppState()
   const [q, setQ] = useState('')
   const [band, setBand] = useState<Band>('All')
   const [stage, setStage] = useState<Stage | 'All'>('All')
@@ -38,6 +38,27 @@ export function AccountsView() {
     if (a.stage === 'Churned') return `Churned: ${a.churnReason ?? 'reason not recorded'}`
     const n = openByAccount.get(a.id) ?? 0
     return [a.industry, a.forecast ? `forecast ${a.forecast.toLowerCase()}` : null, n ? plural(n, 'open signal') : null].filter(Boolean).join(' · ')
+  }
+
+  // Leadership sees only the largest accounts; the full searchable list is the manager's.
+  if (filters.persona === 'leadership') {
+    const top = [...M.activeAccounts(accounts)].sort((a, b) => b.arr - a.arr).slice(0, 10)
+    return (
+      <Card
+        title="Largest accounts"
+        sub={
+          <>
+            The 10 largest accounts by ARR, {fmtMoney(M.totalArr(top))} together. For every account, with search and filters,{' '}
+            <button type="button" className="link-btn" onClick={() => setFilters({ persona: 'manager' })}>
+              switch to the CS manager view
+            </button>
+            .
+          </>
+        }
+      >
+        <AccountTable accounts={top} limit={10} defaultSort="arr" noteLabel="Notes" note={note} />
+      </Card>
+    )
   }
 
   return (

@@ -7,6 +7,7 @@ import { Card, Delta, Pill, Tile, MiniBar } from '../components/ui.tsx'
 import { actionStatus, riskReason } from '../components/actionStatus.ts'
 import { SignalRows, sortForAttention } from '../components/signals.tsx'
 import { AccountTable } from '../components/AccountTable.tsx'
+import { WorkQueue } from '../components/WorkQueue.tsx'
 
 const missingItems = (h: Handoff) => (h.kind === 'A' ? HANDOFF_A_ITEMS : HANDOFF_B_ITEMS).filter((_, i) => !h.items[i])
 
@@ -36,6 +37,7 @@ function LeadershipTiles() {
   const handoffNow = M.completeHandoffRateBetween(accounts, -p, 1)
   const handoffPrev = M.completeHandoffRateBetween(accounts, -2 * p, -p)
   const pipeline = M.expansionPipeline(accounts)
+  const lead = filters.persona === 'leadership' // leadership keeps 4 tiles; managers also see pipeline and handoffs
 
   const baseAccounts = accounts.filter((a) => a.arrHistory[12] > 0)
   const changeNote = (a: Account) => {
@@ -99,6 +101,8 @@ function LeadershipTiles() {
           })
         }
       />
+      {!lead && (
+      <>
       <Tile
         label="Expansion pipeline"
         value={fmtMoney(pipeline.total)}
@@ -134,6 +138,8 @@ function LeadershipTiles() {
           })
         }
       />
+      </>
+      )}
     </div>
   )
 }
@@ -393,10 +399,7 @@ function MyBook() {
   const book = M.activeAccounts(accounts)
   const open = sortForAttention(signals)
   const overdue = open.filter((s) => s.dueDay < 0)
-  const toAccept = book.filter((a) => a.handoffB && a.handoffB.receiver === csm.name && a.handoffB.acceptedDay === null)
-  const checkpointsDue = book.filter((a) => a.checkpoints.some((c) => c.status === 'Due soon' || c.status === 'Missed'))
   const touchLimit = csm.coverage === 'Pooled' ? 60 : 30
-  const noTouch = book.filter((a) => a.lastTouchDays > touchLimit)
   const renewing90 = book.filter((a) => a.renewalDay !== null && a.renewalDay <= 90)
   const avgHealth = book.length ? Math.round(M.sum(book.map((a) => a.health)) / book.length) : 0
 
@@ -409,46 +412,7 @@ function MyBook() {
         <Tile label="Renewing in 90 days" value={fmtMoney(M.totalArr(renewing90))} foot={plural(renewing90.length, 'account')} />
       </div>
 
-      <div className="grid grid-2">
-        <Card title="Signals to act on" sub="Overdue first, then by ARR. Each has an owner, a deadline, and an action.">
-          <SignalRows signals={open} limit={8} empty="No open signals. Nice." />
-        </Card>
-        <div className="stack">
-          <Card title="Handoffs to accept" sub="Onboarding → CSM handoffs waiting for you">
-            {toAccept.length ? (
-              <AccountTable accounts={toAccept} note={(a) => `Sent ${fmtRelDays(a.handoffB!.sentDay)} · ${fmtPct(a.handoffB!.completeness)} complete`} noteLabel="Handoff" compact />
-            ) : (
-              <div className="empty">Nothing waiting.</div>
-            )}
-          </Card>
-          <Card title="Renewal checkpoints due" sub="Due in the next 14 days, or missed">
-            {checkpointsDue.length ? (
-              <AccountTable
-                accounts={checkpointsDue}
-                defaultSort="renewal"
-                note={(a) =>
-                  a.checkpoints
-                    .filter((c) => c.status === 'Due soon' || c.status === 'Missed')
-                    .map((c) => `T-${c.t} ${c.status === 'Missed' ? 'missed' : `due ${fmtRelDays(c.dueDay)}`}`)
-                    .join(', ')
-                }
-                noteLabel="Checkpoint"
-                compact
-              />
-            ) : (
-              <div className="empty">All checkpoints are on track.</div>
-            )}
-          </Card>
-        </div>
-      </div>
-
-      <Card title={`No CSM touch in ${touchLimit}+ days`} sub={csm.coverage === 'Pooled' ? 'Pooled accounts get automated outreach, so the threshold is 60 days' : 'High- and mid-touch accounts should hear from you monthly'}>
-        {noTouch.length ? (
-          <AccountTable accounts={noTouch} note={(a) => `${a.lastTouchDays} days`} noteLabel="Last touch" limit={8} compact />
-        ) : (
-          <div className="empty">Every account has been contacted recently.</div>
-        )}
-      </Card>
+      <WorkQueue book={book} signals={signals} csmName={csm.name} touchLimit={touchLimit} />
     </>
   )
 }

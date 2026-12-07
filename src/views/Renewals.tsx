@@ -83,9 +83,7 @@ export function RenewalsView() {
         />
       </Card>
 
-      {lead ? (
-        <ChurnCard />
-      ) : (
+      {!lead && (
         <div className="grid grid-2">
           <CheckpointCard />
           <ChurnCard />

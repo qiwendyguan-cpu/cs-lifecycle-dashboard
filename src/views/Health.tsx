@@ -4,9 +4,11 @@ import { HEALTH_PART_LABELS, HEALTH_WEIGHTS, healthBand, type Account, type Heal
 import * as M from '../data/metrics.ts'
 import { useAppState } from '../state.tsx'
 import { fmtMoney, fmtPct, plural } from '../format.ts'
-import { Card, Delta, MiniBar, Tile } from '../components/ui.tsx'
-import { HealthTrendChart, Legend } from '../components/charts.tsx'
+import { Card, Delta, MiniBar, Pill, Tile } from '../components/ui.tsx'
+import { HealthTrendChart, Legend, TrendLine } from '../components/charts.tsx'
 import { AccountTable } from '../components/AccountTable.tsx'
+import { coverageOf } from '../data/relationships.ts'
+import { npsByQuarter, responsesFor } from '../data/voc.ts'
 
 const weakestPart = (a: Account) => {
   const [k] = (Object.entries(a.healthParts) as [keyof HealthParts, number][]).sort((x, y) => x[1] - y[1])[0]
@@ -51,9 +53,9 @@ export function HealthView() {
       <div className="stack">
         <div className="tiles">
           <Tile
-            label="Healthy (70+)"
+            label="Healthy (70+), share of ARR"
             value={fmtPct(M.ratio(M.totalArr(healthy), M.totalArr(live)))}
-            foot={`of ARR · ${plural(healthy.length, 'account')}`}
+            foot={`${plural(healthy.length, 'account')}`}
             onClick={() => openList({ title: 'Healthy accounts', subtitle: 'Health score 70 or above', accounts: healthy })}
           />
           <Tile
@@ -80,7 +82,7 @@ export function HealthView() {
       <div className="tiles">
         <Tile label="Average health" value={avg} foot={<Delta value={avg - avg4w} suffix="vs 4 weeks ago" />} />
         <Tile
-          label="Healthy (70+)"
+          label="Healthy (70+), share of accounts"
           value={fmtPct(M.ratio(healthy.length, live.length))}
           foot={plural(healthy.length, 'account')}
           onClick={() => openList({ title: 'Healthy accounts', subtitle: 'Health score 70 or above', accounts: healthy })}
@@ -117,6 +119,11 @@ export function HealthView() {
         <Card title="Biggest gains" sub={`Up 5+ points in 4 weeks: ${plural(gains.length, 'account')}`}>
           <AccountTable accounts={gains} defaultSort="given" limit={8} compact showRenewal={false} noteLabel="4-week change" note={moveNote} />
         </Card>
+      </div>
+
+      <div className="grid grid-2">
+        <VocCard />
+        <CoverageCard />
       </div>
 
       <div className="grid grid-2">
@@ -222,5 +229,97 @@ function ScoreCheck() {
       Does the score predict? Over the last 12 months, “{best.signal.toLowerCase()}” was red 90 days before {fmtPct(best.lost)} of the {bt.lost} losses and
       downsells, against {fmtPct(best.kept)} of the {bt.kept} renewals.
     </p>
+  )
+}
+
+/** Manager view: relationship gaps across the book (RUBRIC C7). Each row opens its accounts. */
+function CoverageCard() {
+  const { accounts, openList } = useAppState()
+  const live = M.activeAccounts(accounts)
+  const withCov = live.map((a) => ({ a, cov: coverageOf(a) }))
+  const rows: { label: string; why: string; list: Account[] }[] = [
+    { label: 'Single-threaded', why: 'One or no contacts reached in 90 days', list: withCov.filter((x) => x.cov.singleThreaded).map((x) => x.a) },
+    { label: 'No exec sponsor', why: 'Nobody senior to escalate to or renew with', list: withCov.filter((x) => !x.cov.hasSponsor).map((x) => x.a) },
+    { label: 'New champion', why: 'Champion changed in the last 90 days', list: withCov.filter((x) => x.cov.championChanged).map((x) => x.a) },
+    { label: 'Champion unhappy', why: 'Champion sentiment is negative', list: withCov.filter((x) => x.cov.gaps.includes('Champion unhappy')).map((x) => x.a) },
+  ]
+  return (
+    <Card title="Relationship coverage" sub="Gaps that make an account easy to lose. Click a row for its accounts.">
+      <div className="table-wrap">
+        <table className="data">
+          <thead>
+            <tr><th>Gap</th><th className="right">Accounts</th><th className="right">ARR</th></tr>
+          </thead>
+          <tbody>
+            {rows.map((r) => (
+              <tr key={r.label}>
+                <td>
+                  <button className="link-btn" onClick={() => openList({ title: r.label, subtitle: r.why, accounts: [...r.list].sort((x, y) => y.arr - x.arr), note: (a) => coverageOf(a).gaps.join(' · ') })}>
+                    {r.label}
+                  </button>
+                  <div className="acct-sub">{r.why}</div>
+                </td>
+                <td className="right num">{r.list.length}</td>
+                <td className="right num">{fmtMoney(M.totalArr(r.list))}</td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+    </Card>
+  )
+}
+
+/** Manager view: what customers say (RUBRIC C8). NPS by quarter, detractor follow-up speed, and the
+ *  latest detractor comments with the status of their follow-up. */
+function VocCard() {
+  const { accounts, signals, openAccount } = useAppState()
+  const live = M.activeAccounts(accounts)
+  const byQ = npsByQuarter(live)
+  const [prev, cur] = [byQ[2], byQ[3]]
+  const det = signals.filter((s) => s.type === 'Detractor' && (s.respondedDay !== null || s.dueDay < 0))
+  const onTime = M.ratio(det.filter((s) => s.respondedDay !== null && s.respondedDay <= s.dueDay).length, det.length)
+  const latest = live
+    .flatMap(responsesFor)
+    .filter((v) => v.quarter === 3 && v.band === 'Detractor')
+    .map((v) => ({ v, a: accounts.find((x) => x.id === v.accountId)! }))
+    .sort((x, y) => y.a.arr - x.a.arr)
+    .slice(0, 5)
+  const followUp = (id: string) => {
+    const s = signals.filter((x) => x.accountId === id && x.type === 'Detractor').sort((x, y) => y.createdDay - x.createdDay)[0]
+    if (!s) return { text: 'No follow-up raised', tone: 'warning' as const }
+    if (s.status === 'Open') return s.dueDay < 0 ? { text: 'Follow-up overdue', tone: 'critical' as const } : { text: 'Follow-up open', tone: 'warning' as const }
+    if (s.status === 'Lost') return { text: 'Followed up, account lost', tone: 'critical' as const }
+    if (s.status === 'Responded') return { text: 'Follow-up answered', tone: 'neutral' as const }
+    return { text: `Follow-up ${s.status.toLowerCase()}`, tone: 'good' as const }
+  }
+  return (
+    <Card
+      title="Customer feedback (NPS)"
+      sub="Quarterly survey: % promoters minus % detractors"
+      table={{ head: ['Quarter', 'NPS', 'Responses', 'Promoters', 'Detractors'], rows: byQ.map((q) => [q.quarter, q.nps, q.responses, q.promoters, q.detractors]) }}
+    >
+      <div className="voc-stats">
+        <div><div className="tile-label">NPS this quarter</div><div className="voc-big num">{cur.nps > 0 ? '+' : ''}{cur.nps}</div><Delta value={cur.nps - prev.nps} suffix=" vs last quarter" /></div>
+        <div><div className="tile-label">Detractors followed up on time</div><div className="voc-big num">{fmtPct(onTime)}</div><div className="small muted">within the 72-hour deadline</div></div>
+      </div>
+      <TrendLine data={byQ} x="quarter" y="nps" label="NPS" format={(v) => `${v > 0 ? '+' : ''}${Math.round(v)}`} height={150} />
+      <h3 className="voc-h">Latest detractor comments, largest accounts first</h3>
+      <ul className="voc-list">
+        {latest.map(({ v, a }) => {
+          const f = followUp(a.id)
+          return (
+            <li key={a.id}>
+              <div>
+                <button className="link-btn" onClick={() => openAccount(a.id)}>{a.name}</button>
+                <span className="small muted"> · {fmtMoney(a.arr)} · {v.who} gave {v.score}</span>
+              </div>
+              <div className="small">"{v.comment}"</div>
+              <Pill tone={f.tone} dot={false}>{f.text}</Pill>
+            </li>
+          )
+        })}
+      </ul>
+    </Card>
   )
 }

@@ -96,12 +96,14 @@ export function StateProvider({ children }: { children: ReactNode }) {
       const h = readHash()
       setTabState(h.tab)
       setFiltersState(h.filters)
+      setDrawer([])
     }
     window.addEventListener('hashchange', onHash)
     return () => window.removeEventListener('hashchange', onHash)
   }, [])
 
   const setFilters = useCallback((patch: Partial<Filters>) => {
+    if (patch.persona) setDrawer([]) // the open panel belonged to the old view
     setFiltersState((f) => {
       const next = { ...f, ...patch }
       if (patch.persona === 'csm' && next.csm === 'All') next.csm = DEFAULT_CSM
@@ -111,6 +113,7 @@ export function StateProvider({ children }: { children: ReactNode }) {
   }, [])
   const setTab = useCallback((t: TabId) => {
     setTabState(t)
+    setDrawer([])
     window.scrollTo({ top: 0 })
   }, [])
 

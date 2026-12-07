@@ -1,0 +1,72 @@
+// Account panel, under the health score (RUBRIC C2): why the score moved in 4 weeks, and the CSM's own
+// read of the account next to the system score. The read is saved in this browser only.
+import { HEALTH_PART_LABELS, healthBand, type Account } from '../data/generate.ts'
+import { healthChange4w } from '../data/metrics.ts'
+import { scoreWithRead, whyHealthMoved, type CsmRead } from '../data/healthWhy.ts'
+import { useLocalState } from '../localState.ts'
+import { Pill, Segmented, healthTone } from './ui.tsx'
+
+type ReadChoice = CsmRead | 'Not set'
+const READ_BAND: Record<CsmRead, string> = { Healthy: 'Healthy', Concerned: 'Watch', 'At risk': 'At risk' }
+
+export function HealthWhy({ a }: { a: Account }) {
+  const d = healthChange4w(a)
+  const moves = whyHealthMoved(a).slice(0, 3)
+  const [reads, setReads] = useLocalState<Record<string, { read: CsmRead; at: number }>>('csm-read', {})
+  const read = (reads[a.id]?.read ?? 'Not set') as ReadChoice
+  const withRead = read === 'Not set' ? null : scoreWithRead(a, read)
+  const disagrees = read !== 'Not set' && READ_BAND[read] !== healthBand(a.health)
+
+  const choose = (v: ReadChoice) =>
+    setReads((prev) => {
+      const next = { ...prev }
+      if (v === 'Not set') delete next[a.id]
+      else next[a.id] = { read: v, at: Date.now() }
+      return next
+    })
+
+  return (
+    <div className="health-why">
+      <div className="small">
+        <strong>Why it moved in 4 weeks:</strong>{' '}
+        {moves.length === 0 ? (
+          <span className="muted">no change ({a.health}).</span>
+        ) : (
+          <>
+            {d > 0 ? 'up' : 'down'} {Math.abs(d)} ({a.healthWeekly[8]} → {a.health}), mostly{' '}
+            {moves.map((m, i) => (
+              <span key={m.part}>
+                {i > 0 && (i === moves.length - 1 ? ' and ' : ', ')}
+                {HEALTH_PART_LABELS[m.part].toLowerCase()} {m.change > 0 ? '+' : '−'}{Math.abs(m.change)}
+              </span>
+            ))}
+            .
+          </>
+        )}
+      </div>
+
+      <div className="health-read">
+        <Segmented<ReadChoice>
+          label="Your read of this account"
+          value={read}
+          onChange={choose}
+          options={[{ value: 'Not set', label: 'No read' }, { value: 'Healthy', label: 'Healthy' }, { value: 'Concerned', label: 'Concerned' }, { value: 'At risk', label: 'At risk' }]}
+        />
+        <span className="small muted">Your read (saved in this browser only)</span>
+      </div>
+      {read !== 'Not set' && (
+        <div className="small">
+          {withRead !== null ? (
+            <>
+              System score <strong>{a.health}</strong>; with your read in place of survey sentiment:{' '}
+              <Pill tone={healthTone(withRead)} dot={false}>{withRead}</Pill>
+            </>
+          ) : (
+            <span className="muted">This score uses partial data, so your read is shown but not blended in.</span>
+          )}
+          {disagrees && <div className="danger-text">Your read and the score disagree: worth raising with your manager.</div>}
+        </div>
+      )}
+    </div>
+  )
+}
