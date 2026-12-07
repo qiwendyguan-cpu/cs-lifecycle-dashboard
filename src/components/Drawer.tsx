@@ -5,9 +5,10 @@ import {
 } from '../data/generate.ts'
 import { utilization } from '../data/metrics.ts'
 import { useAppState, ACCOUNT_BY_ID } from '../state.tsx'
-import { fmtDate, fmtMoney, fmtPct, fmtRelDays, signalDeadline } from '../format.ts'
+import { fmtDate, fmtMoney, fmtPct, fmtRelDays } from '../format.ts'
 import { AccountTable } from './AccountTable.tsx'
 import { ActivityTimeline, RecentChanges } from './AccountActivity.tsx'
+import { SignalPlaybook } from './Playbook.tsx'
 import { BarList, HealthPill, Pill, forecastTone, healthTone } from './ui.tsx'
 
 export function Drawer() {
@@ -196,19 +197,8 @@ export function AccountPanel({ a }: { a: Account }) {
       <div className="section">
         <h3>Risk signals in progress</h3>
         {open.length ? (
-          <div className="rows">
-            {open.map((s) => {
-              const d = signalDeadline(s)
-              return (
-                <div className="row" key={s.id}>
-                  <div className="row-main">
-                    <div className="row-title">{s.type}</div>
-                    <div className="row-meta">{s.action} · owner {s.owner}</div>
-                  </div>
-                  <Pill tone={d.tone}>{d.text}</Pill>
-                </div>
-              )
-            })}
+          <div className="plays">
+            {open.map((s) => <SignalPlaybook key={s.id} s={s} a={a} />)}
           </div>
         ) : (
           <div className="empty" style={{ padding: 0 }}>No open signals.</div>

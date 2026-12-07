@@ -303,3 +303,16 @@ details.ref p { font-size: 13px; line-height: 1.6; max-width: 80ch; }
   .activity li { grid-template-columns: 1fr; gap: 2px; }
   .activity-date { display: none; }
 }
+
+/* ---------- playbooks (panel) ---------- */
+.plays { display: flex; flex-direction: column; gap: 10px; }
+.play { border: 0.5px solid var(--border); border-radius: var(--radius); padding: 8px 10px; }
+.play .row { padding: 0; border: 0; }
+.play-body { margin-top: 6px; display: flex; flex-direction: column; gap: 8px; }
+.play-steps { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 6px; }
+.play-steps li { display: flex; gap: 8px; align-items: flex-start; }
+.play-steps input { width: 18px; height: 18px; margin: 2px 0 0; flex-shrink: 0; accent-color: var(--series-1); }
+.play-steps label { display: flex; flex-direction: column; gap: 1px; cursor: pointer; font-size: 13px; min-height: 24px; }
+.play-steps li.is-done .play-step-text { text-decoration: line-through; color: var(--text-2); }
+.play-outcome { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+.danger-text { color: var(--critical-text); }

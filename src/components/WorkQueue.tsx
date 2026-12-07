@@ -7,6 +7,7 @@ import { ACCOUNT_BY_ID, useAppState } from '../state.tsx'
 import { useLocalState } from '../localState.ts'
 import { fmtMoney, fmtRelDays, plural } from '../format.ts'
 import { Card, Pill, Segmented } from './ui.tsx'
+import { playProgress, usePlays } from './Playbook.tsx'
 
 type Mark = { status: 'done' | 'snoozed'; until?: number; at: number }
 type Filter = 'All' | WorkKind
@@ -31,8 +32,18 @@ export function WorkQueue({ book, signals, csmName, touchLimit }: { book: Accoun
   const [showCleared, setShowCleared] = useState(false)
   const [now] = useState(() => Date.now())
 
-  const all = buildWorkQueue(book, signals, csmName, touchLimit)
+  const [plays] = usePlays()
+  const signalById = new Map(signals.map((s) => [s.id, s]))
+  // Risk-signal items show their playbook progress, and leave the queue once an outcome is recorded.
+  const outcomeOf = (i: WorkItem) => (i.kind === 'Risk signal' ? plays[i.id.slice(4)]?.outcome : undefined)
+  const all = buildWorkQueue(book, signals, csmName, touchLimit).map((i) => {
+    const s = i.kind === 'Risk signal' ? signalById.get(i.id.slice(4)) : undefined
+    if (!s) return i
+    const p = playProgress(s, plays)
+    return { ...i, why: `Playbook: ${s.action.toLowerCase()} · ${p.done} of ${p.total} steps done` }
+  })
   const isCleared = (i: WorkItem) => {
+    if (outcomeOf(i)) return true
     const m = marks[i.id]
     return !!m && (m.status === 'done' || (m.until ?? 0) > now)
   }
@@ -114,8 +125,20 @@ export function WorkQueue({ book, signals, csmName, touchLimit }: { book: Accoun
       {showCleared && cleared.length > 0 && (
         <ul className="queue-cleared">
           {cleared.map((i) => {
-            const m = marks[i.id]
             const a = ACCOUNT_BY_ID.get(i.accountId)!
+            const outcome = outcomeOf(i)
+            if (outcome) {
+              return (
+                <li key={i.id}>
+                  <span className="small">
+                    <Pill tone={outcome === 'Lost' ? 'critical' : 'good'} dot={false}>{outcome}</Pill> {a.name}: {i.title}
+                    <span className="muted"> · outcome recorded in the playbook</span>
+                  </span>
+                  <button className="link-btn" onClick={() => openAccount(a.id)}>Open</button>
+                </li>
+              )
+            }
+            const m = marks[i.id]
             return (
               <li key={i.id}>
                 <span className="small">
