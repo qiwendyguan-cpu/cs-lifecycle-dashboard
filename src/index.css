@@ -319,3 +319,10 @@ details.ref p { font-size: 13px; line-height: 1.6; max-width: 80ch; }
 
 /* ---------- relationships (panel) ---------- */
 .cov { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 10px; }
+
+/* ---------- voice of the customer (Health, manager) ---------- */
+.voc-stats { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; margin-bottom: 8px; }
+.voc-big { font-size: 24px; font-weight: 500; }
+.voc-h { font-size: 13px; color: var(--text-2); margin: 12px 0 6px; font-weight: 500; }
+.voc-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 10px; }
+.voc-list li { display: flex; flex-direction: column; gap: 3px; align-items: flex-start; }

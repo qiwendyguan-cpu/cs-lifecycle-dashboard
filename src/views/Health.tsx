@@ -4,10 +4,11 @@ import { HEALTH_PART_LABELS, HEALTH_WEIGHTS, healthBand, type Account, type Heal
 import * as M from '../data/metrics.ts'
 import { useAppState } from '../state.tsx'
 import { fmtMoney, fmtPct, plural } from '../format.ts'
-import { Card, Delta, MiniBar, Tile } from '../components/ui.tsx'
-import { HealthTrendChart, Legend } from '../components/charts.tsx'
+import { Card, Delta, MiniBar, Pill, Tile } from '../components/ui.tsx'
+import { HealthTrendChart, Legend, TrendLine } from '../components/charts.tsx'
 import { AccountTable } from '../components/AccountTable.tsx'
 import { coverageOf } from '../data/relationships.ts'
+import { npsByQuarter, responsesFor } from '../data/voc.ts'
 
 const weakestPart = (a: Account) => {
   const [k] = (Object.entries(a.healthParts) as [keyof HealthParts, number][]).sort((x, y) => x[1] - y[1])[0]
@@ -120,7 +121,10 @@ export function HealthView() {
         </Card>
       </div>
 
-      <CoverageCard />
+      <div className="grid grid-2">
+        <VocCard />
+        <CoverageCard />
+      </div>
 
       <div className="grid grid-2">
         <PartsCard />
@@ -262,6 +266,60 @@ function CoverageCard() {
           </tbody>
         </table>
       </div>
+    </Card>
+  )
+}
+
+/** Manager view: what customers say (RUBRIC C8). NPS by quarter, detractor follow-up speed, and the
+ *  latest detractor comments with the status of their follow-up. */
+function VocCard() {
+  const { accounts, signals, openAccount } = useAppState()
+  const live = M.activeAccounts(accounts)
+  const byQ = npsByQuarter(live)
+  const [prev, cur] = [byQ[2], byQ[3]]
+  const det = signals.filter((s) => s.type === 'Detractor' && (s.respondedDay !== null || s.dueDay < 0))
+  const onTime = M.ratio(det.filter((s) => s.respondedDay !== null && s.respondedDay <= s.dueDay).length, det.length)
+  const latest = live
+    .flatMap(responsesFor)
+    .filter((v) => v.quarter === 3 && v.band === 'Detractor')
+    .map((v) => ({ v, a: accounts.find((x) => x.id === v.accountId)! }))
+    .sort((x, y) => y.a.arr - x.a.arr)
+    .slice(0, 5)
+  const followUp = (id: string) => {
+    const s = signals.filter((x) => x.accountId === id && x.type === 'Detractor').sort((x, y) => y.createdDay - x.createdDay)[0]
+    if (!s) return { text: 'No follow-up raised', tone: 'warning' as const }
+    if (s.status === 'Open') return s.dueDay < 0 ? { text: 'Follow-up overdue', tone: 'critical' as const } : { text: 'Follow-up open', tone: 'warning' as const }
+    if (s.status === 'Lost') return { text: 'Followed up, account lost', tone: 'critical' as const }
+    if (s.status === 'Responded') return { text: 'Follow-up answered', tone: 'neutral' as const }
+    return { text: `Follow-up ${s.status.toLowerCase()}`, tone: 'good' as const }
+  }
+  return (
+    <Card
+      title="Customer feedback (NPS)"
+      sub="Quarterly survey: % promoters minus % detractors"
+      table={{ head: ['Quarter', 'NPS', 'Responses', 'Promoters', 'Detractors'], rows: byQ.map((q) => [q.quarter, q.nps, q.responses, q.promoters, q.detractors]) }}
+    >
+      <div className="voc-stats">
+        <div><div className="tile-label">NPS this quarter</div><div className="voc-big num">{cur.nps > 0 ? '+' : ''}{cur.nps}</div><Delta value={cur.nps - prev.nps} suffix=" vs last quarter" /></div>
+        <div><div className="tile-label">Detractors followed up on time</div><div className="voc-big num">{fmtPct(onTime)}</div><div className="small muted">within the 72-hour deadline</div></div>
+      </div>
+      <TrendLine data={byQ} x="quarter" y="nps" label="NPS" format={(v) => `${v > 0 ? '+' : ''}${Math.round(v)}`} height={150} />
+      <h3 className="voc-h">Latest detractor comments, largest accounts first</h3>
+      <ul className="voc-list">
+        {latest.map(({ v, a }) => {
+          const f = followUp(a.id)
+          return (
+            <li key={a.id}>
+              <div>
+                <button className="link-btn" onClick={() => openAccount(a.id)}>{a.name}</button>
+                <span className="small muted"> · {fmtMoney(a.arr)} · {v.who} gave {v.score}</span>
+              </div>
+              <div className="small">"{v.comment}"</div>
+              <Pill tone={f.tone} dot={false}>{f.text}</Pill>
+            </li>
+          )
+        })}
+      </ul>
     </Card>
   )
 }

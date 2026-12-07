@@ -5,6 +5,7 @@
 // per account, so adding this did not change any existing number.
 import { HEALTH_PART_LABELS, type Account, type HealthParts, type Signal } from './generate.ts'
 import { healthChange4w } from './metrics.ts'
+import { responsesFor } from './voc.ts'
 
 export type ActivityKind = 'Call' | 'Meeting' | 'Email' | 'Automated email' | 'Note' | 'Ticket' | 'Survey' | 'Risk signal' | 'Handoff' | 'Renewal' | 'Stakeholder'
 export type ActivityGroup = 'Conversations' | 'Support' | 'Risk and renewal'
@@ -41,11 +42,6 @@ function seeded(id: string) {
 const TOPICS = ['Rollout to the next team', 'Reporting setup', 'Admin training', 'Usage review', 'Roadmap questions', 'Integration settings', 'Seat planning', 'Success plan check-in']
 const TICKETS = ['SSO login errors', 'Export times out', 'Permissions for new team', 'Webhook not firing', 'Dashboard loads slowly', 'Billing contact change', 'Data sync delay', 'API rate limit questions']
 const PROGRAMS = ['Monthly product digest', 'New feature: workflow templates', 'Admin best practices', 'Usage tips for your team']
-const NPS_COMMENT = {
-  promoter: ['Saves my team hours every week.', 'Support is quick and the product just works.', 'Rollout went better than we expected.'],
-  passive: ['Good product, reporting could be stronger.', 'Works well, onboarding new users takes time.', 'Fine overall, a few gaps in integrations.'],
-  detractor: ['Too many bugs since the last release.', 'Hard to get my team to use it.', 'Support tickets take too long to resolve.', 'Not seeing the value we were promised.'],
-}
 
 export function activityFor(a: Account, signals: Signal[]): Activity[] {
   const r = seeded(a.id)
@@ -93,13 +89,11 @@ export function activityFor(a: Account, signals: Signal[]): Activity[] {
     for (let i = 0; i < n; i++) add({ day: -1 - 30 * m - Math.floor(r() * 30), kind: 'Ticket', title: pick(TICKETS), detail: 'Solved' })
   }
 
-  // Survey response, consistent with the NPS on the record.
-  if (a.nps !== null) {
-    const band = a.nps >= 9 ? 'promoter' : a.nps >= 7 ? 'passive' : 'detractor'
+  // Quarterly NPS replies (voc.ts); the latest matches the NPS on the record.
+  for (const v of responsesFor(a)) {
     add({
-      day: -10 - Math.floor(r() * 50), kind: 'Survey', who: a.champion,
-      title: `NPS ${a.nps} (${band})`, detail: `"${pick(NPS_COMMENT[band])}"`,
-      tone: band === 'promoter' ? 'good' : band === 'detractor' ? 'critical' : 'neutral',
+      day: v.day, kind: 'Survey', who: v.who, title: `NPS ${v.score} (${v.band.toLowerCase()})`, detail: `"${v.comment}"`,
+      tone: v.band === 'Promoter' ? 'good' : v.band === 'Detractor' ? 'critical' : 'neutral',
     })
   }
 
