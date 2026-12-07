@@ -72,6 +72,33 @@ The builder's grade, kept for comparison:
 
 **Total: 59 / 100.**
 
+## 3b. End of round 1 (6 Dec 2026, commit cb76622)
+
+The same four judges, the same prompts, a fresh look at the app.
+
+| Judge | Baseline | End of round 1 |
+|---|---|---|
+| CS Ops lead | 51 | **65.5 / 100** (C1 3, C2 3, C3 2, C4 3, C5 3, C6 2, C7 3, C8 2, C9 3, C10 1, C11 3) |
+| UX designer | 71 | **62.5 / 100** usability (U1 3, U2 2, U3 2, U4 3, U5 3, U6 2): **a drop, so round 1 cannot go to `main` until it is fixed** |
+| Front-line CSM | Not yet; 3 / 4 / 1 / 4 | Not yet (actions are saved in one browser only, by design); priorities 4/5, call prep 4/5, acting on a risk 2/5, renewals 3/5 |
+| Head of CS | 4/5; fails on 3 tabs | 4/5; Overview and Renewals now pass; Adoption fails (no trend), Accounts fails (10 rows, cap is 5) |
+
+The builder's own grade was 72.5; the CS Ops judge gave 7 points less, mostly on C3 (no reassign or manual tasks, rank not shown), C6 (no CSM forecast call, scored 2 where the baseline judge gave 3) and C8 (no success plan).
+
+**Regressions to fix before `main`**
+- U2 Hierarchy (3 → 2): the manager Overview has 6 equal tiles and "Needs attention" sits below the fold; ARR at risk outshouts NRR for leadership.
+- U6 Phones (3 → 2): tables scroll sideways inside their cards at 375px and hide owner and deadline (Risk signals, Health, Handoff, Accounts, Team).
+- Head of CS: leadership Accounts list must be 5 rows; Adoption needs one trend.
+
+**Data that disagrees across tabs (all judges)**
+- "At risk": Overview $3.1M / 54 accounts (health under 50 or forecast at risk) vs Health $1.3M / 30 (health under 50); the top-5 list shows Watch pills.
+- Churn: Renewals $901K (ARR before churn) vs ARR bridge $722K (ARR 12 months ago), no note on the difference.
+- Handoffs: 70% / 73% / 72% complete vs 61 of 302 with both complete; time to value 35d overall vs 32d complete and 52d incomplete.
+- Renewal window $3.8M (Overview) vs $6.4M renewing in 180 days (Renewals); window length not stated.
+- 26 vs 25 accounts under 40% utilization; promises from 2023 still listed as overdue; overdue shown as "24h" next to "15d".
+- Queue: a 1-day-overdue promise outranks a 36-day-overdue handoff; a T-120 catch-up item appears after T-90 is done.
+- Logged notes do not update last touch or close the outreach item; the Detractor playbook asks to "read the comment" but the panel does not show it; one account shows "6 of 4 target contacts"; a detractor follow-up reads "account lost" on an active account.
+
 ## 4. Usability scorecard
 
 Graded by the UX designer judge. Each item is scored 0–4; **usability score = average × 25** (out of 100). It works as a floor: no step may lower it.
