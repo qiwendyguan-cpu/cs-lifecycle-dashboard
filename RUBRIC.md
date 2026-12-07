@@ -124,6 +124,7 @@ Each step:
 |---|---|---|---|---|---|
 | 0 | — | Baseline (judge panel) | — | 51 (usability 71) | — |
 | 1 | C3 | One ranked "Today's work" queue in My book: risk signals, handoffs, renewal checkpoints and forecasts, health drops and outreach, ranked by urgency with a bounded ARR adjustment; Done, Snooze 3 days and Undo, saved in the browser | 1 → 3 | 57 | Yes |
+| 2 | C1 | Account panel: "What changed in the last 30 days" and a 180-day activity history (calls, emails, business reviews, tickets, NPS replies with comments, signals, handoffs, renewals) that agrees with the record; filters; log a note (browser only); "Open risk signals" renamed "Risk signals in progress" | 2 → 3 | 60 | Yes |
 
 ## Sources
 

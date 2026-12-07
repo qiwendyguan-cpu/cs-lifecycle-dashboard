@@ -7,6 +7,7 @@ import { utilization } from '../data/metrics.ts'
 import { useAppState, ACCOUNT_BY_ID } from '../state.tsx'
 import { fmtDate, fmtMoney, fmtPct, fmtRelDays, signalDeadline } from '../format.ts'
 import { AccountTable } from './AccountTable.tsx'
+import { ActivityTimeline, RecentChanges } from './AccountActivity.tsx'
 import { BarList, HealthPill, Pill, forecastTone, healthTone } from './ui.tsx'
 
 export function Drawer() {
@@ -190,8 +191,10 @@ export function AccountPanel({ a }: { a: Account }) {
         <div><dt>NPS</dt><dd>{a.nps ?? '—'}</dd></div>
       </dl>
 
+      <RecentChanges a={a} signals={signals} />
+
       <div className="section">
-        <h3>Open risk signals</h3>
+        <h3>Risk signals in progress</h3>
         {open.length ? (
           <div className="rows">
             {open.map((s) => {
@@ -211,6 +214,8 @@ export function AccountPanel({ a }: { a: Account }) {
           <div className="empty" style={{ padding: 0 }}>No open signals.</div>
         )}
       </div>
+
+      <ActivityTimeline key={a.id} a={a} signals={signals} />
 
       <div className="section">
         <h3>Journey</h3>

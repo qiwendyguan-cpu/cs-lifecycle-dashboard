@@ -1,0 +1,96 @@
+// Account panel sections for RUBRIC C1: what changed in the last 30 days, and a timeline of every touch.
+// Notes a visitor logs are kept in this browser only.
+import { useState } from 'react'
+import type { Account, Signal } from '../data/generate.ts'
+import { activityFor, recentChanges, type Activity, type ActivityGroup } from '../data/activity.ts'
+import { useLocalState } from '../localState.ts'
+import { fmtDate, fmtRelDays } from '../format.ts'
+import { Pill, Segmented } from './ui.tsx'
+
+type Note = { text: string; at: number }
+type Filter = 'All' | ActivityGroup
+
+export function RecentChanges({ a, signals }: { a: Account; signals: Signal[] }) {
+  const changes = recentChanges(a, signals)
+  return (
+    <div className="section">
+      <h3>What changed in the last 30 days</h3>
+      {changes.length ? (
+        <ul className="changes">
+          {changes.map((c) => (
+            <li key={c.text}>
+              <Pill tone={c.tone} dot={c.tone !== 'neutral'}>{c.tone === 'good' ? 'Better' : c.tone === 'neutral' ? 'Note' : c.tone === 'critical' ? 'Act' : 'Watch'}</Pill>
+              <span>{c.text}</span>
+            </li>
+          ))}
+        </ul>
+      ) : (
+        <div className="empty" style={{ padding: 0 }}>No major changes in the last 30 days.</div>
+      )}
+    </div>
+  )
+}
+
+export function ActivityTimeline({ a, signals }: { a: Account; signals: Signal[] }) {
+  const [notes, setNotes] = useLocalState<Note[]>(`notes:${a.id}`, [])
+  const [draft, setDraft] = useState('')
+  const [filter, setFilter] = useState<Filter>('All')
+  const [showAll, setShowAll] = useState(false)
+
+  const mine: Activity[] = notes.map((n, i) => ({ id: `note:${i}`, day: 0, kind: 'Note', group: 'Conversations', title: n.text, who: 'You', detail: new Date(n.at).toLocaleString('en-US', { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' }) }))
+  const all = [...mine.reverse(), ...activityFor(a, signals)]
+  const rows = all.filter((x) => filter === 'All' || x.group === filter)
+  const shown = showAll ? rows : rows.slice(0, 8)
+
+  const save = () => {
+    const text = draft.trim()
+    if (!text) return
+    setNotes((prev) => [...prev, { text, at: Date.now() }])
+    setDraft('')
+  }
+
+  return (
+    <div className="section">
+      <div className="section-head">
+        <h3>Activity</h3>
+        <Segmented<Filter>
+          label="Activity to show"
+          value={filter}
+          onChange={(f) => { setFilter(f); setShowAll(false) }}
+          options={[{ value: 'All', label: 'All' }, { value: 'Conversations', label: 'Conversations' }, { value: 'Support', label: 'Support' }, { value: 'Risk and renewal', label: 'Risk and renewal' }]}
+        />
+      </div>
+
+      <form className="note-form" onSubmit={(e) => { e.preventDefault(); save() }}>
+        <label htmlFor={`note-${a.id}`} className="small muted">Log a note (saved in this browser only)</label>
+        <div className="note-row">
+          <input id={`note-${a.id}`} className="input" value={draft} onChange={(e) => setDraft(e.target.value)} placeholder="e.g. Called Dana: rollout to finance team slipping to March" />
+          <button className="btn" type="submit" disabled={!draft.trim()}>Log note</button>
+        </div>
+      </form>
+
+      {rows.length ? (
+        <ol className="activity">
+          {shown.map((x) => (
+            <li key={x.id}>
+              <span className="activity-when small muted">{x.kind === 'Note' && x.day === 0 ? 'Today' : fmtRelDays(x.day)}</span>
+              <div className="activity-body">
+                <div className="activity-line">
+                  <Pill tone={x.tone ?? 'neutral'} dot={false}>{x.kind}</Pill>
+                  <span>{x.title}</span>
+                </div>
+                {(x.detail || x.who) && <div className="small muted">{[x.who, x.detail].filter(Boolean).join(' · ')}</div>}
+              </div>
+              <span className="activity-date small muted">{x.kind === 'Note' ? '' : fmtDate(x.day)}</span>
+            </li>
+          ))}
+        </ol>
+      ) : (
+        <div className="empty" style={{ padding: 0 }}>Nothing of this type in the last 180 days.</div>
+      )}
+      {rows.length > 8 && (
+        <button className="link-btn" onClick={() => setShowAll((s) => !s)}>{showAll ? 'Show the latest 8' : `Show all ${rows.length} from the last 180 days`}</button>
+      )}
+    </div>
+  )
+}
