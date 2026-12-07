@@ -10,6 +10,7 @@ import { AccountTable } from './AccountTable.tsx'
 import { ActivityTimeline, RecentChanges } from './AccountActivity.tsx'
 import { SignalPlaybook } from './Playbook.tsx'
 import { Relationships } from './Relationships.tsx'
+import { HealthWhy } from './HealthWhy.tsx'
 import { BarList, HealthPill, Pill, forecastTone, healthTone } from './ui.tsx'
 
 export function Drawer() {
@@ -276,6 +277,7 @@ export function AccountPanel({ a }: { a: Account }) {
               </div>
             </div>
           </div>
+          <HealthWhy key={a.id} a={a} />
         </div>
       )}
 

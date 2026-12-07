@@ -326,3 +326,7 @@ details.ref p { font-size: 13px; line-height: 1.6; max-width: 80ch; }
 .voc-h { font-size: 13px; color: var(--text-2); margin: 12px 0 6px; font-weight: 500; }
 .voc-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 10px; }
 .voc-list li { display: flex; flex-direction: column; gap: 3px; align-items: flex-start; }
+
+/* ---------- health: why it moved, CSM read (panel) ---------- */
+.health-why { margin-top: 12px; display: flex; flex-direction: column; gap: 8px; }
+.health-read { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
