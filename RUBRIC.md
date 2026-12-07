@@ -129,6 +129,7 @@ Each step:
 | 4 | C7 | Account panel "Relationships": contacts with role, title, sentiment and last direct touch (from the activity history), coverage against a target by segment, no-sponsor, new-champion and unhappy-champion flags, sentiment by quarter; manager Health tab "Relationship coverage" card (single-threaded, no sponsor, new champion, champion unhappy) with drill-down | 1 → 3 | 66.5 | Yes |
 | 5 | C8 | Quarterly NPS replies with comments (latest = NPS on the record), shown in the activity history; manager Health tab "Customer feedback (NPS)": NPS this quarter vs last, trend by quarter with table, detractors followed up within 72 hours, latest detractor comments with follow-up status | 1 → 3 | 69.5 | Yes |
 | 6 | C2 | Account panel: "Why it moved in 4 weeks" splits the change across the six parts (weighted part changes sum to the real change); CSM read (Healthy, Concerned, At risk) shown beside the system score, blended in place of survey sentiment, with a flag when they disagree (browser only). Segment weights and signal decay left out on purpose: they would change every score | 2 → 3 | 72.5 | Yes |
+| 7 | Guardrail, U | Fixes from the baseline judges' notes: leadership Overview back to 4 tiles (pipeline and handoff tiles are manager only), leadership Renewals back to 2 charts (churn card is manager only), leadership Accounts shows the 10 largest accounts with a link to the manager view, the account panel closes on tab or persona change, "Healthy (70+)" tiles say whether they count ARR or accounts | — | 72.5 | Yes |
 
 ## Sources
 

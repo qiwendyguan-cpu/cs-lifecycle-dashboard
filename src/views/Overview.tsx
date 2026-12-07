@@ -37,6 +37,7 @@ function LeadershipTiles() {
   const handoffNow = M.completeHandoffRateBetween(accounts, -p, 1)
   const handoffPrev = M.completeHandoffRateBetween(accounts, -2 * p, -p)
   const pipeline = M.expansionPipeline(accounts)
+  const lead = filters.persona === 'leadership' // leadership keeps 4 tiles; managers also see pipeline and handoffs
 
   const baseAccounts = accounts.filter((a) => a.arrHistory[12] > 0)
   const changeNote = (a: Account) => {
@@ -100,6 +101,8 @@ function LeadershipTiles() {
           })
         }
       />
+      {!lead && (
+      <>
       <Tile
         label="Expansion pipeline"
         value={fmtMoney(pipeline.total)}
@@ -135,6 +138,8 @@ function LeadershipTiles() {
           })
         }
       />
+      </>
+      )}
     </div>
   )
 }

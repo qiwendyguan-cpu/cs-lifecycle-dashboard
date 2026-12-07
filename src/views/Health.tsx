@@ -53,9 +53,9 @@ export function HealthView() {
       <div className="stack">
         <div className="tiles">
           <Tile
-            label="Healthy (70+)"
+            label="Healthy (70+), share of ARR"
             value={fmtPct(M.ratio(M.totalArr(healthy), M.totalArr(live)))}
-            foot={`of ARR · ${plural(healthy.length, 'account')}`}
+            foot={`${plural(healthy.length, 'account')}`}
             onClick={() => openList({ title: 'Healthy accounts', subtitle: 'Health score 70 or above', accounts: healthy })}
           />
           <Tile
@@ -82,7 +82,7 @@ export function HealthView() {
       <div className="tiles">
         <Tile label="Average health" value={avg} foot={<Delta value={avg - avg4w} suffix="vs 4 weeks ago" />} />
         <Tile
-          label="Healthy (70+)"
+          label="Healthy (70+), share of accounts"
           value={fmtPct(M.ratio(healthy.length, live.length))}
           foot={plural(healthy.length, 'account')}
           onClick={() => openList({ title: 'Healthy accounts', subtitle: 'Health score 70 or above', accounts: healthy })}
