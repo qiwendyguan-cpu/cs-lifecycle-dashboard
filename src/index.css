@@ -316,3 +316,6 @@ details.ref p { font-size: 13px; line-height: 1.6; max-width: 80ch; }
 .play-steps li.is-done .play-step-text { text-decoration: line-through; color: var(--text-2); }
 .play-outcome { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
 .danger-text { color: var(--critical-text); }
+
+/* ---------- relationships (panel) ---------- */
+.cov { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 10px; }

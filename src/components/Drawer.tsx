@@ -9,6 +9,7 @@ import { fmtDate, fmtMoney, fmtPct, fmtRelDays } from '../format.ts'
 import { AccountTable } from './AccountTable.tsx'
 import { ActivityTimeline, RecentChanges } from './AccountActivity.tsx'
 import { SignalPlaybook } from './Playbook.tsx'
+import { Relationships } from './Relationships.tsx'
 import { BarList, HealthPill, Pill, forecastTone, healthTone } from './ui.tsx'
 
 export function Drawer() {
@@ -278,17 +279,7 @@ export function AccountPanel({ a }: { a: Account }) {
         </div>
       )}
 
-      <div className="section">
-        <h3>Stakeholders</h3>
-        <dl className="kv">
-          <div>
-            <dt>Champion</dt>
-            <dd>{a.championLeftDay !== null ? <>{a.champion} <Pill tone="critical">Left {fmtRelDays(a.championLeftDay)}</Pill></> : a.champion}</dd>
-          </div>
-          <div><dt>Exec sponsor</dt><dd>{a.sponsor ?? <Pill tone="warning">None</Pill>}</dd></div>
-          <div><dt>Admin</dt><dd>{a.admin}</dd></div>
-        </dl>
-      </div>
+      <Relationships a={a} />
 
       {a.checkpoints.length > 0 && (
         <div className="section">

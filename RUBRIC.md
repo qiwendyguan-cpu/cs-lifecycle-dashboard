@@ -126,6 +126,7 @@ Each step:
 | 1 | C3 | One ranked "Today's work" queue in My book: risk signals, handoffs, renewal checkpoints and forecasts, health drops and outreach, ranked by urgency with a bounded ARR adjustment; Done, Snooze 3 days and Undo, saved in the browser | 1 → 3 | 57 | Yes |
 | 2 | C1 | Account panel: "What changed in the last 30 days" and a 180-day activity history (calls, emails, business reviews, tickets, NPS replies with comments, signals, handoffs, renewals) that agrees with the record; filters; log a note (browser only); "Open risk signals" renamed "Risk signals in progress" | 2 → 3 | 60 | Yes |
 | 3 | C4 | Playbooks for all 11 signal types: 3–5 ordered steps with a named owner, due date and late flag; tick steps, record Saved, Lost or Resolved (browser only); queue shows playbook progress and drops items with an outcome; manager card renamed "Save rate by playbook" | 2 → 3 | 62.5 | Yes |
+| 4 | C7 | Account panel "Relationships": contacts with role, title, sentiment and last direct touch (from the activity history), coverage against a target by segment, no-sponsor, new-champion and unhappy-champion flags, sentiment by quarter; manager Health tab "Relationship coverage" card (single-threaded, no sponsor, new champion, champion unhappy) with drill-down | 1 → 3 | 66.5 | Yes |
 
 ## Sources
 

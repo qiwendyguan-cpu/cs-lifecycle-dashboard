@@ -1,0 +1,100 @@
+// Relationships (RUBRIC C7): who we know at each account, in which role, how they feel, and when we
+// last spoke. Last-touch dates come from the activity timeline, and sentiment from the account's
+// sentiment and stakeholder health parts, so this agrees with the rest of the account panel.
+import { SIGNALS, type Account } from './generate.ts'
+import { activityFor } from './activity.ts'
+
+export type ContactRole = 'Champion' | 'Exec sponsor' | 'Admin' | 'Power user'
+export type Sentiment = 'Positive' | 'Neutral' | 'Negative' | 'Unknown'
+
+export interface Contact {
+  name: string
+  role: ContactRole
+  title: string
+  sentiment: Sentiment
+  lastTouchDays: number | null // null = no direct CSM contact in the last 180 days
+}
+
+export interface Coverage {
+  engaged: number // contacts with a direct touch in the last 90 days
+  target: number
+  hasSponsor: boolean
+  championChanged: boolean // in the last 90 days
+  singleThreaded: boolean
+  gaps: string[]
+}
+
+function seeded(id: string) {
+  let h = 2166136261
+  for (const c of id + ':people') h = Math.imul(h ^ c.charCodeAt(0), 16777619)
+  let a = h >>> 0
+  return () => {
+    a = (a + 0x6d2b79f5) | 0
+    let t = Math.imul(a ^ (a >>> 15), 1 | a)
+    t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296
+  }
+}
+
+const FIRST = ['Jordan', 'Sam', 'Riley', 'Morgan', 'Alex', 'Casey', 'Jamie', 'Taylor', 'Drew', 'Avery', 'Quinn', 'Reese', 'Hayden', 'Rowan']
+const LAST = ['Patel', 'Nguyen', 'Garcia', 'Okoro', 'Fischer', 'Tanaka', 'Moreau', 'Lindqvist', 'Haddad', 'Costa', 'Walsh', 'Ibrahim']
+const TITLES: Record<ContactRole, string[]> = {
+  Champion: ['Director of Operations', 'Head of RevOps', 'Senior Manager, Enablement', 'Director of Analytics'],
+  'Exec sponsor': ['VP Operations', 'Chief Operating Officer', 'VP Revenue', 'CFO'],
+  Admin: ['Systems Administrator', 'Business Systems Manager', 'IT Lead'],
+  'Power user': ['Team Lead', 'Operations Analyst', 'Program Manager', 'Senior Analyst'],
+}
+export const TARGET_CONTACTS = { Enterprise: 4, 'Mid-Market': 3, SMB: 2 } as const
+
+const band = (score: number): Sentiment => (score >= 68 ? 'Positive' : score >= 45 ? 'Neutral' : 'Negative')
+
+export function contactsFor(a: Account): Contact[] {
+  const r = seeded(a.id)
+  const pick = <T,>(xs: T[]) => xs[Math.floor(r() * xs.length)]
+  const acts = activityFor(a, SIGNALS).filter((x) => x.kind === 'Call' || x.kind === 'Email' || x.kind === 'Meeting')
+  const lastWith = (name: string) => {
+    const hit = acts.find((x) => x.title.includes(name))
+    return hit ? -hit.day : null
+  }
+  const s = a.healthParts.sentiment
+  const k = a.healthParts.stakeholders
+  const out: Contact[] = [
+    { name: a.champion, role: 'Champion', title: pick(TITLES.Champion), sentiment: band(s + (r() - 0.5) * 10), lastTouchDays: lastWith(a.champion) },
+  ]
+  if (a.sponsor) out.push({ name: a.sponsor, role: 'Exec sponsor', title: pick(TITLES['Exec sponsor']), sentiment: k < 45 ? 'Unknown' : band((s + k) / 2), lastTouchDays: lastWith(a.sponsor) })
+  out.push({ name: a.admin, role: 'Admin', title: pick(TITLES.Admin), sentiment: band(s + 8 + (r() - 0.5) * 16), lastTouchDays: lastWith(a.admin) })
+  const users = a.segment === 'Enterprise' ? 3 : a.segment === 'Mid-Market' ? 2 : 1
+  for (let i = 0; i < users; i++) {
+    // Power users are reached through enablement sessions, so only some have a recent direct touch.
+    const touched = r() < k / 120
+    out.push({
+      name: `${pick(FIRST)} ${pick(LAST)}`, role: 'Power user', title: pick(TITLES['Power user']),
+      sentiment: band(s + (r() - 0.4) * 24), lastTouchDays: touched ? Math.min(170, a.lastTouchDays + 5 + Math.floor(r() * 60)) : null,
+    })
+  }
+  return out
+}
+
+export function coverageOf(a: Account, contacts = contactsFor(a)): Coverage {
+  const engaged = contacts.filter((c) => c.lastTouchDays !== null && c.lastTouchDays <= 90).length
+  const target = TARGET_CONTACTS[a.segment]
+  const hasSponsor = !!a.sponsor
+  const championChanged = a.championLeftDay !== null && a.championLeftDay >= -90
+  const singleThreaded = engaged <= 1
+  const gaps: string[] = []
+  if (!hasSponsor) gaps.push('No exec sponsor')
+  if (singleThreaded) gaps.push('Single-threaded')
+  else if (engaged < target) gaps.push(`${engaged} of ${target} contacts engaged`)
+  if (championChanged) gaps.push('New champion')
+  if (contacts[0].sentiment === 'Negative') gaps.push('Champion unhappy')
+  return { engaged, target, hasSponsor, championChanged, singleThreaded, gaps }
+}
+
+/** Sentiment part of the health score at the end of each of the last four quarters (last = now). */
+export function sentimentTrend(a: Account): number[] {
+  const r = seeded(a.id + ':trend')
+  const now = a.healthParts.sentiment
+  const drift = a.healthWeekly[12] - a.healthWeekly[0] // the same direction as overall health
+  const pts = [3, 2, 1].map((q) => Math.round(Math.max(0, Math.min(100, now - (drift * q) / 3 + (r() - 0.5) * 8))))
+  return [...pts, now]
+}
