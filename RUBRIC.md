@@ -1,0 +1,136 @@
+# Best-in-class rubric for a CS operations tool
+
+This rubric grades the dashboard against what the leading Customer Success platforms do well. The hill-climb build uses it to choose the next improvement and to check that each change actually raised the score.
+
+## 1. What the leaders excel at
+
+| Platform | Known for | The idea worth copying |
+|---|---|---|
+| **Gainsight** (Gartner Leader, 3rd year running) | Customer 360 page, Scorecards with weighted measures, Cockpit "calls to action" with playbook steps, Timeline of every touch, Success Plans, Renewal Center, Journey Orchestrator, Staircase AI relationship signals | One record per customer, and every risk turns into a call to action with steps, an owner and a due date |
+| **ChurnZero** (Gartner Leader 2026) | ChurnScore, real-time alerts to app, email or Slack, Plays (automated workflows), in-app messaging | Alerts reach the CSM where they work, and plays run the repeatable work |
+| **Vitally** | A fast, modern daily "Hub", collaborative Docs, onboarding Projects, Playbooks, simple Healthy / Concerning / Poor bands | A CSM opens one screen and knows what to do today |
+| **Planhat** | Flexible data model, revenue and NRR focus, operational dashboards | Revenue is the lens: every account view leads with ARR and the renewal |
+| **Totango** (with Catalyst and Unison) | SuccessBLOCs: packaged lifecycle programs (scorecard + workflow + campaign + report); AI churn prediction | Work is organized around customer outcomes and lifecycle stages |
+| **HubSpot CS Workspace** | Points-based health score with decay over time, health card on the record showing recent changes, workflows when health drops | Scores fade when signals get old, and every change in score is shown |
+
+**Why platforms fail** (consistent across vendor and independent sources): data people don't trust, no single source of truth, vague goals, unclear ownership, overbuilding before the basics work, and health scores too shallow to act on. A TSIA poll found platform adoption has not reliably led to big impact, citing poor data quality, weak integration and no measurable outcomes.
+
+## 2. The rubric
+
+Eleven criteria, weighted by how much they matter to a startup CS team of 5–10 CSMs. Each is scored 0–4.
+
+- **0** Absent
+- **1** Present but thin
+- **2** Solid, but missing a core capability the leaders have
+- **3** Matches a good mid-market platform (Vitally, ChurnZero)
+- **4** Best in class (the strongest leader's version, adapted to a static demo)
+
+| # | Criterion | Weight | What a 4 looks like |
+|---|---|---|---|
+| C1 | **Customer 360 record** | 12 | One page per account: who, what they bought, health, stage, open work, a timeline of every touch (calls, emails, tickets, notes), and what changed recently |
+| C2 | **Health score you can trust and act on** | 12 | Weighted parts shown, trend, why it moved, a CSM sentiment input, weights that differ by segment or stage, older signals fade, and a back-test against real renewals |
+| C3 | **Daily work queue** | 12 | One ranked list per CSM, ordered by ARR × urgency, mixing signals, handoffs, renewals and tasks; each item can be done, snoozed or reassigned |
+| C4 | **Playbooks: risk to action** | 10 | Each risk opens a playbook with ordered steps, owners and due dates; outcomes are recorded; the save rate is reported by playbook |
+| C5 | **Onboarding and handoffs** | 10 | Structured handoffs with required items, an onboarding plan with milestones, time to value, promises tracked into the CSM phase |
+| C6 | **Renewals and expansion** | 10 | Renewal calendar, risk-adjusted forecast, CSM forecast call vs system call, checkpoints, ARR bridge, expansion pipeline with signals |
+| C7 | **Relationships and engagement** | 8 | Stakeholder map with roles, coverage (champion, sponsor, users), champion-change alerts, sentiment trend, last meaningful touch |
+| C8 | **Voice of the customer and outcomes** | 6 | NPS or CSAT trend with comments, detractor follow-up closed in a set time, and a success plan with the customer's goals and progress |
+| C9 | **Leadership analytics** | 10 | GRR, NRR, ARR at risk and forecast against a benchmark, retention by cohort or segment, drill-down to accounts. Kept minimal (see the leadership rule in SPEC §10). |
+| C10 | **Segments and scaled CS** | 5 | Coverage model by segment (high-touch vs tech-touch), with tech-touch program reach and outcomes |
+| C11 | **Trust and usability** | 5 | Definitions on hand, data freshness per source, explainable numbers, fast, accessible, works on phones |
+
+Weights total 100. **Score = Σ (criterion score ÷ 4 × weight).**
+
+## 3. Baseline grade (6 Dec 2026, commit 09efbf9)
+
+The builder graded first (59); the independent judge panel then graded the same build. **The judges' scores are the official baseline.**
+
+| Judge | Baseline |
+|---|---|
+| CS Ops lead | **51 / 100**. Lower than the builder on C2 (2), C3 (1) and C7 (1) |
+| UX designer | **71 / 100** usability (U1 3, U2 3, U3 2, U4 3, U5 3, U6 3) |
+| Front-line CSM | "Not yet": a read-only cockpit, not a system of action. Priorities 3/5, call prep 4/5, acting on a risk 1/5, renewals 4/5 |
+| Head of CS | One-minute read 4/5. Fails the leadership rule on Overview (6 tiles), Renewals (3 charts) and Accounts (a 302-row list) |
+
+Cross-judge findings outside the rubric: "at risk" means different things on different tabs; "Healthy (70+)" is % of ARR in one view and % of accounts in another; the account panel stays open when switching tabs.
+
+The builder's grade, kept for comparison:
+
+| # | Criterion | Score | Evidence | Gap to the next level |
+|---|---|---|---|---|
+| C1 | Customer 360 | 2 | The account panel shows journey, handoffs, promises, health parts, stakeholders, signals, checkpoints and opportunities | No activity timeline; no "what changed recently" block |
+| C2 | Health score | 3 | Six weighted parts always visible, partial data flagged, trend, biggest movers, back-test | No CSM sentiment input; one set of weights for every segment; no decay |
+| C3 | Daily work queue | 2 | My book lists overdue signals, handoffs to accept, checkpoints and accounts with no recent contact | Separate lists, not one ranked queue; items can't be done or snoozed |
+| C4 | Playbooks | 2 | 11 signal rules, each with an owner, deadline and action; save rate by action | An action is one line, not steps; outcomes can't be recorded |
+| C5 | Onboarding and handoffs | 3 | Handoffs A and B with required items and acceptance time, milestone tracker, TTV, promises, link to risk at 90 days | No onboarding plan template by segment |
+| C6 | Renewals and expansion | 3 | Risk-adjusted forecast, renewals by month, checkpoints, churn reasons, ARR bridge, pipeline, near-cap accounts | No CSM forecast call vs system call |
+| C7 | Relationships | 2 | Stakeholders, champion change signal, no-recent-contact flag | No role coverage view (champion, sponsor, users), no sentiment trend |
+| C8 | Voice of the customer | 1 | NPS feeds the sentiment part and a Detractor signal | No NPS trend, no comments, no success plan |
+| C9 | Leadership analytics | 3 | GRR and NRR against SaaS Capital, ARR at risk, forecast, ARR bridge, drill-down, minimal by design | No retention by cohort or segment |
+| C10 | Segments and scaled CS | 1 | Segment and region filters | No coverage model; no tech-touch view |
+| C11 | Trust and usability | 3 | Definitions, About tab, back-test, WCAG AA contrast, keyboard, mobile, 89 KB first load | No per-source data freshness |
+
+**Total: 59 / 100.**
+
+## 4. Usability scorecard
+
+Graded by the UX designer judge. Each item is scored 0–4; **usability score = average × 25** (out of 100). It works as a floor: no step may lower it.
+
+| # | Item | What a 4 looks like |
+|---|---|---|
+| U1 | **Time to answer** | Each persona's key question is answered on the first screen or in one click (Leadership: "are we keeping revenue?"; Manager: "who needs help this week?"; CSM: "which account needs me most today?") |
+| U2 | **Hierarchy and density** | The most important number or item is the most prominent; nothing competes with it; whitespace separates groups |
+| U3 | **Consistency** | The same pattern means the same thing on every tab: tiles, tables, pills, drill-downs, colors |
+| U4 | **State and feedback** | It is always clear what is selected, filtered, done, snoozed, loading or empty, and what a click will do |
+| U5 | **Accessibility** | WCAG 2.2 AA: contrast, keyboard, focus, names for screen readers, color never the only cue |
+| U6 | **Phones** | Every tab works at 375px wide with no sideways scrolling and usable tap targets |
+
+## 5. Judges
+
+| Judge | Grades | Output |
+|---|---|---|
+| **CS Ops lead** | C1–C11 | Score 0–4 for each criterion with evidence; this is the main total |
+| **UX designer** | U1–U6 | Score 0–4 for each item with evidence; the usability floor |
+| **Front-line CSM** | My book, the account panel, signals | "Could I do my job in this tomorrow?" (yes / not yet), a 1–5 rating, and the top frictions |
+| **Head of CS** | Leadership view on every tab | Pass or fail against the leadership rule (SPEC §10) for each tab, "can I read the business in one minute?" 1–5, anything to cut |
+
+**When they judge**
+- **Full panel:** at the baseline and at the end of each round. Each judge is a separate agent that sees only the running app, the source and its own part of this rubric, not the builder's reasoning or scores.
+- **Each step:** the builder's own grade and the automated checks, plus the Head of CS judge whenever a step touches a leadership view.
+
+**Keep rule:** a change is kept only if the CS Ops total rises, the usability score does not drop, and no judge reports a regression in their area. If the end-of-round panel finds a regression, it is fixed or the step is reverted before anything goes to `main`.
+
+## 6. How the hill climb works
+
+Each step:
+
+1. **Pick.** Choose the move with the best (weight × points gained) for the effort, among criteria below 4.
+2. **State.** Write down the target level and the evidence that will prove it, before building.
+3. **Build** on `dev`, keeping to the guardrails below.
+4. **Check.** Build, lint, the browser audit (no errors, no NaN, contrast, tap targets, no overflow on phones) and a look at the result.
+5. **Re-grade** the criterion against its anchor, with evidence. Also re-check that no other criterion dropped.
+6. **Keep or revert.** Keep the change only if the total rises and nothing regresses; otherwise revert it.
+7. **Log** the step in the table below and commit.
+
+**Guardrails**
+- Leadership views stay minimal (SPEC §10). New detail goes to the CS manager or My book views.
+- The site stays static. Actions such as "mark done" or "log a note" are saved in the visitor's browser only, and the page says so.
+- Version 2 items (AI briefs, automated outreach) stay out unless a step is about scoping them.
+- Nothing merges to `main` without approval.
+
+## 7. Hill-climb log
+
+| Step | Criterion | Move | Before → after | Total | Kept? |
+|---|---|---|---|---|---|
+| 0 | — | Baseline (judge panel) | — | 51 (usability 71) | — |
+| 1 | C3 | One ranked "Today's work" queue in My book: risk signals, handoffs, renewal checkpoints and forecasts, health drops and outreach, ranked by urgency with a bounded ARR adjustment; Done, Snooze 3 days and Undo, saved in the browser | 1 → 3 | 57 | Yes |
+
+## Sources
+
+- [Gainsight CS features overview](https://support.gainsight.com/gainsight_nxt/Getting_Started_for_Admins_and_End_Users/Gainsight_CS_Features_Overview); [Gainsight CS release notes, April 2026](https://support.gainsight.com/gainsight_nxt/Release_Notes/Current_Release_Notes_-_2026/01_Gainsight_CS_Release_Notes_Q1_April_2026); [Gainsight named a Leader, 2026 Gartner MQ](https://www.gainsight.com/press/gainsight-named-a-leader-in-2026-gartner-magic-quadrant-for-customer-success-management-platforms-for-third-consecutive-year/)
+- [ChurnZero named a Leader, 2026 Gartner MQ](https://www.prnewswire.com/news-releases/churnzero-named-a-leader-in-the-2026-gartner-magic-quadrant-for-customer-success-management-platforms-302930147.html); [ChurnZero real-time alerts](https://churnzero.net/features/real-time-alerts/); [ChurnZero review, ZoomInfo](https://pipeline.zoominfo.com/sales/churnzero-review)
+- [Vitally health scores](https://www.vitally.io/features/health-scores); [Vitally on G2](https://www.g2.com/products/vitally/reviews)
+- [Planhat on G2](https://www.g2.com/products/planhat/features); [Totango review, ZoomInfo](https://pipeline.zoominfo.com/sales/totango-review)
+- [HubSpot: customize a health score](https://knowledge.hubspot.com/help-desk/customize-a-health-score-in-the-customer-success-workspace)
+- [Gartner MQ for CSM Platforms](https://www.gartner.com/en/documents/7139130); [TSIA poll on CS platform value](https://www.tsia.com/research/customer-success-adopts-platform-tech-value-struggle); [ChurnZero: ready to implement or just ready to buy](https://churnzero.com/blog/are-you-ready-to-implement-or-just-ready-to-buy/)
+- Comparisons (often written by competing vendors, so read with care): [Rework, 2026](https://resources.rework.com/tools/customer-success/best-customer-success-software-2026); [ValueAdd VC](https://valueaddvc.com/blog/best-customer-success-platforms-for-startups-in-2026-gainsight-vitally-churnzero-compared)
