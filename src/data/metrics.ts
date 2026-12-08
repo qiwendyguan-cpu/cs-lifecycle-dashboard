@@ -20,6 +20,8 @@ export const utilization = (a: Account) => ratio(a.activeSeats, a.seats)
 
 // ---------- retention ----------
 /** NRR and GRR over the 12 months ending at history month m (24 = now). */
+/** The Period control in whole months (30 → 1, 90 → 3, 180 → 6, 365 → 12), for month-based comparisons. */
+export const periodMonths = (days: number) => Math.max(1, Math.round(days / 30.4))
 export function retentionAt(accts: Account[], m = 24) {
   const base = accts.filter((a) => a.arrHistory[m - 12] > 0)
   const start = sum(base.map((a) => a.arrHistory[m - 12]))
@@ -57,6 +59,12 @@ export const totalArr = (accts: Account[]) => sum(accts.map((a) => a.arr))
 // ---------- risk ----------
 export const isAtRisk = (a: Account) =>
   a.stage !== 'Churned' && (a.health < 50 || a.forecast === 'At risk' || a.forecast === 'Churn expected')
+/** Why an account counts as at risk, as a short pill label: "At risk · health", "At risk · forecast" or both. */
+export const riskReason = (a: Account) => {
+  const h = a.health < 50
+  const f = a.forecast === 'At risk' || a.forecast === 'Churn expected'
+  return `At risk · ${h && f ? 'health and forecast' : h ? 'health' : 'forecast'}`
+}
 export const arrAtRisk = (accts: Account[]) => sum(accts.filter(isAtRisk).map((a) => a.arr))
 
 // ---------- handoffs ----------
@@ -192,7 +200,7 @@ export const featureBreadth = (a: Account) => a.features.filter(Boolean).length
 export function healthTrend(accts: Account[]) {
   const live = activeAccounts(accts)
   return WEEK_LABELS.map((week, w) => {
-    const row = { week, Healthy: 0, Watch: 0, 'At risk': 0 }
+    const row = { week, Healthy: 0, Watch: 0, Poor: 0 }
     for (const a of live) row[healthBand(a.healthWeekly[w])]++
     return row
   })
@@ -212,6 +220,22 @@ export function healthBacktest(accts: Account[]) {
       kept: ratio(kept.filter((e) => e.redAt90.includes(s)).length, kept.length),
     })),
   }
+}
+
+/** The composite score back-tested: renewals in the last 12 months grouped by the health band 90 days
+ *  before. A score worth trusting renews far more Healthy accounts than Poor ones. */
+export function healthBandBacktest(accts: Account[]) {
+  const events = accts.flatMap((a) => a.renewals.filter((r) => r.day >= -365 && r.day <= 0 && r.scoreAt90 !== null))
+  return (['Healthy', 'Watch', 'Poor'] as const).map((band) => {
+    const xs = events.filter((e) => healthBand(e.scoreAt90!) === band)
+    const before = sum(xs.map((e) => e.arrBefore))
+    return {
+      band,
+      renewals: xs.length,
+      kept: ratio(xs.filter((e) => e.outcome === 'Renewed' || e.outcome === 'Expanded').length, xs.length),
+      grr: ratio(sum(xs.map((e) => Math.min(e.arrAfter, e.arrBefore))), before),
+    }
+  })
 }
 
 // ---------- risk signals ----------
@@ -245,8 +269,10 @@ export function saveRateByAction(signals: Signal[]) {
 }
 
 // ---------- renewals ----------
+/** One renewal window everywhere: the journey stage, checkpoints (T-120), forecast and My book tile. */
+export const RENEWAL_WINDOW = 120
 export const FORECAST_WEIGHT: Record<Forecast, number> = { Committed: 0.95, Likely: 0.8, 'At risk': 0.5, 'Churn expected': 0.1 }
-export function renewalForecast(accts: Account[], days = 180) {
+export function renewalForecast(accts: Account[], days = RENEWAL_WINDOW) {
   const xs = activeAccounts(accts).filter((a) => a.renewalDay !== null && a.renewalDay <= days && a.forecast)
   return { renewing: totalArr(xs), riskAdjusted: sum(xs.map((a) => a.arr * FORECAST_WEIGHT[a.forecast!])), accounts: xs.length }
 }
@@ -310,10 +336,10 @@ export function healthPartSummary(accts: Account[]) {
     redShare: ratio(live.filter((a) => a.healthParts[k] < 50).length, live.length),
   }))
 }
-/** Renewing ARR by month for the next 6 months, split by forecast category. */
+/** Renewing ARR by month over the renewal window (Dec–Mar), split by forecast category. */
 export function renewalsByMonth(accts: Account[]) {
-  const live = activeAccounts(accts).filter((a) => a.renewalDay !== null && a.renewalDay <= 183 && a.forecast)
-  return Array.from({ length: 6 }, (_, i) => {
+  const live = activeAccounts(accts).filter((a) => a.renewalDay !== null && a.renewalDay <= RENEWAL_WINDOW && a.forecast)
+  return Array.from({ length: 4 }, (_, i) => {
     const m = 24 + i
     const from = monthStartDay(m)
     const to = monthStartDay(m + 1)
@@ -354,3 +380,9 @@ export const liveAccounts = (accts: Account[]) => activeAccounts(accts).filter((
 /** Live accounts using 90%+ of purchased seats, fullest first: one definition for Adoption and Expansion. */
 export const nearLicenseCap = (accts: Account[]) =>
   liveAccounts(accts).filter((a) => utilization(a) >= 0.9).sort((a, b) => utilization(b) - utilization(a))
+
+/** Headline deltas follow the Period (Trends) control. Weekly series hold 13 readings, so they look back the
+ *  nearest whole number of weeks, at most 12. */
+export const weeksBack = (days: number) => Math.min(12, Math.max(1, Math.round(days / 7)))
+export const trendSuffix = (days: number) => `vs ${days} days ago`
+export const weeklyTrendSuffix = (days: number) => (weeksBack(days) * 7 >= days - 7 ? trendSuffix(days) : 'vs 12 weeks ago (earliest weekly score)')

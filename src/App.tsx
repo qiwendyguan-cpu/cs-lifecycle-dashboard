@@ -1,9 +1,11 @@
-import { lazy, Suspense, type ComponentType, type KeyboardEvent } from 'react'
+import { lazy, Suspense, useEffect, useState, type ComponentType, type KeyboardEvent } from 'react'
+import { watchTableLabels } from './tableLabels.ts'
 import { StateProvider, useAppState, TABS, PERIODS, type Persona, type TabId } from './state.tsx'
-import { AS_OF, CSMS, HEAD_OF_CS, CS_MANAGER } from './data/generate.ts'
+import { AS_OF, CSMS, CS_MANAGER } from './data/generate.ts'
 import { Segmented, Select } from './components/ui.tsx'
 import { Drawer } from './components/Drawer.tsx'
 import { Overview } from './views/Overview.tsx'
+import { SOURCES, fmtAgo, isLate } from './data/sources.ts'
 
 // Overview ships in the first load; the other tabs (and the chart library) load when opened.
 const view = <K extends string>(load: () => Promise<Record<K, ComponentType>>, name: K) =>
@@ -21,15 +23,70 @@ const VIEWS: Record<TabId, ComponentType> = {
   about: view(() => import('./views/About.tsx'), 'AboutView'),
 }
 
-const PERSONA_NOTE: Record<Persona, string> = {
-  leadership: `Head of CS view (${HEAD_OF_CS}): are we keeping and growing revenue, and are handoffs getting better?`,
-  manager: `CS Manager view (${CS_MANAGER}): which CSMs, senders, and accounts need help this week?`,
-  csm: 'My book: what needs doing today.',
+/** The one question each tab answers, by view, shown under the tabs (round 7 panel: one subtitle everywhere didn't orient). */
+const TAB_QUESTION: Record<Persona, Record<Exclude<TabId, 'about'>, string>> = {
+  manager: {
+    overview: `CS manager (${CS_MANAGER}): are we keeping revenue, and who needs help this week?`,
+    handoff: 'Are new customers handed off completely and live on time?',
+    adoption: 'Are customers using what they bought?',
+    health: 'Which accounts are getting healthier or worse, and why?',
+    signals: 'Is every risk answered within its deadline, and do saves work?',
+    renewals: 'What renews soon, what is at risk, and does the forecast hold?',
+    expansion: 'Where will growth come from?',
+    accounts: 'Find any account.',
+  },
+  csm: {
+    overview: 'My book: what needs doing today?',
+    handoff: 'My book: which of my new customers are stuck?',
+    adoption: 'My book: who is not using what they bought?',
+    health: 'My book: which accounts are slipping, and why?',
+    signals: 'My book: which risks need an answer, and by when?',
+    renewals: 'My book: what renews soon, and is my call right?',
+    expansion: 'My book: where can I grow ARR?',
+    accounts: 'My book: find any account.',
+  },
+}
+
+/** Says what the numbers are filtered to, with a way to undo each filter (a CSM picked from the Team table is otherwise easy to miss). */
+function FilterChips() {
+  const { filters, setFilters } = useAppState()
+  const chips: { label: string; clear: () => void }[] = []
+  if (filters.persona !== 'csm' && filters.csm !== 'All') chips.push({ label: `${filters.csm}'s book`, clear: () => setFilters({ csm: 'All' }) })
+  if (filters.segment !== 'All') chips.push({ label: filters.segment, clear: () => setFilters({ segment: 'All' }) })
+  if (filters.region !== 'All') chips.push({ label: filters.region, clear: () => setFilters({ region: 'All' }) })
+  const mine = filters.persona === 'csm' && filters.csm !== 'All'
+  if (!chips.length && !mine) return null
+  return (
+    <div className="filter-chips" role="status">
+      <span className="small muted">Showing only:</span>
+      {/* In My book the scope is the view itself, so it is a label, not a removable filter. */}
+      {mine && <span className="chip chip-static">{filters.csm}'s book</span>}
+      {chips.map((c) => (
+        <button key={c.label} type="button" className="chip" onClick={c.clear} aria-label={`Remove filter: ${c.label}`}>
+          {c.label} <span aria-hidden="true">×</span>
+        </button>
+      ))}
+      {chips.length > 1 && (
+        <button type="button" className="link-btn" onClick={() => setFilters({ csm: filters.persona === 'csm' ? filters.csm : 'All', segment: 'All', region: 'All' })}>
+          Clear all
+        </button>
+      )}
+    </div>
+  )
 }
 
 function Shell() {
   const { tab, setTab, filters, setFilters } = useAppState()
   const View = VIEWS[tab]
+  // On phones the filters fold behind one button so the first screen shows content, not controls.
+  const [filtersOpen, setFiltersOpen] = useState(false)
+  const active = [filters.segment, filters.region, filters.persona === 'csm' ? 'All' : filters.csm].filter((x) => x !== 'All').length
+  // Keep the selected tab in view in the one-row phone tab bar.
+  useEffect(() => {
+    document.getElementById(`tab-${tab}`)?.scrollIntoView({ block: 'nearest', inline: 'nearest' })
+    // A new tab opens at the top, so its headline numbers are the first thing seen (links and Back included).
+    window.scrollTo({ top: 0 })
+  }, [tab])
   // Standard tab-list keys: arrows move between tabs, Home and End jump to the ends.
   const onTabKey = (e: KeyboardEvent) => {
     const i = TABS.findIndex((t) => t.id === tab)
@@ -42,6 +99,7 @@ function Shell() {
   }
   return (
     <div className="app">
+      <a className="skip-link" href="#tabpanel" onClick={(e) => { e.preventDefault(); document.getElementById('tabpanel')?.focus() }}>Skip to content</a>
       <header className="topbar">
         <h1>Customer lifecycle</h1>
         <Segmented<Persona>
@@ -49,12 +107,14 @@ function Shell() {
           value={filters.persona}
           onChange={(persona) => setFilters({ persona })}
           options={[
-            { value: 'leadership', label: 'Leadership' },
             { value: 'manager', label: 'CS manager' },
             { value: 'csm', label: 'My book' },
           ]}
         />
-        <div className="filters">
+        <button type="button" className="btn filters-toggle" aria-expanded={filtersOpen} aria-controls="filters" onClick={() => setFiltersOpen((x) => !x)}>
+          Filters{active ? ` (${active})` : ''}
+        </button>
+        <div id="filters" className={`filters${filtersOpen ? ' filters-open' : ''}`}>
           {filters.persona === 'csm' ? (
             <Select label="CSM" value={filters.csm} onChange={(csm) => setFilters({ csm })} options={CSMS.map((c) => ({ value: c.name, label: c.name }))} />
           ) : (
@@ -87,7 +147,8 @@ function Shell() {
               { value: 'APAC', label: 'APAC' },
             ]}
           />
-          <Select label="Period" value={filters.period} onChange={(period) => setFilters({ period })} options={PERIODS.map((p) => ({ value: p, label: `Last ${p} days` }))} />
+          {/* Only figures whose footnote says "last N days" use this; balances like ARR and health are as of today. */}
+          <Select label="Period, for figures marked last N days" value={filters.period} onChange={(period) => setFilters({ period })} options={PERIODS.map((p) => ({ value: p, label: `Trends: last ${p} days` }))} />
         </div>
       </header>
 
@@ -106,10 +167,22 @@ function Shell() {
           </button>
         ))}
       </nav>
-      {tab !== 'about' && <p className="persona-note">{PERSONA_NOTE[filters.persona]}</p>}
+      {/* Phones: the tab row scrolls sideways, so say where you are and that there is more. */}
+      <div className="tabs-hint small muted" aria-hidden="true">
+        Tab {TABS.findIndex((t) => t.id === tab) + 1} of {TABS.length} · swipe the tabs for more ›
+      </div>
+      {tab !== 'about' && (
+        <p className="persona-note">
+          {TAB_QUESTION[filters.persona][tab as Exclude<TabId, 'about'>]}{' '}
+          {/* "Today" in the data is the as-of date, not the visitor's clock; say so where dates are read. */}
+          <span className="muted">Data as of {AS_OF.toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' })}, which is "today" here.</span>
+        </p>
+      )}
+      <UnknownPage />
+      {tab !== 'about' && <FilterChips />}
 
-      <main id="tabpanel" role="tabpanel" aria-labelledby={`tab-${tab}`}>
-        <Suspense fallback={<div className="card"><div className="empty">Loading…</div></div>}>
+      <main id="tabpanel" role="tabpanel" tabIndex={-1} aria-labelledby={`tab-${tab}`}>
+        <Suspense fallback={<div className="card" aria-busy="true"><span className="sr-only">Loading…</span><div className="skeleton" style={{ width: '40%' }} /><div className="skeleton" /><div className="skeleton" style={{ width: '80%' }} /></div>}>
           <View />
         </Suspense>
       </main>
@@ -117,7 +190,7 @@ function Shell() {
       <footer className="footer">
         <span>All data is synthetic, generated for a fictional B2B SaaS company.</span>
         <span>Data as of {AS_OF.toLocaleDateString('en-US', { month: 'long', day: 'numeric', year: 'numeric' })}</span>
-        <span>Sources: CRM, product analytics, help desk, billing (simulated)</span>
+        <span>Last sync (simulated): {SOURCES.map((s) => `${s.name} ${fmtAgo(s.lastSyncHours)}${isLate(s) ? ' (late)' : ''}`).join(' · ')}. <a href="#/about">Details</a></span>
       </footer>
       <Drawer />
     </div>
@@ -125,9 +198,21 @@ function Shell() {
 }
 
 export default function App() {
+  useEffect(() => watchTableLabels(), [])
   return (
     <StateProvider>
       <Shell />
     </StateProvider>
+  )
+}
+
+/** A link to a page that does not exist (say #/risk) says so instead of silently showing Overview. */
+function UnknownPage() {
+  const { notFound } = useAppState()
+  if (!notFound) return null
+  return (
+    <p className="notice" role="status">
+      There is no page called “{notFound}”, so this is Overview. Pick a tab above.
+    </p>
   )
 }

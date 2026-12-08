@@ -1,17 +1,21 @@
 import { useEffect, useRef } from 'react'
 import {
-  SIGNALS, HANDOFF_A_ITEMS, HANDOFF_B_ITEMS, HEALTH_PART_LABELS, HEALTH_WEIGHTS, WEEK_LABELS,
+  SIGNALS, HANDOFF_A_ITEMS, HANDOFF_B_ITEMS, HEALTH_PART_LABELS, WEEK_LABELS,
   type Account, type Handoff, type HealthParts,
 } from '../data/generate.ts'
 import { utilization } from '../data/metrics.ts'
 import { useAppState, ACCOUNT_BY_ID } from '../state.tsx'
 import { fmtDate, fmtMoney, fmtPct, fmtRelDays } from '../format.ts'
 import { AccountTable } from './AccountTable.tsx'
-import { ActivityTimeline, RecentChanges } from './AccountActivity.tsx'
+import { ActivityTimeline, RecentChanges, TOUCHES_KEY, type Touches } from './AccountActivity.tsx'
+import { useLocalState } from '../localState.ts'
 import { SignalPlaybook } from './Playbook.tsx'
 import { Relationships } from './Relationships.tsx'
 import { HealthWhy } from './HealthWhy.tsx'
 import { BarList, HealthPill, Pill, forecastTone, healthTone } from './ui.tsx'
+import { ForecastCallSection } from './ForecastCall.tsx'
+import { SuccessPlanSection } from './SuccessPlan.tsx'
+import { ContractSection } from './ContractSection.tsx'
 
 export function Drawer() {
   const { drawer, back, closeDrawer } = useAppState()
@@ -55,7 +59,7 @@ export function Drawer() {
   return (
     <>
       <div className="scrim" onClick={closeDrawer} />
-      <div className="drawer" role="dialog" aria-modal="true" aria-label={top.kind === 'list' ? top.title : account?.name} tabIndex={-1} ref={ref}>
+      <div className={`drawer${top.kind === 'list' ? ' drawer-wide' : ''}`} role="dialog" aria-modal="true" aria-label={top.kind === 'list' ? top.title : account?.name} tabIndex={-1} ref={ref}>
         <div className="drawer-head">
           {drawer.length > 1 && (
             <button className="icon-btn" onClick={back} aria-label="Back">
@@ -77,7 +81,7 @@ export function Drawer() {
           </button>
         </div>
         <div className="drawer-body">
-          {top.kind === 'list' ? <AccountTable accounts={top.accounts} note={top.note} limit={50} /> : account ? <AccountPanel a={account} /> : null}
+          {top.kind === 'list' ? <AccountTable accounts={top.accounts} note={top.note} limit={50} compact defaultSort={top.keepOrder ? 'given' : 'arr'} /> : account ? <AccountPanel a={account} /> : null}
         </div>
       </div>
     </>
@@ -109,6 +113,8 @@ function Sparkline({ values, label }: { values: number[]; label: string }) {
       <line x1="0" x2={w} y1={h - 0.7 * h} y2={h - 0.7 * h} stroke="var(--grid)" strokeDasharray="3 3" />
       <line x1="0" x2={w} y1={h - 0.5 * h} y2={h - 0.5 * h} stroke="var(--grid)" strokeDasharray="3 3" />
       <polyline points={pts} fill="none" stroke="var(--series-1)" strokeWidth="2" strokeLinejoin="round" />
+      {/* Hollow dot 4 weeks ago: the start of the "why it moved" comparison below. */}
+      <circle cx={(8 / (values.length - 1)) * w} cy={h - (values[8] / 100) * h} r="3" fill="var(--surface)" stroke="var(--series-1)" strokeWidth="1.5" />
       <circle cx={w} cy={h - (values.at(-1)! / 100) * h} r="3" fill="var(--series-1)" />
     </svg>
   )
@@ -147,7 +153,8 @@ function HandoffChecklist({ h, items, title }: { h: Handoff | null; items: reado
 
 export function AccountPanel({ a }: { a: Account }) {
   const signals = SIGNALS.filter((s) => s.accountId === a.id)
-  const open = signals.filter((s) => s.status === 'Open' || s.status === 'Responded').sort((x, y) => x.dueDay - y.dueDay)
+  const [touches] = useLocalState<Touches>(TOUCHES_KEY, {})
+  const open =signals.filter((s) => s.status === 'Open' || s.status === 'Responded').sort((x, y) => x.dueDay - y.dueDay)
   const ob = a.onboarding
   const goLiveAbs = ob.goLiveDay !== null ? a.closeDay + ob.goLiveDay : null
   const plannedAbs = a.closeDay + ob.plannedGoLiveDay
@@ -187,17 +194,26 @@ export function AccountPanel({ a }: { a: Account }) {
     <>
       <dl className="kv">
         <div><dt>ARR</dt><dd className="num">{fmtMoney(a.arr)}</dd></div>
-        <div><dt>Active seats</dt><dd className="num">{a.activeSeats} of {a.seats} ({fmtPct(utilization(a))})</dd></div>
+        <div><dt>Active seats</dt><dd className="num">{a.activeSeats} of {a.seats} ({fmtPct(utilization(a))}){a.activeSeats > a.seats && <div><Pill tone="serious" dot={false}>Over licence: true-up due</Pill></div>}</dd></div>
         <div><dt>Renewal</dt><dd>{fmtDate(a.renewalDay)}</dd></div>
         <div><dt>Coverage</dt><dd>{a.coverage}</dd></div>
-        <div><dt>Last CSM touch</dt><dd>{a.lastTouchDays} days ago</dd></div>
+        <div><dt>Last CSM touch</dt><dd>{touches[a.id] ? 'Today (you logged it)' : `${a.lastTouchDays} days ago`}</dd></div>
         <div><dt>NPS</dt><dd>{a.nps ?? '—'}</dd></div>
       </dl>
 
       <RecentChanges a={a} signals={signals} />
 
+      {a.stage !== 'Churned' && <ContractSection a={a} />}
+
       <div className="section">
-        <h3>Risk signals in progress</h3>
+        <h3>
+          Risk signals in progress
+          {open.length > 0 && (
+            <span className="small muted" style={{ fontWeight: 400 }}>
+              {' '}· {open.filter((s) => s.status === 'Open').length} unanswered, {open.filter((s) => s.status === 'Responded').length} under way
+            </span>
+          )}
+        </h3>
         {open.length ? (
           <div className="plays">
             {open.map((s) => <SignalPlaybook key={s.id} s={s} a={a} />)}
@@ -256,20 +272,26 @@ export function AccountPanel({ a }: { a: Account }) {
 
       {a.stage !== 'Churned' && (
         <div className="section">
-          <h3>Health score: {a.health}</h3>
+          <h3>
+            Health score: {a.health}
+            {a.onboarding.status !== 'Live' && <span className="small muted" style={{ fontWeight: 400 }}> · early read: not live yet, so it leans on onboarding promises</span>}
+          </h3>
           <div style={{ display: 'flex', gap: 24, flexWrap: 'wrap', alignItems: 'flex-start' }}>
             <div style={{ flex: '1 1 260px' }}>
               <BarList
-                rows={parts.map((k) => ({ label: `${HEALTH_PART_LABELS[k]} (${Math.round(HEALTH_WEIGHTS[k] * 100)}%)`, value: a.healthParts[k] }))}
+                rows={parts.map((k) => ({ label: `${HEALTH_PART_LABELS[k]} (${Math.round(a.healthWeights[k] * 100)}%)`, value: a.healthParts[k] }))}
                 max={100}
                 format={(v) => String(v)}
               />
+              <div className="small muted" style={{ marginTop: 6 }}>
+                {a.segment} weights{a.onboarding.status !== 'Live' ? ', adjusted for onboarding (usage counts less, promises more)' : ''}. Older events count for less.
+              </div>
             </div>
             <div>
               <div className="small muted">Last 13 weeks</div>
               <Sparkline values={a.healthWeekly} label={`Health from ${a.healthWeekly[0]} on ${WEEK_LABELS[0]} to ${a.health} now`} />
               <div className="small muted">
-                {a.healthWeekly[0]} → {a.health}{' '}
+                13 weeks: {a.healthWeekly[0]} → {a.health}{' '}
                 <Pill tone={healthTone(a.health)} dot={false}>
                   {a.health - a.healthWeekly[0] >= 0 ? '+' : '−'}
                   {Math.abs(a.health - a.healthWeekly[0])}
@@ -281,7 +303,11 @@ export function AccountPanel({ a }: { a: Account }) {
         </div>
       )}
 
+      <SuccessPlanSection a={a} />
+
       <Relationships a={a} />
+
+      <ForecastCallSection a={a} />
 
       {a.checkpoints.length > 0 && (
         <div className="section">
@@ -291,7 +317,7 @@ export function AccountPanel({ a }: { a: Account }) {
               <div className="row" key={c.t}>
                 <div className="row-main">
                   <div>T-{c.t}</div>
-                  <div className="row-meta">Due {fmtDate(c.dueDay)}</div>
+                  <div className="row-meta">Due {fmtDate(c.dueDay)} ({fmtRelDays(c.dueDay)})</div>
                 </div>
                 <Pill tone={c.status === 'Done' ? 'good' : c.status === 'Done late' ? 'warning' : c.status === 'Missed' ? 'critical' : 'neutral'}>{c.status}</Pill>
               </div>
@@ -309,6 +335,7 @@ export function AccountPanel({ a }: { a: Account }) {
                 <div className="row-main">
                   <div>{o.type}</div>
                   <div className="row-meta">{o.source} · {o.stage}</div>
+                  {a.forecast === 'Churn expected' && <div style={{ marginTop: 4 }}><Pill tone="serious" dot={false}>On hold: save the renewal first</Pill></div>}
                 </div>
                 <span className="num">{fmtMoney(o.amount)}</span>
               </div>

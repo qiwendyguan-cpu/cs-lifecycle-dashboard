@@ -3,10 +3,12 @@ import type { Account, Signal } from '../data/generate.ts'
 /** "Is anyone acting on it?" in one phrase, for leadership lists. */
 export function actionStatus(a: Account, signals: Signal[]) {
   const mine = signals.filter((s) => s.accountId === a.id && (s.status === 'Open' || s.status === 'Responded'))
+  // Overdue work outranks work already under way, so an answered playbook never hides a missed one.
+  const overdue = mine.filter((s) => s.status === 'Open' && s.dueDay < 0).sort((x, y) => x.dueDay - y.dueDay)[0]
   const working = mine.find((s) => s.status === 'Responded')
-  if (working) return `Under way: ${working.action.toLowerCase()} (${working.owner})`
-  const overdue = mine.find((s) => s.dueDay < 0)
-  if (overdue) return `Overdue: ${overdue.action.toLowerCase()} (${overdue.owner})`
+  const more = mine.length > 1 ? ` (+${mine.length - 1} more)` : ''
+  if (overdue) return `Overdue: ${overdue.action.toLowerCase()} (${overdue.owner})${more}`
+  if (working) return `Under way: ${working.action.toLowerCase()} (${working.owner})${more}`
   if (mine.length) return `Assigned: ${mine[0].action.toLowerCase()} (${mine[0].owner})`
   return 'No action assigned'
 }

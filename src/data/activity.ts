@@ -73,7 +73,7 @@ export function activityFor(a: Account, signals: Signal[]): Activity[] {
   // Tech-touch programs for pooled accounts.
   if (a.coverage === 'Pooled') {
     for (let day = -3 - Math.floor(r() * 10); day >= start; day -= 14) {
-      add({ day, kind: 'Automated email', who: 'Digital program', title: pick(PROGRAMS), detail: r() < 0.35 ? 'Opened' : 'Not opened' })
+      add({ day, kind: 'Automated email', who: 'Digital program', title: pick(PROGRAMS), detail: r() < 0.15 + 0.35 * (a.health / 100) ? 'Opened' : 'Not opened' }) // healthier accounts open more
     }
   }
 

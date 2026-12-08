@@ -1,9 +1,10 @@
 // About (SPEC §11): the story in under a minute up top; the full reference (metrics, score,
 // signal rules, glossary) folded away below for anyone who wants to check a number.
-import { ACCOUNTS, AS_OF, CSMS, HEALTH_PART_LABELS, HEALTH_WEIGHTS, SIGNAL_RULES, type HealthParts } from '../data/generate.ts'
+import { ACCOUNTS, AS_OF, CSMS, HALF_LIFE_DAYS, HEALTH_PART_LABELS, HEALTH_WEIGHTS, ONBOARDING_SHIFT, SEGMENT_WEIGHTS, SIGNAL_RULES, type HealthParts } from '../data/generate.ts'
 import * as M from '../data/metrics.ts'
 import { useAppState, type TabId } from '../state.tsx'
 import { fmtMoney } from '../format.ts'
+import { SOURCES as DATA_SOURCES, fmtAgo, isLate } from '../data/sources.ts'
 import type { ReactNode } from 'react'
 import { Card, SimpleTable } from '../components/ui.tsx'
 
@@ -38,12 +39,12 @@ const STATS = [
   },
 ]
 
-const SOURCES = ['CRM', 'Product analytics', 'Help desk', 'Billing', 'Call recorder']
+const SOURCES = DATA_SOURCES.map((s) => s.name) // the same six as the freshness table
 const ENGINE = ['Handoff records (A and B)', 'Health score', 'Risk signals with owners']
-const OUTPUTS = ['Leadership view', 'CS manager view', 'My book (each CSM)']
+const OUTPUTS = ['CS manager view', 'My book (each CSM)']
 
 const BUILD: { n: number; name: string; what: string; tab: TabId }[] = [
-  { n: 1, name: 'Unified data model', what: 'One record per account from five sources', tab: 'accounts' },
+  { n: 1, name: 'Unified data model', what: 'One record per account from six sources', tab: 'accounts' },
   { n: 2, name: 'Transparent health score', what: 'Six weighted parts, always shown, back-tested', tab: 'health' },
   { n: 3, name: 'Risk signals with owners and deadlines', what: '11 rules, each with an owner, deadline and action', tab: 'signals' },
   { n: 4, name: 'Champion-change detection', what: 'Champion or sponsor left raises a 24-hour signal', tab: 'signals' },
@@ -62,11 +63,11 @@ const METRICS: [string, string][] = [
   ['Time to kickoff', 'Days from contract signature to the kickoff meeting.'],
   ['Time to value (TTV)', 'Days from contract signature to go-live (first workflow running in production). The median is shown.'],
   ['On-time go-live', 'Share of go-lives on or before the planned date.'],
-  ['At risk 90 days after go-live', 'Share of accounts with health under 50 ninety days after go-live. The early read on handoff quality, since contracts are annual.'],
+  ['Poor health 90 days after go-live', 'Share of accounts with health under 50 (Poor) ninety days after go-live. The early read on handoff quality, since contracts are annual.'],
   ['License utilization', 'Seats active in the last 30 days ÷ seats purchased.'],
   ['Answered on time', 'Share of risk signals answered within their deadline.'],
   ['Save rate', 'Closed save actions where the account was still active and healthy 60 days later ÷ all closed save actions.'],
-  ['Risk-adjusted forecast', 'Renewing ARR × forecast weight: Committed 95%, Likely 80%, At risk 50%, Churn expected 10%.'],
+  ['Risk-adjusted renewals', 'ARR renewing in the next 120 days × forecast weight: Committed 95%, Likely 80%, At risk 50%, Churn expected 10%. Uses the system forecast; the CSM call sits beside it on Renewals.'],
   ['Expansion pipeline', 'Open expansion opportunities on active accounts, by stage and by who found them.'],
 ]
 
@@ -100,7 +101,7 @@ const GLOSSARY: [string, string][] = [
   ['Champion', 'The day-to-day advocate at the customer. An exec sponsor is the senior budget owner.'],
   ['Multi-threading', 'Building relationships with several people at an account, so one departure doesn’t put it at risk.'],
   ['Coverage model', 'High-touch (about 10 Enterprise accounts per CSM), mid-touch (about 30) or pooled (one CSM and automated outreach for 100+ small accounts).'],
-  ['Health band', 'Healthy 70+, Watch 50–69, At risk under 50.'],
+  ['Health band', 'Healthy 70+, Watch 50–69, Poor under 50. An account is "at risk" when its health is Poor or its renewal forecast is at risk or churn expected.'],
   ['T-120 … T-30', 'Renewal checkpoints, counted in days before the renewal date.'],
   ['Detractor', 'A customer who answered 0–6 on the 0–10 NPS question.'],
 ]
@@ -141,7 +142,7 @@ export function AboutView() {
 
       <Card title="How to read it in a minute">
         <ul className="plain">
-          <li><strong>Pick a view at the top right.</strong> Leadership shows only revenue and risk. CS manager adds the team, the handoff senders and the signals to chase. My book is one CSM’s to-do list.</li>
+          <li><strong>Pick a view at the top right.</strong> CS manager is the Head of CS reviewing every CSM’s book: each tab opens with at most four headline numbers, then who needs help, then the detail. My book is one CSM’s to-do list.</li>
           <li><strong>Tabs follow the customer journey</strong>, left to right: handoff and onboarding, adoption, health, risk signals, renewals, expansion.</li>
           <li><strong>Every number opens the accounts behind it</strong>, every chart has a Table button, and any account name opens its full record.</li>
           <li><strong>Filters apply to everything.</strong> Period sets the comparison window for the headline numbers.</li>
@@ -149,7 +150,7 @@ export function AboutView() {
         </ul>
       </Card>
 
-      <Card title="How it works" sub="Five sources feed one record per account. Three engines turn that record into the views each role acts on.">
+      <Card title="How it works" sub="Six sources feed one record per account. Three engines turn that record into the views each role acts on.">
         <div className="flow" role="img" aria-label={`Data flow: ${SOURCES.join(', ')} feed one account record, which drives ${ENGINE.join(', ')}, which feed the ${OUTPUTS.join(', ')}.`}>
           <FlowCol title="Sources" items={SOURCES} />
           <FlowArrow />
@@ -207,16 +208,26 @@ export function AboutView() {
           </Ref>
           <Ref title="Health score">
             <SimpleTable
-              head={['Part', 'Weight', 'Based on']}
-              rows={(Object.keys(HEALTH_WEIGHTS) as (keyof HealthParts)[]).map((k) => [HEALTH_PART_LABELS[k], `${Math.round(HEALTH_WEIGHTS[k] * 100)}%`, PART_SIGNALS[k]])}
+              head={['Part', 'Enterprise', 'Mid-Market', 'SMB', 'Based on']}
+              rows={(Object.keys(HEALTH_WEIGHTS) as (keyof HealthParts)[]).map((k) => [HEALTH_PART_LABELS[k], ...(['Enterprise', 'Mid-Market', 'SMB'] as const).map((s) => `${Math.round(SEGMENT_WEIGHTS[s][k] * 100)}%`), PART_SIGNALS[k]])}
             />
-            <p className="small muted" style={{ marginTop: 8 }}>Bands: Healthy 70+, Watch 50–69, At risk under 50. Weights would be revisited each quarter using the back-test on the Health tab.</p>
+            <p className="small muted" style={{ marginTop: 8 }}>
+              Weights differ by segment: Enterprise renewals turn on people, so stakeholders weigh more; pooled SMB accounts have little contact, so usage weighs more. Before go-live, {Math.round(ONBOARDING_SHIFT * 100)} points move from usage to promises kept. Older events fade: a champion who left {HALF_LIFE_DAYS} days ago counts half as much as one who left this week.
+            </p>
+            <p className="small muted" style={{ marginTop: 8 }}>Bands: Healthy 70+, Watch 50–69, Poor under 50. An account is "at risk" when its health is Poor or its renewal forecast is at risk or churn expected. Weights would be revisited each quarter using the back-test on the Health tab.</p>
           </Ref>
           <Ref title="Risk signal rules">
             <SimpleTable head={['Signal', 'Raised when', 'Owner', 'Answer within', 'Action']} rows={SIGNAL_RULES.map((r) => [r.type, TRIGGERS[r.type], r.owner, `${r.hours} hours`, r.action])} />
           </Ref>
           <Ref title="Glossary">
             <SimpleTable head={['Term', 'Meaning']} rows={GLOSSARY} />
+          </Ref>
+          <Ref title="Data freshness by source">
+            <SimpleTable
+              head={['Source', 'Typical tool', 'Last sync', 'Expected every', 'Status', 'Feeds']}
+              rows={DATA_SOURCES.map((s) => [s.name, s.system, fmtAgo(s.lastSyncHours), `${s.expectedHours} hours`, isLate(s) ? 'Late' : 'On time', s.feeds])}
+            />
+            <p className="small muted" style={{ marginTop: 8 }}>Times count back from the as-of date and are simulated. A late source would flag every view it feeds.</p>
           </Ref>
           <Ref title="About the data">
             <p>

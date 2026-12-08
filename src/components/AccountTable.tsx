@@ -3,6 +3,7 @@ import type { Account } from '../data/generate.ts'
 import { useAppState } from '../state.tsx'
 import { fmtMoney, fmtRelDays } from '../format.ts'
 import { HealthPill, Pill } from './ui.tsx'
+import * as M from '../data/metrics.ts'
 
 type SortKey = 'name' | 'arr' | 'health' | 'renewal'
 /** "given" keeps the order the caller passed in until a column header is clicked. */
@@ -11,7 +12,7 @@ type DefaultSort = SortKey | 'given'
 export function AccountTable({
   accounts, note, noteLabel = 'Why it is here', limit = 25, defaultSort = 'arr', compact = false, showRenewal = true,
 }: { accounts: Account[]; note?: (a: Account) => ReactNode; noteLabel?: string; limit?: number; defaultSort?: DefaultSort; compact?: boolean; showRenewal?: boolean }) {
-  const { openAccount } = useAppState()
+  const { openAccount, filters, setFilters } = useAppState()
   const [sort, setSort] = useState<{ key: DefaultSort; dir: 1 | -1 }>({ key: defaultSort, dir: defaultSort === 'name' || defaultSort === 'renewal' ? 1 : -1 })
   const [showAll, setShowAll] = useState(false)
 
@@ -35,9 +36,36 @@ export function AccountTable({
     </th>
   )
 
-  if (!accounts.length) return <div className="empty">No accounts match.</div>
+  if (!accounts.length) {
+    const filtered = filters.segment !== 'All' || filters.region !== 'All' || (filters.persona !== 'csm' && filters.csm !== 'All')
+    return (
+      <div className="empty">
+        No accounts match{filtered ? ' with the current filters' : ''}.{' '}
+        {filtered && (
+          <button className="link-btn" onClick={() => setFilters({ segment: 'All', region: 'All', ...(filters.persona === 'csm' ? {} : { csm: 'All' }) })}>
+            Clear filters
+          </button>
+        )}
+      </div>
+    )
+  }
   return (
     <>
+      {/* Phones hide the column headers (rows become cards), so sorting moves to a menu there. */}
+      <div className="mobile-sort">
+        <select
+          className="select select-sm"
+          aria-label="Sort accounts"
+          value={`${sort.key}:${sort.dir}`}
+          onChange={(e) => { const [key, dir] = e.target.value.split(':'); setSort({ key: key as DefaultSort, dir: Number(dir) as 1 | -1 }) }}
+        >
+          {defaultSort === 'given' && <option value="given:-1">Sort: as listed</option>}
+          <option value="arr:-1">Sort: ARR, largest first</option>
+          <option value="health:1">Sort: health, lowest first</option>
+          {showRenewal && <option value="renewal:1">Sort: renewal, soonest first</option>}
+          <option value="name:1">Sort: name, A to Z</option>
+        </select>
+      </div>
       <div className="table-wrap">
         <table className="data">
           <thead>
@@ -61,12 +89,24 @@ export function AccountTable({
               >
                 <td>
                   <div className="acct-name">{a.name}</div>
-                  {!compact && <div className="acct-sub">{a.segment} · {a.csm}</div>}
+                  <div className="acct-sub">{compact ? a.csm : `${a.segment} · ${a.csm}`}</div>
                 </td>
                 <td className="right num">{fmtMoney(a.arr)}</td>
-                <td>{a.stage === 'Churned' ? <Pill>Churned</Pill> : <HealthPill score={a.health} />}</td>
+                <td>
+                  {a.stage === 'Churned' ? <Pill>Churned</Pill> : <HealthPill score={a.health} />}
+                  {/* The same "at risk" rule as the ARR at risk tile, with the reason, so a "Watch" account counted there says why. */}
+                  {M.isAtRisk(a) && (
+                    <div style={{ marginTop: 4 }}><Pill tone={a.forecast === 'Churn expected' || a.health < 50 ? 'critical' : 'serious'} dot={false}>{M.riskReason(a)}</Pill></div>
+                  )}
+                </td>
                 {!compact && <td className="small">{a.stage}</td>}
-                {showRenewal && <td className="small">{a.renewalDay === null ? '—' : fmtRelDays(a.renewalDay)}</td>}
+                {showRenewal && (
+                  <td className="small">
+                    {a.renewalDay === null ? '—' : fmtRelDays(a.renewalDay)}
+                    {/* Multi-year contracts renew more than a year out; say so, or the date looks wrong. */}
+                    {a.renewalDay !== null && a.termMonths > 12 && <div className="acct-sub">{a.termMonths / 12}-year term</div>}
+                  </td>
+                )}
                 {note && <td className="small">{note(a)}</td>}
               </tr>
             ))}

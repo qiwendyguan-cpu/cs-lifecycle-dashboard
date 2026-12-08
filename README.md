@@ -25,10 +25,9 @@ At a startup with 5–10 CSMs, the team usually finds out too late which custome
 | The health score shows its working | Six weighted parts always visible, partial data flagged, and a back-test against real renewals |
 | Success is retention | GRR, NRR, at-risk rate after go-live and save rate, not hours saved |
 
-## Three views of the same data
+## Two views of the same data
 
-- **Leadership:** only the numbers a Head of CS reviews: retention, ARR at risk, forecast, time to value, expansion, plus the five largest exceptions with their owners.
-- **CS manager:** the team's book sizes against benchmarks, handoff quality by sender, signal feeds and every breakdown.
+- **CS manager** (at this size, also the Head of CS): every tab opens with at most four headline numbers (retention, ARR at risk, forecast, time to value), then who needs help (the team against benchmarks, overdue signals, the largest at-risk accounts), then the detail.
 - **My book:** one CSM's to-do list: overdue signals, handoffs to accept, renewal checkpoints, accounts with no recent contact.
 
 ## Tabs

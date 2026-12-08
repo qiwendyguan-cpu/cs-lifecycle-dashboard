@@ -107,7 +107,7 @@ Each handoff is a record with these items, a sender, a receiver, a sent time and
 | Time to kickoff | Days from close-won to kickoff meeting | Handoff |
 | Time to value (TTV) | Days from close-won to go-live. The median is shown. | Overview, Handoff |
 | On-time go-live | % of go-lives on or before the planned date | Handoff |
-| Outcome by handoff quality | For complete vs. incomplete handoffs: median TTV, % of accounts At risk 90 days after go-live, and churn rate at first renewal (contracts are annual, so churn can only happen at renewal) | Handoff |
+| Outcome by handoff quality | For complete vs. incomplete handoffs: median TTV, % of accounts in Poor health 90 days after go-live, and churn rate at first renewal (contracts are annual, so churn can only happen at renewal) | Handoff |
 | Overdue promises | Count and ARR of accounts with a Handoff A promise past its due date | Handoff, Health |
 | License utilization | Active seats in the last 30 days ÷ licensed seats | Adoption |
 | Feature breadth | Key features used, out of 8 | Adoption |
@@ -132,7 +132,7 @@ The score is transparent: the parts are always shown, not only the total.
 | Sentiment | 10% | NPS / CSAT, call-recorder risk mentions |
 | Promises kept | 10% | Handoff A promises delivered on time |
 
-- Score bands: **Healthy ≥70 · Watch 50–69 · At risk <50**
+- Score bands: **Healthy ≥70 · Watch 50–69 · Poor <50**. "At risk" means only the ARR-at-risk flag (Poor health or a risky renewal forecast); onboarding projects behind plan are "Slipping".
 - Accounts with a missing data source are flagged "partial data" instead of being silently scored.
 - The Health tab includes a **back-test**: how often each signal was red on accounts that churned vs. accounts that renewed. This is how the weights would be adjusted each quarter.
 
@@ -165,24 +165,14 @@ Signal status: Open → Responded → Closed (Saved / Lost / Resolved). Overdue 
 
 ## 10. Personas
 
+Two views since round 2 of the hill climb (7 Dec 2026). At 5–10 CSMs the Head of CS is the manager reviewing each CSM's book, so a separate Leadership view only repeated the manager's numbers. Old `persona=leadership` links open the CS manager view.
+
 | Persona | Main question | What changes in the views |
 |---|---|---|
-| **Leadership** (Head of CS) | Are we keeping and growing revenue, and is the handoff problem getting better? | Company-wide totals and trends; segment and region filters |
-| **CSM Manager** | Which CSMs, senders and accounts need my help this week? | Team comparison table (book size, health, overdue signals, checkpoint completion); handoff quality by sender; capacity vs. benchmarks |
-| **My book** (pick one CSM) | What do I need to do today? | Filtered to one CSM; Overview becomes a worklist (overdue signals, handoffs to accept, renewals due, accounts with no contact in 30+ days) |
+| **CS manager** (also the Head of CS) | Are we keeping revenue, and which CSMs and accounts need help this week? | Every tab: at most 4 headline numbers, stated in ARR where possible; then who needs help; then the detail. Overview: team against benchmarks, overdue signals, largest at-risk accounts, journey |
+| **My book** (pick one CSM) | What do I need to do today? | Filtered to one CSM; Overview becomes one ranked work queue |
 
-**Leadership view rule (applies to every tab and every later phase).** The leadership view shows only what a Head of CS reviews: at most 4 headline numbers per tab, stated in ARR where possible; one or two charts, each against a trend or benchmark (Renewals has three); and at most a top-5 exception list showing who owns each item. Item breakdowns, sender tables, signal feeds, rule tables and long account lists appear only in the CS Manager and My book views. Nothing is removed from the product; it sits in the view of the person who acts on it.
-
-| Tab | Leadership sees |
-|---|---|
-| Overview | 6 headline tiles; customer journey with handoff gates; top 5 at-risk accounts by ARR with action status |
-| Handoff and onboarding | Complete handoffs, time to value, on-time go-live; completeness trend; complete vs incomplete handoff outcomes (two numbers) |
-| Adoption | Median license utilization; ARR under 40% utilization; ARR by utilization band |
-| Health | % of ARR healthy; ARR with health under 50; ARR newly under 50; health over time with a one-line score check |
-| Risk signals | ARR with an overdue signal; answered on time; save rate; top 5 overdue accounts by ARR |
-| Renewals | GRR, NRR, logo churn, risk-adjusted forecast; retention vs benchmark; renewals by month by forecast; churn reasons |
-| Expansion | Expansion ARR, open pipeline, CSM-sourced share; ARR bridge |
-| Accounts | Same for every persona (a lookup tool) |
+**Headline rule (applies to every tab and every later phase).** The top row of each tab holds at most 4 headline numbers a Head of CS can read in one minute. Breakdowns, sender tables, signal feeds and long lists sit below it, never above. Nothing is removed from the product; it sits below the headline row.
 
 ## 11. Screens
 

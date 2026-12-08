@@ -1,3 +1,4 @@
+import { responsesFor } from './voc.ts'
 // Synthetic customer book for a fictional Series B, per-seat B2B workflow software company.
 // Generated from a fixed seed, so every visit sees the same numbers. Dates are stored as
 // day offsets from AS_OF (negative = past), and AS_OF rolls to the first of the current
@@ -7,7 +8,7 @@ export type Segment = 'Enterprise' | 'Mid-Market' | 'SMB'
 export type Region = 'North America' | 'EMEA' | 'APAC'
 export type Coverage = 'High-touch' | 'Mid-touch' | 'Pooled'
 export type Stage = 'Contract signed' | 'Onboarding' | 'Adopting' | 'Mature' | 'Renewal window' | 'Churned'
-export type HealthBand = 'Healthy' | 'Watch' | 'At risk'
+export type HealthBand = 'Healthy' | 'Watch' | 'Poor'
 export type Forecast = 'Committed' | 'Likely' | 'At risk' | 'Churn expected'
 export type RenewalOutcome = 'Renewed' | 'Expanded' | 'Downsold' | 'Churned'
 
@@ -98,7 +99,7 @@ export interface Onboarding {
   milestones: Milestone[]
   stalled: boolean
   stallReason: string | null
-  status: 'On track' | 'At risk' | 'Stalled' | 'Live'
+  status: 'On track' | 'Slipping' | 'Stalled' | 'Live'
   csat: number | null
 }
 
@@ -110,6 +111,8 @@ export interface HealthParts {
   sentiment: number
   promises: number
 }
+/** The default (Mid-Market) weights. Each account's own weights come from healthWeights(): what predicts
+ *  churn differs by segment and stage, so the weights do too. */
 export const HEALTH_WEIGHTS: Record<keyof HealthParts, number> = {
   usage: 0.3,
   stakeholders: 0.2,
@@ -118,6 +121,22 @@ export const HEALTH_WEIGHTS: Record<keyof HealthParts, number> = {
   sentiment: 0.1,
   promises: 0.1,
 }
+export const SEGMENT_WEIGHTS: Record<Segment, Record<keyof HealthParts, number>> = {
+  // Enterprise renewals are decided by people: a lost champion or no sponsor matters more than a usage dip.
+  Enterprise: { usage: 0.25, stakeholders: 0.25, support: 0.15, commercial: 0.15, sentiment: 0.1, promises: 0.1 },
+  'Mid-Market': HEALTH_WEIGHTS,
+  // Pooled SMB accounts have little human contact, so usage is the best early signal.
+  SMB: { usage: 0.4, stakeholders: 0.1, support: 0.15, commercial: 0.15, sentiment: 0.1, promises: 0.1 },
+}
+/** Before go-live, usage is still ramping and says little; whether onboarding keeps its promises says more. */
+export const ONBOARDING_SHIFT = 0.1
+export function healthWeights(segment: Segment, live: boolean): Record<keyof HealthParts, number> {
+  const w = SEGMENT_WEIGHTS[segment]
+  return live ? w : { ...w, usage: +(w.usage - ONBOARDING_SHIFT).toFixed(2), promises: +(w.promises + ONBOARDING_SHIFT).toFixed(2) }
+}
+/** Older events count for less: the effect halves every HALF_LIFE_DAYS days. */
+export const HALF_LIFE_DAYS = 60
+export const fade = (daysAgo: number) => 0.5 ** (daysAgo / HALF_LIFE_DAYS)
 export const HEALTH_PART_LABELS: Record<keyof HealthParts, string> = {
   usage: 'Usage depth and trend',
   stakeholders: 'Stakeholder engagement',
@@ -168,6 +187,7 @@ export interface RenewalEvent {
   arrBefore: number
   arrAfter: number
   redAt90: string[] // back-test: signals that were red 90 days before this renewal
+  scoreAt90: number | null // back-test: the composite health score 90 days before (last 12 months only)
 }
 
 export interface Opportunity {
@@ -201,6 +221,7 @@ export interface Account {
   features: boolean[]
   health: number
   healthParts: HealthParts
+  healthWeights: Record<keyof HealthParts, number> // by segment and stage (healthWeights())
   healthWeekly: number[] // 13 weekly points; last = now
   healthAt90: number | null // health 90 days after go-live
   partialData: boolean
@@ -235,7 +256,7 @@ export const AS_OF: Date = (() => {
 })()
 export const dateOf = (day: number) => new Date(AS_OF.getTime() + Math.round(day) * 86400000)
 export const MONTHS = 25
-const DAYS_PER_MONTH = 30.44
+export const DAYS_PER_MONTH = 30.44
 /** Day offset at the start of history month m (m = 24 is the current month). */
 export const monthStartDay = (m: number) => Math.round((m - 24) * DAYS_PER_MONTH)
 export const MONTH_LABELS: string[] = Array.from({ length: MONTHS }, (_, m) =>
@@ -253,7 +274,7 @@ export const FEATURES = ['Workflows', 'Approvals', 'Integrations', 'Analytics', 
 export function healthBand(score: number): HealthBand {
   if (score >= 70) return 'Healthy'
   if (score >= 50) return 'Watch'
-  return 'At risk'
+  return 'Poor'
 }
 
 // ---------- Random helpers ----------
@@ -479,7 +500,7 @@ function generate(): { accounts: Account[]; signals: Signal[] } {
         milestones,
         stalled,
         stallReason,
-        status: live ? 'Live' : stalled ? 'Stalled' : slipFrac > 0.15 ? 'At risk' : 'On track',
+        status: live ? 'Live' : stalled ? 'Stalled' : slipFrac > 0.15 ? 'Slipping' : 'On track',
         csat: live ? clamp(Math.round((4.35 + 0.3 * q - slipFrac * 1.5 + gauss() * 0.25) * 10) / 10, 2.4, 5) : null,
       }
       const goLiveAbs = live ? closeDay + actualGoLive : null
@@ -548,9 +569,14 @@ function generate(): { accounts: Account[]; signals: Signal[] } {
                 ? { 'Usage drop >25%': 0.68, 'Champion change': 0.44, 'Late payment': 0.27, 'Open P1 escalation': 0.33, 'Utilization <40%': 0.52, 'Logins down (logins only)': 0.34 }
                 : { 'Usage drop >25%': 0.11, 'Champion change': 0.08, 'Late payment': 0.06, 'Open P1 escalation': 0.09, 'Utilization <40%': 0.14, 'Logins down (logins only)': 0.26 }
               for (const [k, v] of Object.entries(p)) if (chance(v)) red.push(k)
-              renewals.push({ day: monthStartDay(m), outcome, first: monthsIn === termMonths, arrBefore: before, arrAfter: arr, redAt90: red })
+              // The composite score 90 days out, rebuilt from the same red signals and account quality (no new draws).
+              const PENALTY: Record<string, number> = { 'Usage drop >25%': 14, 'Utilization <40%': 9, 'Champion change': 10, 'Open P1 escalation': 8, 'Late payment': 7, 'Logins down (logins only)': 2 }
+              // Plus a fixed per-account spread of ±14 points: real scores are noisy, so the bands overlap.
+              const spread = ((Math.round(arr0) * 7 + m * 13 + Math.round(before)) % 29) - 14
+              const scoreAt90 = clamp(Math.round(74 + 7 * qEff + spread - red.reduce((s, k) => s + PENALTY[k], 0) * 0.8), 5, 98)
+              renewals.push({ day: monthStartDay(m), outcome, first: monthsIn === termMonths, arrBefore: before, arrAfter: arr, redAt90: red, scoreAt90 })
             } else if (monthsIn === termMonths) {
-              renewals.push({ day: monthStartDay(m), outcome, first: true, arrBefore: before, arrAfter: arr, redAt90: [] })
+              renewals.push({ day: monthStartDay(m), outcome, first: true, arrBefore: before, arrAfter: arr, redAt90: [], scoreAt90: null })
             }
           } else if (chance(clamp(0.034 + 0.015 * qEff, 0, 0.08))) {
             arr = round500(arr * between(1.06, 1.22)) // mid-term expansion
@@ -561,7 +587,7 @@ function generate(): { accounts: Account[]; signals: Signal[] } {
       // First renewals that happened before the history window (needed for first-renewal churn by handoff quality)
       if (startM < 0 && -startM >= termMonths && !renewals.some((r) => r.first)) {
         // The account is still in the book inside the window, so its first renewal was kept
-        renewals.unshift({ day: closeDay + Math.round(termMonths * DAYS_PER_MONTH), outcome: 'Renewed', first: true, arrBefore: arr0, arrAfter: arr0, redAt90: [] })
+        renewals.unshift({ day: closeDay + Math.round(termMonths * DAYS_PER_MONTH), outcome: 'Renewed', first: true, arrBefore: arr0, arrAfter: arr0, redAt90: [], scoreAt90: null })
       }
       const churned = churnDay !== null
       const current = history[24]
@@ -598,14 +624,15 @@ function generate(): { accounts: Account[]; signals: Signal[] } {
       const overdue = promises.filter((p) => p.status === 'Overdue').length
       const parts: HealthParts = {
         usage: score(31 + 55 * util + 13 * qEff + gauss() * 6 - (usageDrop ? 22 : 0) - (live ? 0 : 10)),
-        stakeholders: score(68 + 15 * qEff + gauss() * 8 - (championLeft ? 32 : 0) - (sponsor ? 0 : 18)),
+        stakeholders: score(68 + 15 * qEff + gauss() * 8 - (championLeftDay !== null ? 32 * fade(-championLeftDay) : 0) - (sponsor ? 0 : 18)),
         support: score(82 + 9 * qEff + gauss() * 7 - 30 * openP1 - Math.max(0, tickets30d / ticketBaseline - 1.5) * 15),
         commercial: score(85 + 8 * qEff + gauss() * 6 - (daysPastDue > 30 ? 35 : daysPastDue > 0 ? 8 : 0) - (seatReductionRequested ? 25 : 0)),
         sentiment: score(nps === null ? 66 + 8 * qEff + gauss() * 8 : 18 + nps * 8 + gauss() * 5),
         promises: score(promises.length === 0 ? 88 : 100 - overdue * 38 - promises.filter((p) => p.status === 'Pending').length * 3),
       }
+      const weights = healthWeights(segment, live)
       let health = Math.round(
-        (Object.keys(parts) as (keyof HealthParts)[]).reduce((s, k) => s + parts[k] * HEALTH_WEIGHTS[k], 0),
+        (Object.keys(parts) as (keyof HealthParts)[]).reduce((s, k) => s + parts[k] * weights[k], 0),
       )
       if (churned) health = clamp(health - 22, 5, 55)
       const healthWeekly: number[] = new Array(13)
@@ -691,6 +718,7 @@ function generate(): { accounts: Account[]; signals: Signal[] } {
         features,
         health,
         healthParts: parts,
+        healthWeights: weights,
         healthWeekly,
         healthAt90,
         partialData: chance(0.05),
@@ -734,4 +762,15 @@ function generate(): { accounts: Account[]; signals: Signal[] } {
 
 const generated = generate()
 export const ACCOUNTS: Account[] = generated.accounts
-export const SIGNALS: Signal[] = generated.signals
+
+// The spec rule: every detractor survey answer (NPS 0–6) raises a Detractor signal with a 72-hour deadline.
+// The generator above raises one for about half; the rest are raised here from the latest survey answer,
+// so every count (tiles, Team table, Risk signals, the queue) sees the same open follow-ups.
+const untriaged: Signal[] = generated.accounts
+  .filter((a) => a.stage !== 'Churned' && !generated.signals.some((s) => s.accountId === a.id && s.type === 'Detractor'))
+  .flatMap((a) => {
+    const r = responsesFor(a).at(-1)
+    if (!r || r.band !== 'Detractor') return []
+    return [{ id: `det-${a.id}`, accountId: a.id, type: 'Detractor' as const, owner: a.csm, action: 'Detractor follow-up', createdDay: r.day, dueDay: r.day + 3, respondedDay: null, status: 'Open' as const }]
+  })
+export const SIGNALS: Signal[] = [...generated.signals, ...untriaged]

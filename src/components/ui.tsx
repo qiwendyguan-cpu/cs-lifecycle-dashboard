@@ -35,8 +35,11 @@ export function Delta({ value, unit = 'pts', goodWhen = 'up', suffix }: { value:
   return (
     <span className={cls}>
       <span aria-hidden="true">{arrow} </span>
-      {rounded > 0 ? '+' : rounded < 0 ? '−' : ''}
+      {/* For lower-is-better numbers a down arrow is good news, so say "lower"/"higher" in words, not a sign. */}
+      {goodWhen === 'down' ? '' : rounded > 0 ? '+' : rounded < 0 ? '−' : ''}
       {Math.abs(rounded).toFixed(1)} {unit}
+      {goodWhen === 'down' && rounded !== 0 && (rounded < 0 ? ' lower' : ' higher')}
+      {rounded !== 0 && <span>{goodWhen === 'down' ? ', ' : ' '}{good ? 'better' : 'worse'}</span>}
       {suffix && <span className="muted"> {suffix}</span>}
     </span>
   )
@@ -47,7 +50,10 @@ export function Tile({
 }: { label: string; value: ReactNode; foot?: ReactNode; onClick?: () => void; danger?: boolean; hint?: string }) {
   const body = (
     <>
-      <span className="tile-label">{label}</span>
+      <span className="tile-label">
+        {label}
+        {onClick && <span className="tile-more" aria-hidden="true">Details ›</span>}
+      </span>
       <span className={`tile-value num${danger ? ' danger' : ''}`}>{value}</span>
       {foot && <span className="tile-foot">{foot}</span>}
     </>
@@ -82,9 +88,12 @@ export function Card({
         <div className="card-actions">
           {actions}
           {table && (
-            <button className="btn" onClick={() => setShowTable((s) => !s)} aria-pressed={showTable} aria-label={`Show ${title} as a table`}>
-              {showTable ? 'Chart' : 'Table'}
-            </button>
+            <Segmented<'chart' | 'table'>
+              label={`Show ${title} as`}
+              value={showTable ? 'table' : 'chart'}
+              onChange={(v) => setShowTable(v === 'table')}
+              options={[{ value: 'chart', label: 'Chart' }, { value: 'table', label: 'Table' }]}
+            />
           )}
         </div>
       </div>
@@ -92,7 +101,7 @@ export function Card({
         <SimpleTable {...table} />
       ) : table ? (
         // Charts get a name for screen readers, which are pointed to the table view for the values.
-        <div role="figure" aria-label={`${title}. Chart; the Table button shows the same numbers.`}>{children}</div>
+        <div role="img" aria-label={`${title}. Chart; the Table button shows the same numbers.`}>{children}</div>
       ) : (
         children
       )}

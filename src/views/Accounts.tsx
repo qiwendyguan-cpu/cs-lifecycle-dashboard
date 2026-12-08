@@ -3,23 +3,32 @@
 import { useMemo, useState } from 'react'
 import { healthBand, type Account, type HealthBand, type Stage } from '../data/generate.ts'
 import * as M from '../data/metrics.ts'
+import * as D from '../data/drill.ts'
 import { useAppState } from '../state.tsx'
-import { fmtMoney, plural } from '../format.ts'
-import { Card, Segmented, Select } from '../components/ui.tsx'
+import { fmtMoney, fmtPct, plural } from '../format.ts'
+import { Card, Segmented, Select, Tile } from '../components/ui.tsx'
 import { AccountTable } from '../components/AccountTable.tsx'
 
-type Band = HealthBand | 'All' | 'Churned'
+type Band = HealthBand | 'All' | 'Churned' | 'Flagged'
+const BAND_LABEL: Record<Band, string> = { All: 'All', Healthy: 'Healthy 70+', Watch: 'Watch 50–69', Poor: 'Poor health (under 50)', Flagged: 'At risk (health or forecast)', Churned: 'Churned' }
 const STAGES: Stage[] = ['Contract signed', 'Onboarding', 'Adopting', 'Mature', 'Renewal window', 'Churned']
 
 export function AccountsView() {
-  const { accounts, signals, filters, setFilters } = useAppState()
+  const { accounts, signals, openList } = useAppState()
   const [q, setQ] = useState('')
   const [band, setBand] = useState<Band>('All')
   const [stage, setStage] = useState<Stage | 'All'>('All')
 
   const openByAccount = useMemo(() => {
-    const m = new Map<string, number>()
-    for (const s of signals) if (s.status === 'Open') m.set(s.accountId, (m.get(s.accountId) ?? 0) + 1)
+    // Same split as the account panel: waiting for a first answer, or answered with the playbook under way.
+    const m = new Map<string, { open: number; working: number }>()
+    for (const s of signals) {
+      if (s.status !== 'Open' && s.status !== 'Responded') continue
+      const c = m.get(s.accountId) ?? { open: 0, working: 0 }
+      if (s.status === 'Open') c.open++
+      else c.working++
+      m.set(s.accountId, c)
+    }
     return m
   }, [signals])
 
@@ -29,6 +38,7 @@ export function AccountsView() {
       if (needle && ![a.name, a.csm, a.industry, a.champion].some((x) => x.toLowerCase().includes(needle))) return false
       if (stage !== 'All' && a.stage !== stage) return false
       if (band === 'Churned') return a.stage === 'Churned'
+      if (band === 'Flagged') return M.isAtRisk(a) // same rule as the ARR at risk tile
       if (band !== 'All') return a.stage !== 'Churned' && healthBand(a.health) === band
       return true
     })
@@ -36,35 +46,25 @@ export function AccountsView() {
 
   const note = (a: Account) => {
     if (a.stage === 'Churned') return `Churned: ${a.churnReason ?? 'reason not recorded'}`
-    const n = openByAccount.get(a.id) ?? 0
-    return [a.industry, a.forecast ? `forecast ${a.forecast.toLowerCase()}` : null, n ? plural(n, 'open signal') : null].filter(Boolean).join(' · ')
+    const c = openByAccount.get(a.id)
+    return [a.industry, a.forecast ? `forecast ${a.forecast.toLowerCase()}` : null, c?.open ? plural(c.open, 'signal') + ' unanswered' : null, c?.working ? `${c.working} under way` : null].filter(Boolean).join(' · ')
   }
 
-  // Leadership sees only the largest accounts; the full searchable list is the manager's.
-  if (filters.persona === 'leadership') {
-    const top = [...M.activeAccounts(accounts)].sort((a, b) => b.arr - a.arr).slice(0, 10)
-    return (
-      <Card
-        title="Largest accounts"
-        sub={
-          <>
-            The 10 largest accounts by ARR, {fmtMoney(M.totalArr(top))} together. For every account, with search and filters,{' '}
-            <button type="button" className="link-btn" onClick={() => setFilters({ persona: 'manager' })}>
-              switch to the CS manager view
-            </button>
-            .
-          </>
-        }
-      >
-        <AccountTable accounts={top} limit={10} defaultSort="arr" noteLabel="Notes" note={note} />
-      </Card>
-    )
-  }
-
+  const live = M.activeAccounts(accounts)
+  const atRisk = live.filter(M.isAtRisk)
+  const renewing = live.filter((a) => a.renewalDay !== null && a.renewalDay <= M.RENEWAL_WINDOW)
   return (
+    <div className="stack">
+      {/* The same headline numbers, with the same names and drill-downs, as elsewhere. */}
+      <div className="tiles">
+        <Tile label="Active ARR" value={fmtMoney(M.totalArr(live))} foot={`${plural(live.length, 'customer')}: ${M.liveAccounts(accounts).length} live, ${live.length - M.liveAccounts(accounts).length} onboarding`} onClick={() => openList(D.activeList(accounts))} />
+        <Tile label="ARR at risk" value={fmtMoney(M.totalArr(atRisk))} foot={`${plural(atRisk.length, 'account')} · ${fmtPct(M.ratio(M.totalArr(atRisk), M.totalArr(live)))} of ARR`} hint="Poor health, or a renewal forecast at risk or churn expected" onClick={() => openList(D.atRiskList(accounts))} />
+        <Tile label="Renewing in 120 days" value={fmtMoney(M.totalArr(renewing))} foot={plural(renewing.length, 'account')} onClick={() => openList(D.renewingList(accounts))} />
+        <Tile label="Churned (all time)" value={accounts.filter((a) => a.stage === 'Churned').length} foot="Kept here for retention math" onClick={() => openList(D.churnedList(accounts))} />
+      </div>
     <Card
       title="All accounts"
-      sub={`${plural(rows.length, 'account')}, ${fmtMoney(M.totalArr(rows.filter((a) => a.stage !== 'Churned')))} ARR. Search by account, CSM, industry or champion. Click a column to sort, a row to open the account.`}
+      sub={`${plural(rows.length, 'account')}, ${fmtMoney(M.totalArr(rows.filter((a) => a.stage !== 'Churned')))} ARR. Search by account, CSM, industry or champion. Sort by any column (or the sort menu on phones); click a row to open the account.`}
     >
       <div className="filters" style={{ marginBottom: 12 }}>
         <input
@@ -76,10 +76,10 @@ export function AccountsView() {
           onChange={(e) => setQ(e.target.value)}
         />
         <Segmented<Band>
-          label="Health band"
+          label="Show"
           value={band}
           onChange={setBand}
-          options={(['All', 'Healthy', 'Watch', 'At risk', 'Churned'] as Band[]).map((b) => ({ value: b, label: b }))}
+          options={(['All', 'Flagged', 'Healthy', 'Watch', 'Poor', 'Churned'] as Band[]).map((b) => ({ value: b, label: BAND_LABEL[b] }))}
         />
         <Select<Stage | 'All'>
           label="Stage"
@@ -88,7 +88,15 @@ export function AccountsView() {
           options={[{ value: 'All', label: 'All stages' }, ...STAGES.map((s) => ({ value: s, label: s }))]}
         />
       </div>
-      <AccountTable accounts={rows} limit={50} defaultSort="arr" noteLabel="Notes" note={note} />
+      {rows.length === 0 && (q || band !== 'All' || stage !== 'All') ? (
+        <div className="empty">
+          No accounts match{q ? ` “${q}”` : ''} with these settings.{' '}
+          <button className="link-btn" onClick={() => { setQ(''); setBand('All'); setStage('All') }}>Clear search and filters</button>
+        </div>
+      ) : (
+        <AccountTable accounts={rows} limit={50} defaultSort="arr" noteLabel="Notes" note={note} />
+      )}
     </Card>
+    </div>
   )
 }

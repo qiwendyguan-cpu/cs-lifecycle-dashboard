@@ -7,7 +7,7 @@ import { useLocalState } from '../localState.ts'
 import { Pill, Segmented, healthTone } from './ui.tsx'
 
 type ReadChoice = CsmRead | 'Not set'
-const READ_BAND: Record<CsmRead, string> = { Healthy: 'Healthy', Concerned: 'Watch', 'At risk': 'At risk' }
+const READ_BAND: Record<CsmRead, string> = { Healthy: 'Healthy', Concerned: 'Watch', 'At risk': 'Poor' }
 
 export function HealthWhy({ a }: { a: Account }) {
   const d = healthChange4w(a)
@@ -28,9 +28,14 @@ export function HealthWhy({ a }: { a: Account }) {
   return (
     <div className="health-why">
       <div className="small">
-        <strong>Why it moved in 4 weeks:</strong>{' '}
-        {moves.length === 0 ? (
+        <strong>Why it moved in the last 4 weeks</strong> (hollow dot on the chart):{' '}
+        {d === 0 ? (
           <span className="muted">no change ({a.health}).</span>
+        ) : moves.length === 0 ? (
+          // A small change spread thinly: no single part moved enough to name.
+          <>
+            {d > 0 ? 'up' : 'down'} {Math.abs(d)} ({a.healthWeekly[8]} → {a.health}), spread across all six parts with none standing out.
+          </>
         ) : (
           <>
             {d > 0 ? 'up' : 'down'} {Math.abs(d)} ({a.healthWeekly[8]} → {a.health}), mostly{' '}

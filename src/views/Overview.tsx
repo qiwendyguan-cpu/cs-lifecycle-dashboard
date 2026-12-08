@@ -1,12 +1,15 @@
-import { useMemo } from 'react'
 import { CSMS, HANDOFF_A_ITEMS, HANDOFF_B_ITEMS, type Account, type Handoff, type Stage } from '../data/generate.ts'
 import * as M from '../data/metrics.ts'
+import * as D from '../data/drill.ts'
 import { useAppState } from '../state.tsx'
 import { fmtMoney, fmtPct, fmtRelDays, plural } from '../format.ts'
 import { Card, Delta, Pill, Tile, MiniBar } from '../components/ui.tsx'
 import { actionStatus, riskReason } from '../components/actionStatus.ts'
-import { SignalRows, sortForAttention } from '../components/signals.tsx'
+import { sortForAttention } from '../components/signals.tsx'
 import { AccountTable } from '../components/AccountTable.tsx'
+import { useLocalState } from '../localState.ts'
+import { usePlays } from '../components/Playbook.tsx'
+import { useState } from 'react'
 import { WorkQueue } from '../components/WorkQueue.tsx'
 
 const missingItems = (h: Handoff) => (h.kind === 'A' ? HANDOFF_A_ITEMS : HANDOFF_B_ITEMS).filter((_, i) => !h.items[i])
@@ -15,131 +18,57 @@ export function Overview() {
   const { filters } = useAppState()
   return (
     <div className="stack">
-      {filters.persona === 'csm' ? <MyBook /> : <LeadershipTiles />}
-      {filters.persona === 'csm' ? null : filters.persona === 'manager' ? <ManagerBody /> : <LeadershipBody />}
+      {filters.persona === 'csm' ? <MyBook /> : (
+        <>
+          <HeadlineTiles />
+          <ManagerBody />
+        </>
+      )}
     </div>
   )
 }
 
 // ---------------------------------------------------------------------------------------------
-// Leadership and Manager share the six headline tiles (SPEC §11)
+// Manager: four headline numbers first (the Head of CS read), then who needs help, then detail
 
-function LeadershipTiles() {
+function HeadlineTiles() {
   const { accounts, filters, openList } = useAppState()
-  const p = filters.period
   const active = M.activeAccounts(accounts)
 
   const now = M.retentionAt(accounts, 24)
-  const before = M.retentionAt(accounts, 21)
+  const back = M.periodMonths(filters.period) // the Period control sets how far back the comparison looks
+  const before = M.retentionAt(accounts, 24 - back)
   const atRisk = active.filter(M.isAtRisk)
-  const ttvNow = M.medianTtvBetween(accounts, -p, 1)
-  const ttvPrev = M.medianTtvBetween(accounts, -2 * p, -p)
-  const handoffNow = M.completeHandoffRateBetween(accounts, -p, 1)
-  const handoffPrev = M.completeHandoffRateBetween(accounts, -2 * p, -p)
-  const pipeline = M.expansionPipeline(accounts)
-  const lead = filters.persona === 'leadership' // leadership keeps 4 tiles; managers also see pipeline and handoffs
+  const fc = M.renewalForecast(accounts)
 
-  const baseAccounts = accounts.filter((a) => a.arrHistory[12] > 0)
-  const changeNote = (a: Account) => {
-    const d = a.arrHistory[24] - a.arrHistory[12]
-    return d === 0 ? 'No change' : `${d > 0 ? '+' : '−'}${fmtMoney(Math.abs(d))} (${fmtMoney(a.arrHistory[12])} → ${fmtMoney(a.arrHistory[24])})`
-  }
-  const windowHandoffs = M.handoffsInWindow(accounts, p).filter((x) => x.handoff.completeness < 1)
 
   return (
     <div className="tiles">
       <Tile
         label="NRR (last 12 months)"
         value={fmtPct(now.nrr, 1)}
-        foot={<Delta value={(now.nrr - before.nrr) * 100} suffix="vs 3 months ago" />}
-        onClick={() =>
-          openList({
-            title: 'Net revenue retention',
-            subtitle: `${baseAccounts.length} accounts that were customers 12 months ago, by ARR change`,
-            accounts: [...baseAccounts].sort((a, b) => b.arrHistory[24] - b.arrHistory[12] - (a.arrHistory[24] - a.arrHistory[12])),
-            note: changeNote,
-          })
-        }
+        foot={<Delta value={(now.nrr - before.nrr) * 100} suffix={M.trendSuffix(filters.period)} />}
+        onClick={() => openList(D.nrrList(accounts))}
       />
       <Tile
         label="GRR (last 12 months)"
         value={fmtPct(now.grr, 1)}
-        foot={<Delta value={(now.grr - before.grr) * 100} suffix="vs 3 months ago" />}
-        onClick={() =>
-          openList({
-            title: 'Gross revenue lost',
-            subtitle: 'Accounts that churned or downsized in the last 12 months',
-            accounts: baseAccounts.filter((a) => a.arrHistory[24] < a.arrHistory[12]),
-            note: (a) => (a.arrHistory[24] === 0 ? `Churned · ${a.churnReason}` : changeNote(a)),
-          })
-        }
+        foot={<Delta value={(now.grr - before.grr) * 100} suffix={M.trendSuffix(filters.period)} />}
+        onClick={() => openList(D.grrList(accounts))}
       />
       <Tile
         label="ARR at risk"
         value={fmtMoney(M.totalArr(atRisk))}
-        danger
         foot={`${plural(atRisk.length, 'account')} · ${fmtPct(M.totalArr(atRisk) / Math.max(1, M.totalArr(active)))} of ARR`}
-        onClick={() =>
-          openList({
-            title: 'ARR at risk',
-            subtitle: 'Health under 50, or renewal forecast At risk / Churn expected',
-            accounts: atRisk,
-            note: (a) => [a.health < 50 ? `Health ${a.health}` : null, a.forecast && a.forecast !== 'Committed' && a.forecast !== 'Likely' ? `Forecast: ${a.forecast}` : null].filter(Boolean).join(' · '),
-          })
-        }
+        hint="Poor health, or a renewal forecast at risk or churn expected"
+        onClick={() => openList(D.atRiskList(accounts))}
       />
       <Tile
-        label="Median time to value"
-        value={ttvNow.n ? `${Math.round(ttvNow.days)}d` : '—'}
-        foot={ttvPrev.n && ttvNow.n ? <Delta value={ttvNow.days - ttvPrev.days} unit="days" goodWhen="down" suffix="vs prior period" /> : `${plural(ttvNow.n, 'go-live')} in period`}
-        onClick={() =>
-          openList({
-            title: 'Time to value',
-            subtitle: `Accounts that went live in the last ${p} days (signature to go-live)`,
-            accounts: accounts.filter((a) => a.onboarding.goLiveDay !== null && a.closeDay + a.onboarding.goLiveDay >= -p),
-            note: (a) => `Day ${a.onboarding.goLiveDay} (planned ${a.onboarding.plannedGoLiveDay})`,
-          })
-        }
+        label="Risk-adjusted renewals"
+        value={fmtMoney(fc.riskAdjusted)}
+        foot={`System forecast · ${fmtPct(M.ratio(fc.riskAdjusted, fc.renewing))} of ${fmtMoney(fc.renewing)}`}
+        onClick={() => openList(D.riskAdjustedList(accounts))}
       />
-      {!lead && (
-      <>
-      <Tile
-        label="Expansion pipeline"
-        value={fmtMoney(pipeline.total)}
-        foot={`${plural(pipeline.count, 'open opportunity', 'open opportunities')}`}
-        onClick={() =>
-          openList({
-            title: 'Expansion pipeline',
-            accounts: active.filter((a) => a.opportunities.length),
-            note: (a) => a.opportunities.map((o) => `${o.type} · ${fmtMoney(o.amount)} · ${o.source}`).join('; '),
-          })
-        }
-      />
-      <Tile
-        label="Complete handoffs"
-        value={handoffNow.n ? fmtPct(handoffNow.rate) : '—'}
-        foot={
-          handoffPrev.n && handoffNow.n ? (
-            <Delta value={(handoffNow.rate - handoffPrev.rate) * 100} suffix="vs prior period" />
-          ) : (
-            `${plural(handoffNow.n, 'handoff')} in period`
-          )
-        }
-        onClick={() =>
-          openList({
-            title: 'Incomplete handoffs',
-            subtitle: `Handoffs accepted in the last ${p} days with required items missing`,
-            accounts: [...new Set(windowHandoffs.map((x) => x.account))],
-            note: (a) =>
-              windowHandoffs
-                .filter((x) => x.account === a)
-                .map((x) => `${x.handoff.kind}: missing ${missingItems(x.handoff).join(', ').toLowerCase()}`)
-                .join('; '),
-          })
-        }
-      />
-      </>
-      )}
     </div>
   )
 }
@@ -164,9 +93,9 @@ function Journey() {
   const stageFlag: Record<string, { n: number; label: string; filter: (a: Account) => boolean; note: (a: Account) => string }> = {
     'Contract signed': { n: 0, label: 'awaiting acceptance', filter: (a) => a.handoffA.acceptedDay === null, note: (a) => `Handoff A sent ${fmtRelDays(a.handoffA.sentDay)}` },
     Onboarding: { n: 0, label: 'stalled', filter: (a) => a.onboarding.stalled, note: (a) => a.onboarding.stallReason ?? a.onboarding.status },
-    Adopting: { n: 0, label: 'at risk', filter: (a) => a.health < 50, note: (a) => `Health ${a.health}` },
-    Mature: { n: 0, label: 'at risk', filter: (a) => a.health < 50, note: (a) => `Health ${a.health}` },
-    'Renewal window': { n: 0, label: 'red', filter: (a) => a.forecast === 'At risk' || a.forecast === 'Churn expected', note: (a) => `Renews ${fmtRelDays(a.renewalDay!)} · ${a.forecast}` },
+    Adopting: { n: 0, label: 'at risk', filter: M.isAtRisk, note: riskReason },
+    Mature: { n: 0, label: 'at risk', filter: M.isAtRisk, note: riskReason },
+    'Renewal window': { n: 0, label: 'at risk', filter: M.isAtRisk, note: (a) => `Renews ${fmtRelDays(a.renewalDay!)} · ${riskReason(a)}` },
   }
 
   const gate = (kind: 'A' | 'B') => {
@@ -196,7 +125,7 @@ function Journey() {
       >
         <span>Handoff {kind}</span>
         <strong className="num">{rate === null ? '—' : fmtPct(rate)}</strong>
-        <span>complete{pending.length ? ` · ${pending.length} pending` : ''}</span>
+        <span>complete, last {p} days{pending.length ? ` · ${pending.length} pending` : ''}</span>
       </button>
     )
   }
@@ -211,7 +140,7 @@ function Journey() {
         className={`stage ${STAGE_STYLE[s]}`}
         onClick={() => openList({ title: s, subtitle: `${plural(xs.length, 'account')} · ${fmtMoney(M.totalArr(xs))} ARR`, accounts: xs, note: (a) => (f.filter(a) ? f.note(a) : '') })}
       >
-        <span className="stage-name">{s}</span>
+        <span className="stage-name">{s === 'Renewal window' ? 'Renewal window (120 days)' : s}</span>
         <span className="stage-count num">{xs.length}</span>
         <span className="stage-flag">
           {fmtMoney(M.totalArr(xs))}
@@ -222,7 +151,7 @@ function Journey() {
   }
 
   return (
-    <Card title="Customer journey" sub="Accounts by stage, with handoff completeness at each gate. Click any box for its accounts.">
+    <Card title="Customer journey" sub="Accounts by stage, with handoff completeness at each gate. At risk means health under 50 or a renewal forecast of At risk or Churn expected, the same as the ARR at risk tile. Click any box for its accounts.">
       <div className="journey">
         {stageBox('Contract signed')}
         {gate('A')}
@@ -236,31 +165,7 @@ function Journey() {
   )
 }
 
-function NeedsAttention({ overdueOnly = false }: { overdueOnly?: boolean }) {
-  const { signals, setTab } = useAppState()
-  const list = sortForAttention(signals).filter((s) => !overdueOnly || s.dueDay < 0)
-  const overdue = list.filter((s) => s.dueDay < 0).length
-  return (
-    <Card
-      title="Needs attention"
-      sub={`${plural(list.length, overdueOnly ? 'overdue signal' : 'open risk signal')}${!overdueOnly && overdue ? `, ${overdue} past deadline` : ''} · overdue first, then by ARR`}
-      actions={<button className="btn" onClick={() => setTab('signals')}>All signals</button>}
-    >
-      <SignalRows signals={list} limit={6} />
-    </Card>
-  )
-}
-
-function LeadershipBody() {
-  return (
-    <>
-      <Journey />
-      <TopAtRisk />
-    </>
-  )
-}
-
-/** Leadership sees only the five largest at-risk accounts and whether someone is acting on each. */
+/** The five largest at-risk accounts and whether someone is acting on each. */
 function TopAtRisk() {
   const { accounts, signals, setTab } = useAppState()
   const atRisk = M.activeAccounts(accounts).filter(M.isAtRisk)
@@ -276,38 +181,18 @@ function TopAtRisk() {
 }
 
 // ---------------------------------------------------------------------------------------------
-// CS Manager: team comparison, handoff quality by sender, capacity (SPEC §10)
+// Manager body: the team, what is overdue, the largest at-risk accounts, then the journey
 
 function ManagerBody() {
-  const { accounts, signals, filters, setFilters, openList } = useAppState()
-  const p = filters.period
-  const books = M.csmBooks(accounts, signals).filter((b) => filters.csm === 'All' || b.csm === filters.csm)
-  const senders = useMemo(() => {
-    const hs = M.handoffsInWindow(accounts, Math.max(p, 90))
-    const bySender = new Map<string, { role: string; items: typeof hs }>()
-    for (const x of hs) {
-      const role = x.handoff.kind === 'A' ? 'Account Executive' : 'Onboarding Specialist'
-      if (!bySender.has(x.handoff.sender)) bySender.set(x.handoff.sender, { role, items: [] })
-      bySender.get(x.handoff.sender)!.items.push(x)
-    }
-    return [...bySender.entries()]
-      .map(([sender, { role, items }]) => {
-        const counts = new Map<string, number>()
-        for (const x of items) for (const m of missingItems(x.handoff)) counts.set(m, (counts.get(m) ?? 0) + 1)
-        const top = [...counts.entries()].sort((a, b) => b[1] - a[1])[0]
-        return {
-          sender, role, items,
-          complete: items.filter((x) => x.handoff.completeness === 1).length / items.length,
-          topMissing: top ? `${top[0]} (${top[1]})` : 'nothing',
-        }
-      })
-      .sort((a, b) => a.complete - b.complete)
-  }, [accounts, p])
-  const senderWindow = Math.max(p, 90)
+  const { accounts, signals, filters, setFilters } = useAppState()
+  // Most overdue first: the CSM who needs help is the top row.
+  const books = M.csmBooks(accounts, signals).filter((b) => filters.csm === 'All' || b.csm === filters.csm).sort((x, y) => y.overdueSignals - x.overdueSignals || y.atRisk - x.atRisk)
 
   return (
     <>
-      <Card title="Team" sub="Book size against the coverage benchmark, health, and follow-through. Click a CSM to filter the whole dashboard to their book.">
+      {/* Who needs help this week: the three most urgent items, then the team (overdue work per CSM), then the largest at-risk accounts. */}
+      <WorkQueue />
+      <Card title="Team: who needs help this week" sub="Most overdue signals first, with book load and health. Click a CSM to filter the whole dashboard to their book.">
         <div className="table-wrap">
           <table className="data">
             <thead>
@@ -326,13 +211,19 @@ function ManagerBody() {
                 const book = M.activeAccounts(accounts).filter((a) => a.csm === b.csm)
                 const hasCheckpoints = book.some((a) => a.checkpoints.some((c) => c.dueDay <= 0))
                 return (
-                  <tr key={b.csm} className="clickable" tabIndex={0} onClick={() => setFilters({ csm: b.csm })} onKeyDown={(e) => e.key === 'Enter' && setFilters({ csm: b.csm })}>
+                  <tr
+                    key={b.csm}
+                    className="clickable"
+                    tabIndex={0}
+                    onClick={() => setFilters({ csm: b.csm })}
+                    onKeyDown={(e) => (e.key === 'Enter' || e.key === ' ') && (e.preventDefault(), setFilters({ csm: b.csm }))}
+                  >
                     <td>
                       <div className="acct-name">{b.csm}</div>
                       <div className="acct-sub">{b.coverage}</div>
                     </td>
                     <td>
-                      <MiniBar value={b.accounts} max={b.benchmark} label={`${b.accounts} / ${b.benchmark}`} width={100} color={b.accounts / b.benchmark > 0.9 ? 'var(--serious)' : 'var(--series-1)'} />
+                      <MiniBar value={b.accounts} max={b.benchmark} label={`${b.accounts} / ${b.benchmark}${b.accounts / b.benchmark > 0.9 ? ' · near limit' : ''}`} width={100} color={b.accounts / b.benchmark > 0.9 ? 'var(--serious)' : 'var(--series-1)'} />
                     </td>
                     <td className="right num">{fmtMoney(b.arr)}</td>
                     <td className="right num">{b.avgHealth}</td>
@@ -346,46 +237,11 @@ function ManagerBody() {
           </table>
         </div>
         <div className="small muted" style={{ marginTop: 8 }}>
-          Benchmarks: about 22 accounts per high-touch CSM, 49 mid-touch, 144 pooled (industry ratio research). Orange bars are above 90% of benchmark.
+          Benchmarks: about 22 accounts per high-touch CSM, 49 mid-touch, 144 pooled (industry ratio research). Orange bars marked “near limit” are above 90% of benchmark.
         </div>
       </Card>
-
-      <div className="grid grid-2">
-        <Card
-          title="Handoff quality by sender"
-          sub={`Last ${senderWindow} days · lowest completion first. Click a sender for their incomplete handoffs.`}
-          table={{ head: ['Sender', 'Role', 'Handoffs', 'Complete', 'Most often missing'], rows: senders.map((s) => [s.sender, s.role, s.items.length, fmtPct(s.complete), s.topMissing]) }}
-        >
-          <div className="rows">
-            {senders.map((s) => (
-              <button
-                className="row"
-                key={s.sender}
-                onClick={() =>
-                  openList({
-                    title: `Incomplete handoffs from ${s.sender}`,
-                    subtitle: `${s.role} · last ${senderWindow} days`,
-                    accounts: s.items.filter((x) => x.handoff.completeness < 1).map((x) => x.account),
-                    note: (a) => {
-                      const x = s.items.find((i) => i.account === a)!
-                      return `Missing: ${missingItems(x.handoff).join(', ').toLowerCase()}`
-                    },
-                  })
-                }
-              >
-                <div className="row-main">
-                  <div className="row-title">{s.sender}</div>
-                  <div className="row-meta">{s.role} · {plural(s.items.length, 'handoff')} · most often missing: {s.topMissing}</div>
-                </div>
-                <div className="row-end">
-                  <MiniBar value={s.complete} label={fmtPct(s.complete)} color={s.complete < 0.5 ? 'var(--serious)' : 'var(--series-1)'} />
-                </div>
-              </button>
-            ))}
-          </div>
-        </Card>
-        <NeedsAttention overdueOnly />
-      </div>
+      <TopAtRisk />
+      <Journey />
     </>
   )
 }
@@ -394,25 +250,29 @@ function ManagerBody() {
 // My book: today's worklist for one CSM (SPEC §10)
 
 function MyBook() {
-  const { accounts, signals, filters } = useAppState()
+  const { accounts, signals, filters, openList, setTab } = useAppState()
   const csm = CSMS.find((c) => c.name === filters.csm)!
   const book = M.activeAccounts(accounts)
-  const open = sortForAttention(signals)
+  // Signals the CSM marked done or snoozed in the queue, or closed in the playbook, leave the count too.
+  const [marks] = useLocalState<Record<string, { status: string; until?: number }>>('work-queue', {})
+  const [plays] = usePlays()
+  const [now] = useState(() => Date.now())
+  const cleared = (id: string) => { const m = marks[`sig:${id}`]; return !!plays[id]?.outcome || (!!m && (m.status === 'done' || (m.until ?? 0) > now)) }
+  const open = sortForAttention(signals).filter((s) => !cleared(s.id))
   const overdue = open.filter((s) => s.dueDay < 0)
-  const touchLimit = csm.coverage === 'Pooled' ? 60 : 30
-  const renewing90 = book.filter((a) => a.renewalDay !== null && a.renewalDay <= 90)
+  const renewingSoon = book.filter((a) => a.renewalDay !== null && a.renewalDay <= M.RENEWAL_WINDOW)
   const avgHealth = book.length ? Math.round(M.sum(book.map((a) => a.health)) / book.length) : 0
 
   return (
     <>
       <div className="tiles">
-        <Tile label="Book ARR" value={fmtMoney(M.totalArr(book))} foot={`${plural(book.length, 'account')} · ${csm.coverage}`} />
-        <Tile label="Average health" value={avgHealth} foot={`${book.filter((a) => a.health < 50).length} under 50`} />
-        <Tile label="Open signals" value={open.length} danger={overdue.length > 0} foot={overdue.length ? `${overdue.length} past deadline` : 'None past deadline'} />
-        <Tile label="Renewing in 90 days" value={fmtMoney(M.totalArr(renewing90))} foot={plural(renewing90.length, 'account')} />
+        <Tile label="Book ARR" value={fmtMoney(M.totalArr(book))} foot={`${plural(book.length, 'account')} · ${csm.coverage}`} onClick={() => openList({ title: 'My book', subtitle: `${csm.name}'s active accounts, largest first`, accounts: book })} />
+        <Tile label="Average health" value={avgHealth} foot={`${book.filter((a) => a.health < 50).length} in Poor health`} onClick={() => openList({ title: 'Lowest health in my book', subtitle: 'Lowest score first', keepOrder: true, accounts: [...book].sort((x, y) => x.health - y.health) })} />
+        <Tile label="Open signals" value={open.length} danger={overdue.length > 0} foot={overdue.length ? `${overdue.length} past deadline` : 'None past deadline'} onClick={() => setTab('signals')} hint="Open Risk signals" />
+        <Tile label="Renewing in 120 days" value={fmtMoney(M.totalArr(renewingSoon))} foot={plural(renewingSoon.length, 'account')} onClick={() => openList({ title: 'Renewing in 120 days', subtitle: 'Soonest first', keepOrder: true, accounts: [...renewingSoon].sort((x, y) => x.renewalDay! - y.renewalDay!) })} />
       </div>
 
-      <WorkQueue book={book} signals={signals} csmName={csm.name} touchLimit={touchLimit} />
+      <WorkQueue csmName={csm.name} />
     </>
   )
 }

@@ -1,0 +1,52 @@
+// Account panel (RUBRIC C1): what the customer bought, on what terms, what sits unused, and what they
+// haven't bought yet.
+import type { Account } from '../data/generate.ts'
+import { contractFor } from '../data/contract.ts'
+import { fmtDate, fmtMoney, fmtRelDays } from '../format.ts'
+import { Pill } from './ui.tsx'
+
+export function ContractSection({ a }: { a: Account }) {
+  const c = contractFor(a)
+  const noticeSoon = c.noticeDay !== null && c.noticeDay >= 0 && c.noticeDay <= 60
+  return (
+    <div className="section">
+      <h3>What they bought</h3>
+      <div className="table-wrap">
+        <table className="data">
+          <thead>
+            <tr><th>Line item</th><th className="right">ARR</th><th>In use</th></tr>
+          </thead>
+          <tbody>
+            {c.items.map((x) => (
+              <tr key={x.name}>
+                <td>{x.name}</td>
+                <td className="right num">{fmtMoney(x.amount)}</td>
+                <td className="small">
+                  {x.used === null ? '—' : x.used ? 'Yes' : <Pill tone="warning" dot={false}>Paid for, not used</Pill>}
+                </td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+      <dl className="kv" style={{ marginTop: 10 }}>
+        <div><dt>Current term</dt><dd className="small">{fmtDate(c.startDay)} to {fmtDate(c.endDay)} ({a.termMonths} months)</dd></div>
+        <div><dt>Renews</dt><dd className="small">{c.autoRenew ? 'Automatically' : 'Needs a signature'}</dd></div>
+        <div>
+          <dt>Notice deadline</dt>
+          <dd className="small">
+            {c.noticeDay === null ? '—' : `${fmtDate(c.noticeDay)} (${fmtRelDays(c.noticeDay)})`}
+            {noticeSoon && <div><Pill tone="serious" dot={false}>Within 60 days</Pill></div>}
+          </dd>
+        </div>
+        <div><dt>Billing</dt><dd className="small">{c.billing}</dd></div>
+        <div><dt>Price increase</dt><dd className="small">{c.uplift}</dd></div>
+      </dl>
+      {c.whitespace.length > 0 && (
+        <div className="small" style={{ marginTop: 10 }}>
+          <strong>Not bought yet:</strong> {c.whitespace.map((w) => `${w.name} (about ${fmtMoney(w.listPrice)})`).join(', ')}.
+        </div>
+      )}
+    </div>
+  )
+}

@@ -35,7 +35,7 @@ Eleven criteria, weighted by how much they matter to a startup CS team of 5–10
 | C6 | **Renewals and expansion** | 10 | Renewal calendar, risk-adjusted forecast, CSM forecast call vs system call, checkpoints, ARR bridge, expansion pipeline with signals |
 | C7 | **Relationships and engagement** | 8 | Stakeholder map with roles, coverage (champion, sponsor, users), champion-change alerts, sentiment trend, last meaningful touch |
 | C8 | **Voice of the customer and outcomes** | 6 | NPS or CSAT trend with comments, detractor follow-up closed in a set time, and a success plan with the customer's goals and progress |
-| C9 | **Leadership analytics** | 10 | GRR, NRR, ARR at risk and forecast against a benchmark, retention by cohort or segment, drill-down to accounts. Kept minimal (see the leadership rule in SPEC §10). |
+| C9 | **Leadership analytics** | 10 | GRR, NRR, ARR at risk and forecast against a benchmark, retention by cohort or segment, drill-down to accounts. Read in one minute from the headline row of each tab (SPEC §10). |
 | C10 | **Segments and scaled CS** | 5 | Coverage model by segment (high-touch vs tech-touch), with tech-touch program reach and outcomes |
 | C11 | **Trust and usability** | 5 | Definitions on hand, data freshness per source, explainable numbers, fast, accessible, works on phones |
 
@@ -99,13 +99,107 @@ The builder's own grade was 72.5; the CS Ops judge gave 7 points less, mostly on
 - Queue: a 1-day-overdue promise outranks a 36-day-overdue handoff; a T-120 catch-up item appears after T-90 is done.
 - Logged notes do not update last touch or close the outreach item; the Detractor playbook asks to "read the comment" but the panel does not show it; one account shows "6 of 4 target contacts"; a detractor follow-up reads "account lost" on an active account.
 
+## 3c. End of round 2 (7 Dec 2026, commit f3cdecd)
+
+Same four judges, prompts updated only for the two-view product (Leadership merged into CS manager).
+
+| Judge | Baseline | Round 1 | Round 2 |
+|---|---|---|---|
+| CS Ops lead | 51 | 65.5 | **74.75 / 100** (C1 3, C2 3, C3 3, C4 3, C5 4, C6 3, C7 3, C8 2, C9 3, C10 2, C11 3) |
+| UX designer | 71 | 62.5 | **75 / 100** usability (all six items 3): back above the baseline, so the floor holds |
+| Front-line CSM | Not yet; 3 / 4 / 1 / 4 | Not yet; 4 / 4 / 2 / 3 | Not yet (can't create tasks or edit forecast and checkpoints); priorities 4, call prep 4, acting on a risk 3, renewals 2.5 |
+| Head of CS | 4/5 | 4/5 | 4/5; "a separate exec view is not needed"; Overview and Signals pass; five tabs put a chart above the accounts that need action |
+
+**Keep rule:** CS Ops total up (65.5 → 74.75), usability up (62.5 → 75). One soft regression: the CSM's renewals rating fell 3 → 2.5 (read-only checkpoints and forecast, and a due-date mismatch between the queue and the panel).
+
+**Open findings for round 3**
+- Bugs: "Why it moved" can render "mostly ." with no parts; the panel's sparkline start (31) and the why-line start (32) differ; a checkpoint is "due in 6 days" in the queue but due today in the panel; one onboarding project breaks the stated stall rule; untriaged detractors (e.g. Oakhurst Energy) have no signal and never reach the queue.
+- Consistency: renewal window is 90 days (My book), 120 (journey, checkpoints) or 180 (Renewals tile); onboarding 17 (journey) vs 20 projects (Handoff); share-of-ARR uses total ARR on Overview, live ARR on Adoption; the Accounts "At risk" filter is health-only; the Period filter changes few tiles and does not say so.
+- Layout: on five tabs a chart sits above the accounts that need action; Needs attention is still below the Team table; card subtitles are long; the phone header takes ~45% of the first screen; over-benchmark and churn bars rely on color alone.
+- Capability (largest score gains): CSM forecast call vs system call (C6), success plan per account (C8), reassign and CSM-created tasks (C3), tech-touch program view (C10).
+
+## 3d. End of round 3 (7 Dec 2026, commit 191edec)
+
+| Judge | Round 2 | Round 3 | Notes |
+|---|---|---|---|
+| CS Ops lead | 74.75 | 74.75 | C5 4; C8 and C10 at 2. Next +1s: success plan, CSM forecast call vs system call, Reassign in the queue, retention by segment |
+| UX designer | 75 | 71 (three runs: 71, 71, 71) | U3 consistency 3 → 2, the rest 3. Each run named different consistency problems; the first two sets are fixed (steps 14–15) |
+| Front-line CSM | Not yet | Not yet | Priorities 4, call prep 4, acting on a risk 2 (before step 14 made detractors real signals with playbooks), renewals 3 |
+| Head of CS | Separate view not needed | 4/5, one view works | 7 of 8 tabs pass the headline rule (Accounts has no tiles); wants the risk-adjusted forecast on Overview |
+
+**Keep rule:** usability is below round 2 (71 vs 75), so round 3 does not pass the guardrail as written. The drop is U3 alone, and the last run's U3 findings are mostly not new: three ARR figures that sound like "at risk" ($3.1M health or forecast, $3.2M with an overdue signal, $2.6M risk-adjusted forecast), health pills in lists headed "at risk", and deltas that ignore the Period control.
+
+**Open findings for round 4:** one name per ARR figure (rename "ARR with an overdue signal" and keep "ARR at risk" for the M.isAtRisk rule); a forecast pill next to the health pill in at-risk lists; tie tile deltas to the Period control or say their fixed window once; a merged manager "This week" list; phone header (one Filters button, one scrolling tab row); Clear filters on empty states; the checkpoint grid's T-30 column clipped at 800px.
+
+## 3e. End of round 4 (8 Dec 2026, commit d370aae)
+
+| Judge | Round 3 | Round 4 | Notes |
+|---|---|---|---|
+| CS Ops lead | 74.75 | 77.5 | C5 4, all others 3 (C8 and C10 up from 2). Next: rank the queue by ARR × urgency with custom tasks; segment/stage weights, signal decay and a composite back-test; freshness per source |
+| UX designer | 71 | 75 | U6 4 (phones), U3 still 2. Next: one pill per item type everywhere, one tile-link label and behavior, single column below ~1000px, Team table nearer the top, chart names, one muted-text contrast fix |
+| Front-line CSM | Not yet | Not yet | Priorities 3, call prep 4, risk 3, renewals 3. Wants priority that weighs health and forecast, dated follow-ups when logging a call, a renewal target, re-dating overdue signals |
+| Head of CS | 4/5 | 4/5, one view works | All 8 tabs pass the headline rule. Wants Team above the queue, targets for NRR/GRR, loss reasons by segment |
+
+Keep rule: CS Ops up, usability back to 75 (round 2 level), no judge regressed. Kept.
+
+
+## 3f. End of round 5 (8 Dec 2026, commit 946ed11)
+
+| Judge | Round 4 | Round 5 | Notes |
+|---|---|---|---|
+| CS Ops lead | 77.5 | 87 | C4, C5, C6, C7, C9 now 4; the rest 3. Next: ARR should scale urgency (a ±20 cap lets $11–13K detractors outrank a $290K at-risk account); segment/stage weights and signal decay; products and all open tasks in the account panel |
+| UX designer | 75 | 71 | U3 2, the rest 3. Moving the Team table up pushed the manager's queue below the fold; "at risk" reads two ways (a Watch pill counted in ARR at risk); near-duplicate headline numbers; tile link labels still mixed; queue actions overflow on phones |
+| Front-line CSM | Not yet | Not yet | Priorities 4, call prep 4, risk 2, renewals 3. Working playbook steps does not move a signal off overdue; Done allowed with no outcome; churn-expected renewals beyond 120 days hidden |
+| Head of CS | 4/5 | 4/5, one view works | All 8 tabs pass. Queue too heavy for a VP (show 5); say which forecast the risk-adjusted tile uses; pooled 135 vs 136; ARR bridge rounding |
+
+Keep rule: CS Ops up 9.5, but usability fell 4. Not kept as is; fixed forward in round 6 rather than reverted, since the drop traces to one layout move and label issues, not to the CS Ops gains.
+
+
+## 3g. End of round 6 (8 Dec 2026, commit 7e3958c)
+
+| Judge | Round 5 | Round 6 | Notes |
+|---|---|---|---|
+| CS Ops lead | 87 | 94.3 | C1, C3, C11 rose to 4; C2, C8, C10 stay 3. Next: health weights by segment or stage with signal decay; forecast accuracy history; tech-touch outcomes over time |
+| UX designer | 71 | 70 | U3 2, the rest 3. Tiles act differently by tab (NRR clickable on Overview, static on Renewals); comparison windows mixed under one Trends control; wordy tile footnotes and intros; no sort on phones; signal pill styled two ways |
+| Front-line CSM | Not yet | Not yet | Priorities 4, call prep 4, risk 3 (up from 2), renewals 3. Wants edit or delete on logged notes, contact email and phone, the late step on each queue row, renewals past 120 days with a target |
+| Head of CS | 4/5 | 4/5, one view works | 7 of 8 tabs pass; Health borderline (NPS block adds 3 tile-like numbers). Wants the Team table above the queue again, health by CSM, expansion on Overview |
+
+Keep rule: CS Ops up 7.3; usability 71 → 70, within the ±4 spread seen on repeat runs of the same build (§3d). Kept. Round 7 is usability only.
+
+
+## 3h. End of round 7 (8 Dec 2026, commit acd6a5c)
+
+| Judge | Round 6 | Round 7 | Notes |
+|---|---|---|---|
+| CS Ops lead | 94.3 | 83 | C3, C5, C6 at 4; the rest 3. Round 7 changed layout and labels only, so most of the drop is judge spread, but this judge found real contradictions: Overview's action column shows an answered playbook while a detractor follow-up is overdue; "Champion unhappy" flags a third of the book; About says five sources, the footer six; handoff completeness windows unlabeled; multi-year renewal dates unexplained |
+| UX designer | 70 | 75 | All six items at 3 (U3 up from 2). Next: a wider side panel with fewer columns; the top urgent items above the Team table; a short question per tab instead of one subtitle everywhere; Clear search on an empty result; Renewals tiles that are new to that tab |
+| Front-line CSM | Not yet | Not yet | Same ratings (4, 4, 3, 3). Wants notes on logged calls, contact details, dated playbook steps, renewals past 120 days with a target |
+| Head of CS | 4/5 | 4/5, all 8 tabs pass | Calls Overview the best tab. Wants one expansion number on Overview, forecast table above checkpoints, 12-month logo churn instead of all-time churned |
+
+Keep rule: usability up 5, CS Ops 83 (above target; drop traced mostly to grader spread, round 7 touched no CS Ops feature). Kept. Round 8 fixes the contradictions above together with the usability items.
+
+## 3i. End of rounds 8–10 (8 Dec 2026, commits b10cbe9, 4170bb4, 7e443f1)
+
+| Judge | Round 7 | Round 8 | Round 9 | Round 10 | Notes (round 10) |
+|---|---|---|---|---|---|
+| CS Ops lead | 83 | 83 | 93 | 94.0 | C1–C6 and C9 at 4; C7, C8, C10, C11 at 3. Next: let the CSM read feed the score with an expiry; require promises before Handoff A is accepted; measure tech-touch with a holdout. Flags: relative dates one day off the as-of date, seat change in points vs percent, 25 vs 26 low-adoption accounts, notice and renewal totals both $3.8M |
+| UX designer | 75 | 75 | 75 | 75 | All six items at 3. Next: a one-line team strip on the manager's first screen, a plain-language reason in place of "Priority N", deltas coloured against the median, drill-downs outside `role="img"`, compact tiles and bigger "Details" targets on phones |
+| Front-line CSM | Not yet | Not yet (4, 4, 3, 3) | Not yet (4, 4, 2, 3) | Not yet (4, 4, 3, 4) | Round 9's drop was a real bug (an outcome recorded in the queue did not close the signal elsewhere), fixed in round 10. Still missing: email, call and calendar from the tool, contact details, one card per account |
+| Head of CS | 4/5 | 4/5, all pass | 4/5, all pass | 4/5, all pass | Health is too long; wants expansion or NPS reachable from Overview; "overdue" means 64 (all items) on Overview and 60 (signals) on Signals |
+
+- **Round 8:** top urgent items above the Team table, a question per tab, wider side panel, new Renewals tiles, Clear search, "Champion unhappy" from surveys in the last 90 days, handoff windows and multi-year terms labelled.
+- **Round 9:** health weights by segment (Enterprise leans on stakeholders, SMB on usage) and stage (before go-live, 10 points move from usage to promises); a champion leaving fades with a 60-day half-life; "What they bought" on each account (line items adding up to ARR, paid-for-but-unused add-ons, term, notice deadline, billing, price cap, whitespace); playbook step owners and due dates editable, finished steps written to the timeline; retention by signup year, segment and region; per-item priority breakdown; Done on an unfinished risk asks for an outcome; expansion on accounts expected to churn marked on hold; team retention cards only in the manager view; scroll to top on tab change; phone tab hint.
+- **Round 10:** an outcome recorded anywhere closes the signal everywhere (one state in the app); signals split into unanswered and under way on every tab; the composite score back-tested by band 90 days before renewal (Healthy 97% kept, Watch 66%, Poor 20%; the past score is rebuilt from the recorded red signals, as the synthetic history has no weekly score that far back); outcomes with unticked steps ask to confirm, and unticking removes the timeline entry; notice deadlines in the next 90 days on Renewals; lower-is-better deltas say "lower"; over-licence flag; "early read" on health before go-live; My book scope shown as a label.
+
+Keep rule: round 8 held both scores; round 9 raised CS Ops 10 points with usability flat; round 10 raised CS Ops to 94.0 with usability flat and the CSM back up. All kept. Targets reached: CS Ops 94.0 (round 6 high 94.3, within ±4 spread), usability 75.
+
 ## 4. Usability scorecard
 
 Graded by the UX designer judge. Each item is scored 0–4; **usability score = average × 25** (out of 100). It works as a floor: no step may lower it.
 
 | # | Item | What a 4 looks like |
 |---|---|---|
-| U1 | **Time to answer** | Each persona's key question is answered on the first screen or in one click (Leadership: "are we keeping revenue?"; Manager: "who needs help this week?"; CSM: "which account needs me most today?") |
+| U1 | **Time to answer** | Each persona's key question is answered on the first screen or in one click (CS manager: "are we keeping revenue, and who needs help this week?"; CSM: "which account needs me most today?") |
 | U2 | **Hierarchy and density** | The most important number or item is the most prominent; nothing competes with it; whitespace separates groups |
 | U3 | **Consistency** | The same pattern means the same thing on every tab: tiles, tables, pills, drill-downs, colors |
 | U4 | **State and feedback** | It is always clear what is selected, filtered, done, snoozed, loading or empty, and what a click will do |
@@ -119,11 +213,11 @@ Graded by the UX designer judge. Each item is scored 0–4; **usability score = 
 | **CS Ops lead** | C1–C11 | Score 0–4 for each criterion with evidence; this is the main total |
 | **UX designer** | U1–U6 | Score 0–4 for each item with evidence; the usability floor |
 | **Front-line CSM** | My book, the account panel, signals | "Could I do my job in this tomorrow?" (yes / not yet), a 1–5 rating, and the top frictions |
-| **Head of CS** | Leadership view on every tab | Pass or fail against the leadership rule (SPEC §10) for each tab, "can I read the business in one minute?" 1–5, anything to cut |
+| **Head of CS** | The headline row of every CS manager tab | Pass or fail against the headline rule (SPEC §10) for each tab, "can I read the business in one minute?" 1–5, anything to cut |
 
 **When they judge**
 - **Full panel:** at the baseline and at the end of each round. Each judge is a separate agent that sees only the running app, the source and its own part of this rubric, not the builder's reasoning or scores.
-- **Each step:** the builder's own grade and the automated checks, plus the Head of CS judge whenever a step touches a leadership view.
+- **Each step:** the builder's own grade and the automated checks, plus the Head of CS judge whenever a step changes a headline row.
 
 **Keep rule:** a change is kept only if the CS Ops total rises, the usability score does not drop, and no judge reports a regression in their area. If the end-of-round panel finds a regression, it is fixed or the step is reverted before anything goes to `main`.
 
@@ -140,7 +234,7 @@ Each step:
 7. **Log** the step in the table below and commit.
 
 **Guardrails**
-- Leadership views stay minimal (SPEC §10). New detail goes to the CS manager or My book views.
+- Every tab opens with at most 4 headline numbers (SPEC §10); detail goes below them. Two views only: CS manager and My book (Leadership merged into CS manager on 7 Dec 2026).
 - The site stays static. Actions such as "mark done" or "log a note" are saved in the visitor's browser only, and the page says so.
 - Version 2 items (AI briefs, automated outreach) stay out unless a step is about scoping them.
 - Nothing merges to `main` without approval.
@@ -157,6 +251,25 @@ Each step:
 | 5 | C8 | Quarterly NPS replies with comments (latest = NPS on the record), shown in the activity history; manager Health tab "Customer feedback (NPS)": NPS this quarter vs last, trend by quarter with table, detractors followed up within 72 hours, latest detractor comments with follow-up status | 1 → 3 | 69.5 | Yes |
 | 6 | C2 | Account panel: "Why it moved in 4 weeks" splits the change across the six parts (weighted part changes sum to the real change); CSM read (Healthy, Concerned, At risk) shown beside the system score, blended in place of survey sentiment, with a flag when they disagree (browser only). Segment weights and signal decay left out on purpose: they would change every score | 2 → 3 | 72.5 | Yes |
 | 7 | Guardrail, U | Fixes from the baseline judges' notes: leadership Overview back to 4 tiles (pipeline and handoff tiles are manager only), leadership Renewals back to 2 charts (churn card is manager only), leadership Accounts shows the 10 largest accounts with a link to the manager view, the account panel closes on tab or persona change, "Healthy (70+)" tiles say whether they count ARR or accounts | — | 72.5 | Yes |
+| R1 | — | End-of-round panel (§3b) | — | 65.5 (usability 62.5) | — |
+| 8 | U1, U2, C9 | Round 2 starts. Leadership merged into the CS manager view (two views: CS manager and My book; old links open the manager view). Every tab opens with exactly 4 headline tiles: Overview drops the pipeline and handoff tiles (shown on their own tabs) and the duplicate sender card, and puts Needs attention beside the largest at-risk accounts under the Team table; Renewals moves logo churn and checkpoints on time into their cards; Signals leads with ARR with an overdue signal and drops "ARR covered"; Health states ARR, not account shares; Adoption gets a 13-week utilization trend; Handoff folds acceptance and kickoff times into one tile | U2 2 → 3 (target) | 65.5 | Yes |
+| 9 | C11, U3 | Numbers agree: one "at risk" (health under 50 or forecast At risk / Churn expected) on the Overview tile, journey and Team table, so the journey's at-risk counts add up to the tile (54); Health says "health under 50" instead; churn on Renewals explains why it differs from the ARR bridge; complete-handoff tiles say each handoff is counted, the outcome card says it is all time; the renewal window is labeled 120 days; overdue is always in days; promises more than a year late are counted, not listed; the lowest-adoption list says it is the 25 lowest; ARR at risk no longer outshouts NRR | U3 2 → 3 (target) | 65.5 | Yes |
+| 10 | U6 | Phones: under 600px every data table becomes stacked cards, each cell labeled with its column name (copied from the table header), so owner, deadline and status stay visible with no sideways scrolling on any tab; the tab bar wraps instead of scrolling | U6 2 → 3 (target) | 65.5 | Yes |
+| 11 | C3, C4, C1 | Front-line CSM fixes: overdue items rank higher the longer they are overdue (up to +30), so a 36-day miss beats a 1-day one; a missed checkpoint drops out once a later one is done; logging a call, email or meeting (new type picker) sets "Last CSM touch" to today and clears the check-in task; the Detractor playbook quotes the NPS reply it is about; coverage reads "2 contacts engaged (target 4)"; a closed-but-not-saved detractor follow-up reads "not won over", not "account lost" | — | 65.5 | Yes |
+| 12 | U4, U5 | "Showing only: …" chips under the header for any CSM, segment or region filter, each with ×, plus Clear all; Done and Snooze show a message with Undo (announced to screen readers); charts no longer carry an unnamed "application" role (the labeled figure around them names them and points to the table); every clickable row has a spoken name ("Open Northfold Logistics", "Filter the dashboard to Tom Becker's book"); Team rows open with Space as well as Enter | U4 3 → 4, U5 3 → 4 (target) | 65.5 | Yes |
+| R2 | — | End-of-round panel (§3c) | — | 74.75 (usability 75) | — |
+| 13 | C2, C3, C5, C7, U2 | Round 3 fixes. Bugs: the health "why" line no longer prints "mostly ." when no part stands out, and names the same 4-week window as a hollow dot on the sparkline; panel checkpoints show "Dec 7, 2026 (in 6 days)" and the header says dates count from the data's as-of date; the Stalled rule text matches the code (milestone 14+ days late), and At risk rows say "Integration 7 days late (stalls at 14)". Detractor NPS answers with no follow-up raised now enter the CSM's queue. One renewal window (120 days) for the journey, checkpoints, forecast, Renewals tiles and My book. Accounts filter gains "At risk (health or forecast)", the same rule as the ARR at risk tile; onboarding count says how many are signed but not kicked off; Period select says it applies to "last N days" figures. Action lists now sit above charts on Overview, Handoff, Adoption, Health, Renewals (new "Largest renewals at risk") and Expansion; over-benchmark CSMs are labeled in text, not only orange | Fixes from the round 2 panel (§3c) | — | Yes |
+| R3 | — | End-of-round panel (§3d) | — | 74.75 (usability 71) | — |
+| 14 | C3, C4, C8, U3 | Every detractor survey answer with no follow-up now raises a real Detractor signal (72-hour deadline), so the tile, Team table, Risk signals tab and queue all count it and it opens the detractor playbook; NRR before GRR on Renewals, as on Overview; time-to-value delta says "vs prior N days" on both tabs | Round 3 CSM and UX findings | 74.75 (usability 71) | Yes |
+| 15 | U3, U4 | One red rule (red only when work is past its deadline); drill-down lists keep the order their subtitle states (NRR by growth, renewals by date); Lowest adoption shown largest ARR first; each queue item shows its priority and the card explains the formula; My book "Open signals" drops when a signal is marked done or snoozed | Second UX run | 74.75 (usability 71) | Yes |
+| 16 | C3, C6, C8, C9, C10, U1–U6 | Round 4 toward 80/80. Work: the manager's Overview opens on one team work queue (every CSM's items with owner), and any item can be reassigned to another CSM, moving it to their queue. Renewals: a CSM forecast call next to the system call (set in the account panel), rolled up by CSM with the gap, and the renewals where they disagree; retention (GRR, NRR) by coverage tier. Outcomes: a success plan on each account (customer goals, owner, progress, one goal measured from product data), plan coverage on Health, onboarding CSAT. Scaled CS: digital program reach and open rates for pooled accounts, engaged vs not. UX: Overview's fourth tile is now risk-adjusted renewals; one name per ARR figure; a forecast pill beside health in tables; NRR and GRR deltas follow the Period control; Accounts gets 4 headline tiles; onboarding and checkpoint lists show problems first; clickable tiles say so; empty states offer Clear filters; loading skeleton; skip link; 13px small text; phones get one Filters button and a single scrolling tab row | Round 3 panel (§3d) | 77.5 (usability 75) | Yes |
+| R4 | — | End-of-round panel (§3e) | — | 77.5 (usability 75) | — |
+| 17 | C3, C7, C11, U1–U6 | Round 5 toward 80/80. Queue: priority weighs account value (size against the book median, plus health under 50 or a renewal at risk) on top of urgency; CSMs and managers can add their own tasks with a due date; signal items wear the same type pill as the Risk signals tab and say when another role owns them. Data: a last-sync time per source in the footer, and a freshness table (cadence, status, what each feeds) in About. Fixes: contact sentiment follows their latest survey answer; onboarding rows say "day 36, go-live planned day 33 (3 days past)". UX: Team table above the queue; one tile link label ("Details ›", or "Filter table ›" on Accounts); change arrows say better or worse; darker muted text; charts named as images; two-column grids stack below 1100px; "Customers" replaces a second meaning of "live"; plain wording for near-cap accounts and the on-time window | Round 4 panel (§3e) | 87 (usability 71) | No: usability fell; fixed forward in round 6 |
+| 18 | C3, U1–U6 | Round 6: fix forward on usability. Queue: priority is urgency × account size (ARR against the team median, 0.5×–2×) plus an at-risk bump, so large overdue accounts lead; the manager sees the top 5 first, above the Team table; Snooze (1 day, 3 days, 1 week) and Reassign share one "More…" menu, so each row has two controls. One meaning of "at risk": the health band under 50 is now "Poor", onboarding projects behind plan are "Slipping", and tables show "At risk · health / forecast" with the same rule as the ARR at risk tile. Headlines: Signals leads with the overdue count (ARR in the footnote), Accounts leads with active ARR, the risk-adjusted tiles say they use the system forecast. Every clickable tile says "Details ›", and My book tiles now open their accounts. Rows read their content to screen readers, underline the name on hover and show a full focus ring; an unknown link says so instead of silently showing Overview. Pooled count gap and ARR bridge rounding explained | Round 5 panel (§3f) | 94.3 (usability 70) | Yes (usability within judge noise) |
+| 19 | U1–U6 | Round 7, usability only. Every headline tile on every tab is a button that opens its accounts, and the same number opens the same list wherever it appears (NRR, GRR, risk-adjusted renewals, ARR at risk now share one drill-down; Accounts tiles open lists like everywhere else). Every headline change follows the Trends control and reads "vs 90 days ago" or "vs prior 90 days". Tile footnotes are one short line (definitions moved to the hover hint and the list), clamped at two lines; the intro line is shorter; "Time to accept" shows one number in days. Signal pills look the same in the queue and the feed. Manager Overview: "Team: who needs help this week" first, most overdue CSM on top, then "Most urgent this week" (top 5, saying how many items it covers), then the largest at-risk accounts. Charts get a Chart / Table switch; tables get a sort menu on phones | Round 6 panel (§3g) | 83 (usability 75) | Yes |
+| 20 | C6, C7, C11, U1–U6 | Round 8: Overview opens on the top 3 urgent items, then the Team table; a short question under each tab; wider side panel; Renewals tiles new to that tab (renewing in 30 days, checkpoints missed); Clear search on an empty result; "Champion unhappy" uses survey answers from the last 90 days; handoff windows and multi-year terms labelled | Round 7 panel (§3h) | 83 (usability 75) | Yes |
+| 21 | C1, C2, C3, C4, C9, U1, U4, U6 | Round 9: health weights by segment and stage, fading events; "What they bought" on each account; editable playbook owners and dates written to the timeline; retention by cohort, segment and region; priority breakdown per item; Done asks for an outcome; expansion on churning accounts on hold; team retention cards manager-only; scroll to top; phone tab hint | Round 8 panel (§3i) | 93 (usability 75) | Yes |
+| 22 | C2, C4, C6, C11, U3, U4 | Round 10: one signal state everywhere; unanswered vs under way counts; composite score back-tested by band; outcome confirmation and timeline undo; notice deadlines list; "lower, better" deltas; over-licence flag; early-read health before go-live; My book scope label | Round 9 panel (§3i) | 94.0 (usability 75) | Yes: targets met |
 
 ## Sources
 

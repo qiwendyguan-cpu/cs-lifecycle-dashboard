@@ -1,11 +1,11 @@
 // One ranked work queue per CSM (RUBRIC C3). Every source of work (risk signals, handoffs to accept,
 // renewal checkpoints, accounts gone quiet) becomes a WorkItem with an urgency from 0 to 100.
-// Rank = urgency (0–100) plus a small ARR adjustment, so account size breaks ties and nudges the
-// order without overriding urgency.
-import type { Account, Signal } from './generate.ts'
+// Priority = urgency × account size (ARR against the team median), plus a bump for accounts already at
+// risk; see priority() below.
+import { CSMS, type Account, type Csm, type Signal } from './generate.ts'
 import { healthChange4w, median } from './metrics.ts'
 
-export type WorkKind = 'Risk signal' | 'Handoff' | 'Renewal' | 'Health drop' | 'Outreach'
+export type WorkKind = 'Risk signal' | 'Handoff' | 'Renewal' | 'Health drop' | 'Outreach' | 'Task'
 
 export interface WorkItem {
   id: string // stable across visits, so Done and Snooze survive a reload
@@ -18,17 +18,20 @@ export interface WorkItem {
   score: number
 }
 
-export function buildWorkQueue(book: Account[], signals: Signal[], csmName: string, touchLimit: number): WorkItem[] {
-  const medArr = median(book.map((a) => a.arr)) || 1
-  // Account size nudges the order by at most ±15 points; it never lifts a due-soon task above an overdue one.
-  const arrBoost = (a: Account) => Math.max(-15, Math.min(15, 10 * Math.log2(a.arr / medArr)))
+/** `contacted`: accounts with a call, email or meeting the CSM logged in this browser, so no check-in is due. */
+export function buildWorkQueue(book: Account[], signals: Signal[], csmName: string, touchLimit: number, contacted: Set<string> = new Set(), medArr = median(book.map((a) => a.arr)) || 1): WorkItem[] {
+  const score = (urgency: number, a: Account) => priority(urgency, a, medArr)
   const byId = new Map(book.map((a) => [a.id, a]))
   const items: Omit<WorkItem, 'score'>[] = []
 
   for (const s of signals) {
     if (s.status !== 'Open' || !byId.has(s.accountId)) continue
-    const urgency = s.dueDay < 0 ? 100 : s.dueDay <= 1 ? 85 : 65
-    items.push({ id: `sig:${s.id}`, accountId: s.accountId, kind: 'Risk signal', title: s.type, why: s.action, dueDay: s.dueDay, urgency })
+    // The longer it has been overdue, the higher it ranks (up to +30), so a month-old miss beats yesterday's.
+    const urgency = s.dueDay < 0 ? 100 + Math.min(30, Math.round(-s.dueDay)) : s.dueDay <= 1 ? 85 : 65
+    // Signals owned by another role (AE, onboarding) still land with the CSM, who chases the owner.
+    const acct = byId.get(s.accountId)!
+    const why = s.owner === acct.csm ? s.action : `${s.action} · owner ${s.owner}, you follow up`
+    items.push({ id: `sig:${s.id}`, accountId: s.accountId, kind: 'Risk signal', title: s.type, why, dueDay: s.dueDay, urgency })
   }
 
   for (const a of book) {
@@ -42,7 +45,9 @@ export function buildWorkQueue(book: Account[], signals: Signal[], csmName: stri
       })
     }
 
-    const due = a.checkpoints.filter((c) => c.status === 'Missed' || c.status === 'Due soon')
+    // A missed checkpoint no longer needs catching up once a later one (closer to renewal) is done.
+    const laterDone = (t: number) => a.checkpoints.some((d) => d.t < t && (d.status === 'Done' || d.status === 'Done late'))
+    const due = a.checkpoints.filter((c) => (c.status === 'Missed' && !laterDone(c.t)) || c.status === 'Due soon')
     // A missed checkpoint that already raised an open signal is listed once, as that signal.
     const signalled = signals.some((s) => s.accountId === a.id && s.status === 'Open' && s.type === 'Renewal checkpoint missed')
     if (due.length && !(signalled && due.some((c) => c.status === 'Missed'))) {
@@ -52,12 +57,13 @@ export function buildWorkQueue(book: Account[], signals: Signal[], csmName: stri
         id: `cp:${a.id}:${next.t}`, accountId: a.id, kind: 'Renewal',
         title: missed ? `Catch up on the T-${missed.t} renewal checkpoint` : `T-${next.t} renewal checkpoint`,
         why: `Renews in ${a.renewalDay} days · health ${a.health}`,
-        dueDay: next.dueDay, urgency: missed ? 90 : 60 + Math.max(0, 14 - next.dueDay) * 2 + (a.health < 50 ? 10 : 0),
+        dueDay: next.dueDay, urgency: missed ? 90 + Math.min(30, Math.round(-missed.dueDay)) : 60 + Math.max(0, 14 - next.dueDay) * 2 + (a.health < 50 ? 10 : 0),
       })
     }
 
-    // A renewal forecast as at risk is work even if no checkpoint is due yet (CSM judge, baseline).
-    if (!due.length && a.renewalDay !== null && a.renewalDay <= 120 && (a.forecast === 'Churn expected' || a.forecast === 'At risk')) {
+    // A renewal forecast as at risk is work even if no checkpoint is due yet (CSM judge, baseline);
+    // churn expected shows up to 180 days out, since a save plan needs the time.
+    if (!due.length && a.renewalDay !== null && ((a.renewalDay <= 120 && a.forecast === 'At risk') || (a.renewalDay <= 180 && a.forecast === 'Churn expected'))) {
       const churn = a.forecast === 'Churn expected'
       items.push({
         id: `fc:${a.id}`, accountId: a.id, kind: 'Renewal',
@@ -77,16 +83,79 @@ export function buildWorkQueue(book: Account[], signals: Signal[], csmName: stri
       })
     }
 
-    if (a.lastTouchDays > touchLimit) {
+    if (a.lastTouchDays > touchLimit && !contacted.has(a.id)) {
       items.push({
-        id: `touch:${a.id}`, accountId: a.id, kind: 'Outreach', title: 'Check in: no CSM contact',
+        id: `touch:${a.id}`, accountId: a.id, kind: 'Outreach', title: `Check in: no CSM contact for ${a.lastTouchDays} days`,
         why: `Last contact ${a.lastTouchDays} days ago (target: every ${touchLimit})`,
-        dueDay: touchLimit - a.lastTouchDays, urgency: Math.min(60, 35 + (a.lastTouchDays - touchLimit)),
+        // A contact target, not a deadline: no due date, so it never reads as overdue work.
+        dueDay: null, urgency: Math.min(60, 35 + (a.lastTouchDays - touchLimit)),
       })
     }
   }
 
   return items
-    .map((i) => ({ ...i, score: i.urgency + arrBoost(byId.get(i.accountId)!) }))
+    .map((i) => ({ ...i, score: score(i.urgency, byId.get(i.accountId)!) }))
     .sort((x, y) => y.score - x.score)
 }
+
+/** Days without CSM contact before a check-in is due, by coverage model. */
+export const touchLimitFor = (coverage: Csm['coverage']) => (coverage === 'Pooled' ? 60 : 30)
+
+export type TeamItem = WorkItem & { owner: string; assignedFrom: string | null }
+
+/** Every CSM's queue in one ranked list (the manager's "This week"), with owner. `reassigned` maps an item id
+ *  to the CSM it was handed to; the item then shows in that CSM's queue instead of the account owner's. */
+export function teamQueue(accounts: Account[], signals: Signal[], contacted: Set<string>, reassigned: Record<string, string>): TeamItem[] {
+  return CSMS.flatMap((c) =>
+    buildWorkQueue(accounts.filter((a) => a.csm === c.name && a.stage !== 'Churned'), signals, c.name, touchLimitFor(c.coverage), contacted, teamMedianArr(accounts)).map((i) => {
+      const to = reassigned[i.id]
+      return { ...i, owner: to ?? c.name, assignedFrom: to && to !== c.name ? c.name : null }
+    }),
+  ).sort((x, y) => y.score - x.score)
+}
+
+/** A task the CSM (or manager) added by hand: a follow-up the data can't see, like "send the ROI deck". */
+export interface CustomTask {
+  id: string
+  accountId: string
+  title: string
+  owner: string
+  createdAt: number // ms
+  dueInDays: number // days from creation
+}
+
+const DAY_MS = 86_400_000
+
+/** Custom tasks as queue items, ranked on the same scale as everything else (urgency + account value). */
+export function taskItems(tasks: CustomTask[], accounts: Account[], now: number): TeamItem[] {
+  const byId = new Map(accounts.map((a) => [a.id, a]))
+  return tasks.flatMap((t) => {
+    const a = byId.get(t.accountId)
+    if (!a) return []
+    const medArr = teamMedianArr(accounts)
+    const dueDay = t.dueInDays - (now - t.createdAt) / DAY_MS
+    const urgency = dueDay < 0 ? 100 + Math.min(30, Math.round(-dueDay)) : dueDay <= 1 ? 85 : 60
+
+    return [{ id: `task:${t.id}`, accountId: a.id, kind: 'Task' as const, title: t.title, why: 'Added by hand', dueDay, urgency, score: priority(urgency, a, medArr), owner: t.owner, assignedFrom: null }]
+  })
+}
+
+/** Priority = urgency × account size, plus a bump for accounts already at risk. Size is ARR against the team
+ *  median, damped (power 0.4) and held between 0.5× and 2×, so a $300K account's due-soon item can outrank a
+ *  $12K account's month-old one, but a tiny account's overdue work never vanishes. Health under 50 adds 8;
+ *  a renewal forecast at risk adds 6, churn expected 12. */
+/** The extra points for an account already in trouble: up to 20 for poor health (more the lower it is), and
+ *  12 (churn expected) or 6 (at risk) for the renewal forecast. */
+export function riskBump(a: Account) {
+  const health = a.health < 50 ? Math.min(20, Math.round((50 - a.health) * 0.6)) : 0
+  const renewal = a.forecast === 'Churn expected' ? 12 : a.forecast === 'At risk' ? 6 : 0
+  return { health, renewal }
+}
+export function priority(urgency: number, a: Account, medArr: number) {
+  const size = Math.max(0.5, Math.min(2, (a.arr / medArr) ** 0.4))
+  const b = riskBump(a)
+  return urgency * size + b.health + b.renewal
+}
+
+/** Median ARR of active accounts across the team: one yardstick, so the team list is comparable across books. */
+export const teamMedianArr = (accounts: Account[]) => median(accounts.filter((a) => a.stage !== 'Churned').map((a) => a.arr)) || 1

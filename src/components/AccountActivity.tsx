@@ -5,9 +5,13 @@ import type { Account, Signal } from '../data/generate.ts'
 import { activityFor, recentChanges, type Activity, type ActivityGroup } from '../data/activity.ts'
 import { useLocalState } from '../localState.ts'
 import { fmtDate, fmtRelDays } from '../format.ts'
-import { Pill, Segmented } from './ui.tsx'
+import { Pill, Segmented, Select } from './ui.tsx'
 
-type Note = { text: string; at: number }
+type NoteKind = 'Call' | 'Email' | 'Meeting' | 'Note'
+type Note = { text: string; at: number; kind?: NoteKind }
+/** Calls, emails and meetings the visitor logs count as CSM contact: account id → time of the latest one. */
+export const TOUCHES_KEY = 'touches'
+export type Touches = Record<string, number>
 type Filter = 'All' | ActivityGroup
 
 export function RecentChanges({ a, signals }: { a: Account; signals: Signal[] }) {
@@ -33,11 +37,14 @@ export function RecentChanges({ a, signals }: { a: Account; signals: Signal[] })
 
 export function ActivityTimeline({ a, signals }: { a: Account; signals: Signal[] }) {
   const [notes, setNotes] = useLocalState<Note[]>(`notes:${a.id}`, [])
+  const [, setTouches] = useLocalState<Touches>(TOUCHES_KEY, {})
   const [draft, setDraft] = useState('')
+  const [kind, setKind] = useState<NoteKind>('Call')
   const [filter, setFilter] = useState<Filter>('All')
   const [showAll, setShowAll] = useState(false)
 
-  const mine: Activity[] = notes.map((n, i) => ({ id: `note:${i}`, day: 0, kind: 'Note', group: 'Conversations', title: n.text, who: 'You', detail: new Date(n.at).toLocaleString('en-US', { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' }) }))
+  const mine: Activity[] = notes.map((n, i) => ({ id: `note:${i}`, day: 0, kind: n.kind ?? 'Note', group: 'Conversations', title: n.text, who: 'You', // The data has one "today" (the as-of date), so a note logged now reads as today; only the time comes from the clock.
+    detail: `logged at ${new Date(n.at).toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit' })}` }))
   const all = [...mine.reverse(), ...activityFor(a, signals)]
   const rows = all.filter((x) => filter === 'All' || x.group === filter)
   const shown = showAll ? rows : rows.slice(0, 8)
@@ -45,7 +52,10 @@ export function ActivityTimeline({ a, signals }: { a: Account; signals: Signal[]
   const save = () => {
     const text = draft.trim()
     if (!text) return
-    setNotes((prev) => [...prev, { text, at: Date.now() }])
+    const at = Date.now()
+    setNotes((prev) => [...prev, { text, at, kind }])
+    // A logged call, email or meeting is contact: it resets "last CSM touch" and clears the check-in task.
+    if (kind !== 'Note') setTouches((prev) => ({ ...prev, [a.id]: at }))
     setDraft('')
   }
 
@@ -62,10 +72,16 @@ export function ActivityTimeline({ a, signals }: { a: Account; signals: Signal[]
       </div>
 
       <form className="note-form" onSubmit={(e) => { e.preventDefault(); save() }}>
-        <label htmlFor={`note-${a.id}`} className="small muted">Log a note (saved in this browser only)</label>
+        <label htmlFor={`note-${a.id}`} className="small muted">Log a call, email, meeting or note (saved in this browser only). Calls, emails and meetings count as contact.</label>
         <div className="note-row">
+          <Select<NoteKind>
+            label="Activity type"
+            value={kind}
+            onChange={setKind}
+            options={(['Call', 'Email', 'Meeting', 'Note'] as NoteKind[]).map((k) => ({ value: k, label: k }))}
+          />
           <input id={`note-${a.id}`} className="input" value={draft} onChange={(e) => setDraft(e.target.value)} placeholder="e.g. Called Dana: rollout to finance team slipping to March" />
-          <button className="btn" type="submit" disabled={!draft.trim()}>Log note</button>
+          <button className="btn" type="submit" disabled={!draft.trim()}>Log</button>
         </div>
       </form>
 
@@ -73,7 +89,7 @@ export function ActivityTimeline({ a, signals }: { a: Account; signals: Signal[]
         <ol className="activity">
           {shown.map((x) => (
             <li key={x.id}>
-              <span className="activity-when small muted">{x.kind === 'Note' && x.day === 0 ? 'Today' : fmtRelDays(x.day)}</span>
+              <span className="activity-when small muted">{x.id.startsWith('note:') ? 'Today' : fmtRelDays(x.day)}</span>
               <div className="activity-body">
                 <div className="activity-line">
                   <Pill tone={x.tone ?? 'neutral'} dot={false}>{x.kind}</Pill>
@@ -81,7 +97,7 @@ export function ActivityTimeline({ a, signals }: { a: Account; signals: Signal[]
                 </div>
                 {(x.detail || x.who) && <div className="small muted">{[x.who, x.detail].filter(Boolean).join(' · ')}</div>}
               </div>
-              <span className="activity-date small muted">{x.kind === 'Note' ? '' : fmtDate(x.day)}</span>
+              <span className="activity-date small muted">{x.id.startsWith('note:') ? '' : fmtDate(x.day)}</span>
             </li>
           ))}
         </ol>

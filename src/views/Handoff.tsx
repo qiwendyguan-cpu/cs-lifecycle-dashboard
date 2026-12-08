@@ -4,6 +4,7 @@ import { HANDOFF_A_ITEMS, HANDOFF_B_ITEMS, MONTH_LABELS, REQUIRED_FIELDS_DAY, mo
 import * as M from '../data/metrics.ts'
 import { useAppState } from '../state.tsx'
 import { fmtDate, fmtMoney, fmtPct, fmtRelDays, plural } from '../format.ts'
+import { useState } from 'react'
 import { BarList, Card, Delta, MiniBar, Pill, SimpleTable, Tile, type Tone } from '../components/ui.tsx'
 import { TrendLine } from '../components/charts.tsx'
 import { AccountTable } from '../components/AccountTable.tsx'
@@ -25,18 +26,18 @@ export function HandoffView() {
   const ttvPrev = M.medianTtvBetween(accounts, -2 * p, -p)
   const acceptA = M.medianTimeToAcceptByKind(accounts, 'A', p)
   const acceptB = M.medianTimeToAcceptByKind(accounts, 'B', p)
-  const kickoff = M.medianTimeToKickoff(accounts, p)
   const onTime = M.onTimeGoLive(accounts, p)
   const recentIncomplete = M.handoffsInWindow(accounts, p).filter((x) => x.handoff.completeness < 1)
-  const lead = filters.persona === 'leadership'
+  const goLives = accounts.filter((a) => a.onboarding.goLiveDay !== null && a.closeDay + a.onboarding.goLiveDay >= -p)
+  const accepted = M.handoffsInWindow(accounts, p).map((x) => ({ account: x.account, kind: x.handoff.kind, days: x.handoff.acceptedDay! - x.handoff.sentDay }))
 
   return (
     <div className="stack">
       <div className="tiles">
         <Tile
-          label="Complete handoffs"
+          label="Complete handoffs, A and B together"
           value={now.n ? fmtPct(now.rate) : '—'}
-          foot={prev.n ? <Delta value={(now.rate - prev.rate) * 100} suffix={`vs prior ${p} days`} /> : `${plural(now.n, 'handoff')}`}
+          foot={prev.n ? <Delta value={(now.rate - prev.rate) * 100} suffix={`vs prior ${p} days`} /> : `${plural(now.n, 'handoff')}, A and B counted separately`}
           onClick={() =>
             openList({
               title: 'Incomplete handoffs',
@@ -46,38 +47,38 @@ export function HandoffView() {
             })
           }
         />
-        {!lead && (
-          <>
-            <Tile label="Time to accept, Handoff A" value={Number.isFinite(acceptA) ? `${acceptA.toFixed(1)} days` : '—'} foot="Sales → Onboarding, median" />
-            <Tile label="Time to accept, Handoff B" value={Number.isFinite(acceptB) ? `${acceptB.toFixed(1)} days` : '—'} foot="Onboarding → CSM, median" />
-            <Tile label="Time to kickoff" value={Number.isFinite(kickoff) ? `${Math.round(kickoff)} days` : '—'} foot="Signature → kickoff, median" />
-          </>
-        )}
         <Tile
           label="Time to value"
           value={ttv.n ? `${Math.round(ttv.days)} days` : '—'}
           foot={ttvPrev.n && ttv.n ? <Delta value={ttv.days - ttvPrev.days} unit="days" goodWhen="down" suffix={`vs prior ${p} days`} /> : 'Signature → go-live, median'}
+          onClick={() => openList({ title: 'Time to value', subtitle: `Went live in the last ${p} days, slowest first`, keepOrder: true, accounts: [...goLives].sort((a, b) => b.onboarding.goLiveDay! - a.onboarding.goLiveDay!), note: (a) => `${a.onboarding.goLiveDay} days from signature to go-live` })}
         />
-        <Tile label="On-time go-live" value={fmtPct(onTime)} foot={`Go-lives in the last ${p} days`} />
+        <Tile
+          label="On-time go-live"
+          value={fmtPct(onTime)}
+          foot={`Go-lives in the last ${p} days`}
+          onClick={() => openList({ title: 'Late go-lives', subtitle: `Went live in the last ${p} days, after the planned date`, accounts: goLives.filter((a) => a.onboarding.goLiveDay! > a.onboarding.plannedGoLiveDay), note: (a) => `${a.onboarding.goLiveDay! - a.onboarding.plannedGoLiveDay} days late` })}
+        />
+        <Tile
+          label="Time to accept"
+          value={Number.isFinite(acceptA) ? `${acceptA.toFixed(1)} days` : '—'}
+          foot={`Sales handoff, median${Number.isFinite(acceptB) ? `; onboarding handoff ${acceptB.toFixed(1)} days` : ''}`}
+          onClick={() => openList({ title: 'Slowest handoff acceptance', subtitle: `Handoffs sent in the last ${p} days, slowest first`, keepOrder: true, accounts: [...new Set(accepted.sort((x, y) => y.days - x.days).map((x) => x.account))], note: (a) => accepted.filter((x) => x.account === a).map((x) => `${x.kind}: ${x.days} days`).join(' · ') })}
+        />
       </div>
 
+      {/* Stuck projects and broken promises first, then the trend (round 2 panel). */}
+      <OnboardingProjects />
+      <PromisesCard />
       <CompletenessTrend />
-      {lead ? (
-        <HandoffProof />
-      ) : (
-        <>
-          <div className="grid grid-2">
-            <ItemCard kind="A" />
-            <ItemCard kind="B" />
-          </div>
-          <div className="grid grid-2">
-            <OutcomeCard />
-            <SenderCard />
-          </div>
-          <OnboardingProjects />
-          <PromisesCard />
-        </>
-      )}
+      <div className="grid grid-2">
+        <ItemCard kind="A" />
+        <ItemCard kind="B" />
+      </div>
+      <div className="grid grid-2">
+        <OutcomeCard />
+        <SenderCard />
+      </div>
     </div>
   )
 }
@@ -135,14 +136,14 @@ function OutcomeCard() {
   return (
     <Card
       title="Does a complete handoff matter?"
-      sub="Accounts whose handoffs were both complete, against those with anything missing"
+      sub="Every account since signature, grouped by whether both of its handoffs were complete. All time, so it differs from the last-period tiles above (which count each handoff on its own)."
     >
       <SimpleTable
         head={['', 'Complete', 'Incomplete']}
         rows={[
           ['Accounts', o.complete.accounts, o.incomplete.accounts],
           ['Median time to value', `${o.complete.medianTtv} days`, `${o.incomplete.medianTtv} days`],
-          ['At risk 90 days after go-live', fmtPct(o.complete.atRiskAt90), fmtPct(o.incomplete.atRiskAt90)],
+          ['Poor health 90 days after go-live', fmtPct(o.complete.atRiskAt90), fmtPct(o.incomplete.atRiskAt90)],
           ['Churn at first renewal', churnCell(o.complete), churnCell(o.incomplete)],
         ]}
       />
@@ -154,7 +155,7 @@ function OutcomeCard() {
           className="link-btn"
           onClick={() =>
             openList({
-              title: 'At risk 90 days after go-live, incomplete handoff',
+              title: 'Poor health 90 days after go-live, incomplete handoff',
               subtitle: 'Health under 50 at day 90 after go-live',
               accounts: accounts.filter((a) => !isComplete(a) && a.healthAt90 !== null && a.healthAt90 < 50),
               note: (a) => `Health at day 90: ${a.healthAt90}`,
@@ -218,22 +219,26 @@ function SenderCard() {
   }
 }
 
-const ONB_TONE: Record<Account['onboarding']['status'], Tone> = { 'On track': 'good', 'At risk': 'warning', Stalled: 'critical', Live: 'neutral' }
+const ONB_TONE: Record<Account['onboarding']['status'], Tone> = { 'On track': 'good', Slipping: 'warning', Stalled: 'critical', Live: 'neutral' }
 
 function OnboardingProjects() {
   const { accounts, openAccount } = useAppState()
-  const order = { Stalled: 0, 'At risk': 1, 'On track': 2, Live: 3 }
+  const order = { Stalled: 0, Slipping: 1, 'On track': 2, Live: 3 }
   const live = accounts
     .filter((a) => a.stage === 'Onboarding' || a.stage === 'Contract signed')
     .sort((a, b) => order[a.onboarding.status] - order[b.onboarding.status] || b.arr - a.arr)
   const stalled = live.filter((a) => a.onboarding.status === 'Stalled').length
+  // Problems first: on-track projects stay one click away.
+  const [showAll, setShowAll] = useState(false)
+  const problems = live.filter((a) => a.onboarding.status === 'Stalled' || a.onboarding.status === 'Slipping')
+  const rows = showAll ? live : problems
   return (
     <Card
       title="Onboarding projects in flight"
-      sub={`${plural(live.length, 'project')}, ${stalled} stalled. Enterprise stalls when no integration is live by day 30; others by day 14 or when a milestone is late.`}
+      sub={`${plural(live.length, 'project')} (${live.filter((a) => a.stage === 'Contract signed').length} signed, not yet kicked off): ${stalled} stalled, ${problems.length - stalled} slipping${showAll ? '' : ', shown below'}. Stalled: no integration live 30 days after kickoff (Enterprise) or 14 days (others), or a milestone 14+ days late. Slipping: behind plan, not yet stalled.`}
     >
-      {live.length === 0 ? (
-        <div className="empty">No onboarding projects for this filter.</div>
+      {rows.length === 0 ? (
+        <div className="empty">{live.length ? 'No stalled or at-risk projects.' : 'No onboarding projects for this filter.'}</div>
       ) : (
         <div className="table-wrap">
           <table className="data">
@@ -241,7 +246,7 @@ function OnboardingProjects() {
               <tr><th>Account</th><th className="right">ARR</th><th>Specialist</th><th>Progress</th><th>Status</th><th>Next milestone</th></tr>
             </thead>
             <tbody>
-              {live.map((a) => {
+              {rows.map((a) => {
                 const ms = a.onboarding.milestones
                 const done = ms.filter((m) => m.status === 'Done').length
                 const next = ms.find((m) => m.status !== 'Done')
@@ -256,14 +261,14 @@ function OnboardingProjects() {
                   >
                     <td>
                       <div className="acct-name">{a.name}</div>
-                      <div className="acct-sub">{a.segment} · day {day} of {a.onboarding.plannedGoLiveDay}</div>
+                      <div className="acct-sub">{a.segment} · day {day}, go-live planned day {a.onboarding.plannedGoLiveDay}{day > a.onboarding.plannedGoLiveDay ? ` (${day - a.onboarding.plannedGoLiveDay} days past)` : ''}</div>
                     </td>
                     <td className="right num">{fmtMoney(a.arr)}</td>
                     <td className="small">{a.onboardingSpecialist}</td>
                     <td><MiniBar value={done} max={ms.length} label={`${done}/${ms.length}`} width={70} /></td>
                     <td><Pill tone={ONB_TONE[a.onboarding.status]}>{a.onboarding.status}</Pill></td>
                     <td className="small">
-                      {a.onboarding.stallReason ?? (next ? `${next.name}, ${fmtRelDays(a.closeDay + next.plannedDay)}` : 'Go-live')}
+                      {a.onboarding.stallReason ?? (!next ? 'Go-live' : next.status === 'Late' ? `${next.name} ${day - next.plannedDay} days late (stalls at 14)` : `${next.name}, ${fmtRelDays(a.closeDay + next.plannedDay)}`)}
                     </td>
                   </tr>
                 )
@@ -272,47 +277,32 @@ function OnboardingProjects() {
           </table>
         </div>
       )}
+      {live.length > problems.length && (
+        <button className="link-btn" style={{ marginTop: 8 }} onClick={() => setShowAll((x) => !x)} aria-expanded={showAll}>
+          {showAll ? 'Show only stalled and slipping' : `Show all ${live.length}, including ${live.length - problems.length} on track`}
+        </button>
+      )}
     </Card>
   )
 }
 
 function PromisesCard() {
   const { accounts } = useAppState()
-  const xs = M.activeAccounts(accounts).filter((a) => a.promises.some((p) => p.status === 'Overdue'))
+  // Promises more than a year overdue are no longer active work: count them, don't list them.
+  const recent = (p: Account['promises'][number]) => p.status === 'Overdue' && p.dueDay >= -365
+  const xs = M.activeAccounts(accounts).filter((a) => a.promises.some(recent))
+  const stale = M.activeAccounts(accounts).filter((a) => a.promises.some((p) => p.status === 'Overdue' && p.dueDay < -365) && !a.promises.some(recent))
   return (
-    <Card title="Overdue promises" sub={`Commitments made during the sale that are past due: ${plural(xs.length, 'account')}, ${fmtMoney(M.totalArr(xs))} ARR`}>
+    <Card
+      title="Overdue promises"
+      sub={`Commitments made during the sale, due in the last 12 months and still not delivered: ${plural(xs.length, 'account')}, ${fmtMoney(M.totalArr(xs))} ARR.${stale.length ? ` ${plural(stale.length, 'more account')} only have promises over a year late; close those out with the customer.` : ''}`}
+    >
       <AccountTable
         accounts={xs}
         limit={10}
         noteLabel="Overdue"
-        note={(a) => a.promises.filter((p) => p.status === 'Overdue').map((p) => `${p.text} (due ${fmtDate(p.dueDay)})`).join('; ')}
+        note={(a) => a.promises.filter(recent).map((p) => `${p.text} (due ${fmtDate(p.dueDay)})`).join('; ')}
       />
     </Card>
-  )
-}
-
-/** Leadership version of "does a complete handoff matter?": two numbers, no table. */
-function HandoffProof() {
-  const { accounts } = useAppState()
-  const o = M.outcomeByHandoffQuality(accounts)
-  return (
-    <Card title="Why complete handoffs matter" sub={`${o.complete.accounts} accounts with both handoffs complete, against ${o.incomplete.accounts} with something missing`}>
-      <div className="grid grid-2">
-        <ProofStat label="At risk 90 days after go-live" good={o.complete.atRiskAt90} bad={o.incomplete.atRiskAt90} fmt={(v) => fmtPct(v)} />
-        <ProofStat label="Median time to value" good={o.complete.medianTtv} bad={o.incomplete.medianTtv} fmt={(v) => `${v} days`} />
-      </div>
-    </Card>
-  )
-}
-
-function ProofStat({ label, good, bad, fmt }: { label: string; good: number; bad: number; fmt: (v: number) => string }) {
-  return (
-    <div className="proof-stat">
-      <div className="tile-label">{label}</div>
-      <div className="proof-row">
-        <span><span className="tile-value num">{fmt(good)}</span> <span className="muted small">complete handoff</span></span>
-        <span><span className="tile-value num danger">{fmt(bad)}</span> <span className="muted small">incomplete</span></span>
-      </div>
-    </div>
   )
 }

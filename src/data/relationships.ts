@@ -3,6 +3,9 @@
 // sentiment and stakeholder health parts, so this agrees with the rest of the account panel.
 import { SIGNALS, type Account } from './generate.ts'
 import { activityFor } from './activity.ts'
+import { responsesFor, type NpsBand } from './voc.ts'
+
+const NPS_SENTIMENT: Record<NpsBand, Sentiment> = { Promoter: 'Positive', Passive: 'Neutral', Detractor: 'Negative' }
 
 export type ContactRole = 'Champion' | 'Exec sponsor' | 'Admin' | 'Power user'
 export type Sentiment = 'Positive' | 'Neutral' | 'Negative' | 'Unknown'
@@ -71,6 +74,17 @@ export function contactsFor(a: Account): Contact[] {
       name: `${pick(FIRST)} ${pick(LAST)}`, role: 'Power user', title: pick(TITLES['Power user']),
       sentiment: band(s + (r() - 0.4) * 24), lastTouchDays: touched ? Math.min(170, a.lastTouchDays + 5 + Math.floor(r() * 60)) : null,
     })
+  }
+  // What someone told us beats the estimate. A survey answer in the last 90 days sets their sentiment; an older
+  // one (90–180 days) only keeps the estimate from contradicting it (a detractor never reads Positive, a
+  // promoter never Negative).
+  const said = responsesFor(a).filter((x) => x.day >= -180).sort((x, y) => y.day - x.day)
+  for (const c of out) {
+    const last = said.find((x) => x.who === c.name)
+    if (!last) continue
+    if (last.day >= -90) c.sentiment = NPS_SENTIMENT[last.band]
+    else if (last.band === 'Detractor' && c.sentiment === 'Positive') c.sentiment = 'Neutral'
+    else if (last.band === 'Promoter' && c.sentiment === 'Negative') c.sentiment = 'Neutral'
   }
   return out
 }
