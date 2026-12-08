@@ -21,6 +21,8 @@ const VIEWS: Record<TabId, ComponentType> = {
   renewals: view(() => import('./views/Renewals.tsx'), 'RenewalsView'),
   expansion: view(() => import('./views/Expansion.tsx'), 'ExpansionView'),
   accounts: view(() => import('./views/Accounts.tsx'), 'AccountsView'),
+  feedback: view(() => import('./views/Feedback.tsx'), 'FeedbackView'),
+  billing: view(() => import('./views/Billing.tsx'), 'BillingView'),
   about: view(() => import('./views/About.tsx'), 'AboutView'),
 }
 
@@ -35,6 +37,8 @@ const TAB_QUESTION: Record<Persona, Record<Exclude<TabId, 'about'>, string>> = {
     renewals: 'What renews soon, what is at risk, and does the forecast hold?',
     expansion: 'Where will growth come from?',
     accounts: 'How big is the book, what renews when, and where is growth? Open any account.',
+    feedback: 'What are customers asking for, and how much ARR is behind each ask?',
+    billing: 'Which invoices are overdue, and which ones touch a renewal or a risky account?',
   },
   csm: {
     overview: 'My book: what needs doing today?',
@@ -45,6 +49,8 @@ const TAB_QUESTION: Record<Persona, Record<Exclude<TabId, 'about'>, string>> = {
     renewals: 'My book: what renews soon, and is my call right?',
     expansion: 'My book: where can I grow ARR?',
     accounts: 'My book: find any account.',
+    feedback: 'My book: what are my customers asking for?',
+    billing: 'My book: which of my customers are late paying?',
   },
 }
 

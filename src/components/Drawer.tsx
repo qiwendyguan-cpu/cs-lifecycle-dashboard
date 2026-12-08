@@ -19,6 +19,7 @@ import { SuccessPlanSection } from './SuccessPlan.tsx'
 import { ContractSection } from './ContractSection.tsx'
 import { applyEdits, EDITS_KEY, type EditStore } from '../data/edits.ts'
 import { EditableField, ReadOnlyField } from './Editable.tsx'
+import { QbrPrep } from './Qbr.tsx'
 
 export function Drawer() {
   const { drawer, back, closeDrawer } = useAppState()
@@ -159,6 +160,7 @@ function HandoffChecklist({ h, items, title }: { h: Handoff | null; items: reado
 export function AccountPanel({ a }: { a: Account }) {
   const [edits] = useLocalState<EditStore>(EDITS_KEY, {})
   const [calls, setCalls] = useCallOverrides()
+  const { openView } = useAppState()
   const signals = SIGNALS.filter((s) => s.accountId === a.id)
   const [touches] = useLocalState<Touches>(TOUCHES_KEY, {})
   const open =signals.filter((s) => s.status === 'Open' || s.status === 'Responded').sort((x, y) => x.dueDay - y.dueDay)
@@ -199,6 +201,11 @@ export function AccountPanel({ a }: { a: Account }) {
 
   return (
     <>
+      {a.stage !== 'Churned' && (
+        <div>
+          <button className="btn" onClick={() => openView({ title: `QBR prep: ${a.name}`, subtitle: `${a.champion} · CSM ${a.csm}`, body: () => <QbrPrep a={a} /> })}>Prepare QBR</button>
+        </div>
+      )}
       <div className="small muted">Click a field marked ✎ to edit it; it writes back to Salesforce (hover for the field). Saved in this browser in the demo.</div>
       <dl className="kv">
         {a.forecast && (

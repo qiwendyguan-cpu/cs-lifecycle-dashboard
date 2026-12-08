@@ -1,0 +1,64 @@
+// Billing and collections: overdue invoices by age. Finance owns the outreach; the CS manager
+// needs to see it, especially where an overdue invoice meets a renewal or a risky account.
+import { BUCKETS, overdueInvoices, type Invoice } from '../data/invoices.ts'
+import * as M from '../data/metrics.ts'
+import { useAppState } from '../state.tsx'
+import { fmtMoney, fmtRelDays, plural } from '../format.ts'
+import { BarList, Card, Pill, Tile } from '../components/ui.tsx'
+
+export function BillingView() {
+  const { accounts, openAccount, openList } = useAppState()
+  const inv = overdueInvoices(accounts)
+  const total = inv.reduce((s, x) => s + x.amount, 0)
+  const csm = inv.filter((x) => x.csmNeeded)
+  const atRenewal = inv.filter((x) => x.account.renewalDay !== null && x.account.renewalDay <= M.RENEWAL_WINDOW)
+  const risky = inv.filter((x) => M.isAtRisk(x.account))
+  const list = (title: string, xs: Invoice[]) => openList({ title, keepOrder: true, accounts: xs.map((x) => x.account), note: (a) => { const x = xs.find((i) => i.account === a)!; return `${x.number} · ${fmtMoney(x.amount)} · ${x.daysPastDue} days late · ${x.stage}` } })
+  const byBucket = BUCKETS.map((b) => { const xs = inv.filter((x) => x.bucket === b); return { b, xs, amount: xs.reduce((s, x) => s + x.amount, 0) } })
+  return (
+    <div className="stack">
+      <div className="tiles">
+        <Tile label="Overdue" value={fmtMoney(total)} foot={`${plural(inv.length, 'invoice')}, oldest first`} onClick={() => list('Overdue invoices', inv)} />
+        <Tile label="Needs the CSM" value={csm.length} foot={`${fmtMoney(csm.reduce((s, x) => s + x.amount, 0))} · over 30 days, Finance has asked for help`} danger={csm.length > 0} onClick={() => list('Over 30 days: CSM help needed', csm)} />
+        <Tile label="Renewing in 120 days" value={atRenewal.length} foot="Overdue now and up for renewal: settle it before the renewal call" onClick={() => list('Overdue and renewing in 120 days', atRenewal)} />
+        <Tile label="Also at risk" value={risky.length} foot="Overdue on an account already at risk: often a sign they are leaving" onClick={() => list('Overdue and at risk', risky)} />
+      </div>
+      <div className="grid grid-2">
+        <Card title="By age" sub="Overdue amount by days past due. Click an age to see the invoices." table={{ head: ['Age', 'Invoices', 'Amount'], rows: byBucket.map((r) => [r.b, r.xs.length, fmtMoney(r.amount)]) }}>
+          <BarList rows={byBucket.map((r) => ({ label: <button className="link-btn" onClick={() => list(`Overdue ${r.b}`, r.xs)}>{r.b} ({r.xs.length})</button>, value: r.amount }))} max={Math.max(1, ...byBucket.map((r) => r.amount))} format={fmtMoney} color="var(--series-2)" />
+        </Card>
+        <Card title="Who does what" sub="Finance owns collections. The CSM steps in when it touches the relationship.">
+          <ol className="process" style={{ gridTemplateColumns: '1fr' }}>
+            <li><b>1–14 days · Finance</b><span>Automated reminder from billing.</span></li>
+            <li><b>15–30 days · Finance</b><span>Second reminder; Finance checks the PO and billing contact are right.</span></li>
+            <li><b>31–60 days · Finance + CSM</b><span>Finance calls accounts payable; the CSM asks the champion whether something is wrong (budget, dispute, or a sign of churn). Raises a Late payment signal.</span></li>
+            <li><b>60+ days · Finance, CSM and AE</b><span>Escalation; holds on new orders and expansion until settled.</span></li>
+          </ol>
+        </Card>
+      </div>
+      <Card title="Overdue invoices" sub={`${plural(inv.length, 'invoice')}, oldest first. Click a row to open the account.`}>
+        {inv.length === 0 ? <div className="empty">No overdue invoices for this filter.</div> : (
+          <div className="table-wrap">
+            <table className="data">
+              <thead><tr><th>Account</th><th>Invoice</th><th className="right">Amount</th><th>Late</th><th>Finance owner · status</th><th>Also</th></tr></thead>
+              <tbody>
+                {inv.map((x) => (
+                  <tr key={x.number} className="clickable" tabIndex={0} onClick={() => openAccount(x.account.id)} onKeyDown={(e) => (e.key === 'Enter' || e.key === ' ') && (e.preventDefault(), openAccount(x.account.id))}>
+                    <td><div className="acct-name">{x.account.name}</div><div className="acct-sub">{x.account.csm}</div></td>
+                    <td className="small">{x.number}</td>
+                    <td className="right num">{fmtMoney(x.amount)}</td>
+                    <td><Pill tone={x.daysPastDue > 60 ? 'critical' : x.daysPastDue > 30 ? 'serious' : 'warning'}>{x.daysPastDue} days</Pill></td>
+                    <td className="small">{x.owner} · {x.stage}</td>
+                    <td className="small">
+                      {[x.account.renewalDay !== null && x.account.renewalDay <= M.RENEWAL_WINDOW ? `renews ${fmtRelDays(x.account.renewalDay)}` : null, M.isAtRisk(x.account) ? 'at risk' : null].filter(Boolean).join(' · ') || '—'}
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        )}
+      </Card>
+    </div>
+  )
+}

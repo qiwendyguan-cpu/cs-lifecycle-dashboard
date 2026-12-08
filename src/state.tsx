@@ -18,6 +18,8 @@ export const TABS = [
   { id: 'renewals', label: 'Renewals' },
   { id: 'expansion', label: 'Expansion' },
   { id: 'accounts', label: 'Accounts' },
+  { id: 'feedback', label: 'Feedback' },
+  { id: 'billing', label: 'Billing' },
   { id: 'about', label: 'About' },
 ] as const
 export type TabId = (typeof TABS)[number]['id']
@@ -27,7 +29,7 @@ export type TabId = (typeof TABS)[number]['id']
 export const TOP_TABS: { id: TabId; label: string; views: TabId[] }[] = [
   { id: 'overview', label: 'Overview', views: ['overview'] },
   { id: 'handoff', label: 'Handoff & Onboarding', views: ['handoff'] },
-  { id: 'accounts', label: 'Accounts', views: ['accounts', 'health', 'signals', 'adoption', 'renewals', 'expansion'] },
+  { id: 'accounts', label: 'Accounts', views: ['accounts', 'health', 'signals', 'adoption', 'renewals', 'expansion', 'feedback', 'billing'] },
 ]
 export const SUB_TABS: { id: TabId; label: string }[] = [
   { id: 'accounts', label: 'All accounts' },
@@ -36,6 +38,8 @@ export const SUB_TABS: { id: TabId; label: string }[] = [
   { id: 'adoption', label: 'Adoption' },
   { id: 'renewals', label: 'Renewals' },
   { id: 'expansion', label: 'Expansion' },
+  { id: 'feedback', label: 'Feedback' },
+  { id: 'billing', label: 'Billing' },
 ]
 /** The top tab a view sits under (null for About, reached from the footer). */
 export const topOf = (t: TabId) => TOP_TABS.find((x) => x.views.includes(t))?.id ?? null

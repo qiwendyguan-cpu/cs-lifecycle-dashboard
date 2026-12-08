@@ -445,3 +445,5 @@ table.data tr.clickable:focus-visible { outline: 2px solid var(--series-1); outl
 .edit-form .input { min-width: 0; flex: 1 1 140px; }
 .edit-meta code { font-size: 11px; }
 .hub-note { display: block; margin-top: 4px; font-size: 13px; color: var(--text-2); }
+.forecast-cats { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin-top: 10px; }
+.qbr ul { margin: 4px 0 0; padding-left: 18px; font-size: 14px; } .qbr textarea { width: 100%; margin-top: 4px; font: inherit; }
