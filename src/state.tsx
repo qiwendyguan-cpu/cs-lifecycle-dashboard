@@ -2,6 +2,7 @@
 // shared as a link (e.g. #/handoff?persona=manager&segment=SMB). The account drawer is
 // in-memory only.
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
+import { applyEdits, EDITS_KEY, type EditStore } from './data/edits.ts'
 import { ACCOUNTS, SIGNALS, CSMS, type Account, type Segment, type Region, type Signal } from './data/generate.ts'
 import { useLocalState } from './localState.ts'
 
@@ -193,6 +194,8 @@ export function StateProvider({ children }: { children: ReactNode }) {
     })
   }, [closeThen])
 
+  // Inline edits made in this browser (forecast, champion, sponsor) apply everywhere.
+  const [edits] = useLocalState<EditStore>(EDITS_KEY, {})
   const accounts = useMemo(
     () =>
       ACCOUNTS.filter(
@@ -200,8 +203,8 @@ export function StateProvider({ children }: { children: ReactNode }) {
           (filters.segment === 'All' || a.segment === filters.segment) &&
           (filters.region === 'All' || a.region === filters.region) &&
           (filters.csm === 'All' || a.csm === filters.csm),
-      ),
-    [filters.segment, filters.region, filters.csm],
+      ).map((a) => applyEdits(a, edits[a.id])),
+    [filters.segment, filters.region, filters.csm, edits],
   )
   // An outcome recorded in this browser (Saved, Lost, Resolved) closes the signal everywhere: feed, tiles,
   // counts and the work queue all read this one list.

@@ -16,9 +16,12 @@ import { BarList, HealthPill, Pill, forecastTone, healthTone } from './ui.tsx'
 import { ForecastCallSection } from './ForecastCall.tsx'
 import { SuccessPlanSection } from './SuccessPlan.tsx'
 import { ContractSection } from './ContractSection.tsx'
+import { applyEdits, EDITS_KEY, type EditStore } from '../data/edits.ts'
+import { EditableField, ReadOnlyField } from './Editable.tsx'
 
 export function Drawer() {
   const { drawer, back, closeDrawer } = useAppState()
+  const [edits] = useLocalState<EditStore>(EDITS_KEY, {})
   const top = drawer.at(-1)
   const ref = useRef<HTMLDivElement>(null)
   const open = !!top
@@ -54,7 +57,8 @@ export function Drawer() {
   }, [top, closeDrawer])
 
   if (!top) return null
-  const account = top.kind === 'account' ? ACCOUNT_BY_ID.get(top.id) : undefined
+  const raw = top.kind === 'account' ? ACCOUNT_BY_ID.get(top.id) : undefined
+  const account = raw && applyEdits(raw, edits[raw.id])
 
   return (
     <>
@@ -152,6 +156,7 @@ function HandoffChecklist({ h, items, title }: { h: Handoff | null; items: reado
 }
 
 export function AccountPanel({ a }: { a: Account }) {
+  const [edits] = useLocalState<EditStore>(EDITS_KEY, {})
   const signals = SIGNALS.filter((s) => s.accountId === a.id)
   const [touches] = useLocalState<Touches>(TOUCHES_KEY, {})
   const open =signals.filter((s) => s.status === 'Open' || s.status === 'Responded').sort((x, y) => x.dueDay - y.dueDay)
@@ -192,10 +197,15 @@ export function AccountPanel({ a }: { a: Account }) {
 
   return (
     <>
+      <div className="small muted">Click a field marked ✎ to edit it; it writes back to Salesforce (hover for the field). Saved in this browser in the demo.</div>
       <dl className="kv">
-        <div><dt>ARR</dt><dd className="num">{fmtMoney(a.arr)}</dd></div>
-        <div><dt>Active seats</dt><dd className="num">{a.activeSeats} of {a.seats} ({fmtPct(utilization(a))}){a.activeSeats > a.seats && <div><Pill tone="serious" dot={false}>Over licence: true-up due</Pill></div>}</dd></div>
-        <div><dt>Renewal</dt><dd>{fmtDate(a.renewalDay)}</dd></div>
+        {a.forecast && <EditableField id={a.id} field="forecast" label="Renewal forecast" value={a.forecast} options={['Committed', 'Likely', 'At risk', 'Churn expected']} />}
+        {a.stage !== 'Churned' && <EditableField id={a.id} field="nextStep" label="Next step" value={edits[a.id]?.nextStep ?? ''} placeholder="Add a next step" />}
+        <EditableField id={a.id} field="champion" label="Champion" value={a.champion} />
+        <EditableField id={a.id} field="sponsor" label="Exec sponsor" value={a.sponsor ?? ''} placeholder="Name the exec sponsor" />
+        <ReadOnlyField label="ARR" source="arr"><span className="num">{fmtMoney(a.arr)}</span></ReadOnlyField>
+        <ReadOnlyField label="Active seats" source="seats"><span className="num">{a.activeSeats} of {a.seats} ({fmtPct(utilization(a))})</span>{a.activeSeats > a.seats && <div><Pill tone="serious" dot={false}>Over licence: true-up due</Pill></div>}</ReadOnlyField>
+        <ReadOnlyField label="Renewal" source="renewal">{fmtDate(a.renewalDay)}</ReadOnlyField>
         <div><dt>Coverage</dt><dd>{a.coverage}</dd></div>
         <div><dt>Last CSM touch</dt><dd>{touches[a.id] ? 'Today (you logged it)' : `${a.lastTouchDays} days ago`}</dd></div>
         <div><dt>NPS</dt><dd>{a.nps ?? '—'}</dd></div>

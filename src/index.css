@@ -436,3 +436,12 @@ table.data tr.clickable:focus-visible { outline: 2px solid var(--series-1); outl
 .flow-stage-head { display: flex; gap: 10px; align-items: flex-start; margin-bottom: 8px; }
 .flow-stage-n { width: 22px; height: 22px; flex: none; border-radius: 50%; background: var(--neutral-bg); display: grid; place-items: center; font-size: 12px; font-weight: 600; }
 .model-switch { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 14px; }
+
+/* ---------- inline editing ---------- */
+.edit-value { display: inline-flex; align-items: center; gap: 6px; max-width: 100%; padding: 2px 6px; margin-left: -6px; border: 0.5px dashed transparent; border-radius: 6px; background: transparent; font: inherit; color: inherit; text-align: left; cursor: text; }
+.edit-value:hover, .edit-value:focus-visible { border-color: var(--border-strong); background: var(--hover); }
+.edit-pencil { color: var(--text-3); font-size: 12px; }
+.edit-form { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
+.edit-form .input { min-width: 0; flex: 1 1 140px; }
+.edit-meta code { font-size: 11px; }
+.hub-note { display: block; margin-top: 4px; font-size: 13px; color: var(--text-2); }
