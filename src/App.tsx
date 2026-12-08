@@ -1,6 +1,6 @@
 import { lazy, Suspense, type ComponentType, type KeyboardEvent } from 'react'
 import { StateProvider, useAppState, TABS, PERIODS, type Persona, type TabId } from './state.tsx'
-import { AS_OF, CSMS, HEAD_OF_CS, CS_MANAGER } from './data/generate.ts'
+import { AS_OF, CSMS, CS_MANAGER } from './data/generate.ts'
 import { Segmented, Select } from './components/ui.tsx'
 import { Drawer } from './components/Drawer.tsx'
 import { Overview } from './views/Overview.tsx'
@@ -22,8 +22,7 @@ const VIEWS: Record<TabId, ComponentType> = {
 }
 
 const PERSONA_NOTE: Record<Persona, string> = {
-  leadership: `Head of CS view (${HEAD_OF_CS}): are we keeping and growing revenue, and are handoffs getting better?`,
-  manager: `CS Manager view (${CS_MANAGER}): which CSMs, senders, and accounts need help this week?`,
+  manager: `CS manager view (${CS_MANAGER}): are we keeping revenue, and which CSMs and accounts need help this week?`,
   csm: 'My book: what needs doing today.',
 }
 
@@ -49,7 +48,6 @@ function Shell() {
           value={filters.persona}
           onChange={(persona) => setFilters({ persona })}
           options={[
-            { value: 'leadership', label: 'Leadership' },
             { value: 'manager', label: 'CS manager' },
             { value: 'csm', label: 'My book' },
           ]}

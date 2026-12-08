@@ -19,23 +19,19 @@ const CP_TONE: Record<Checkpoint['status'], Tone> = { Done: 'good', 'Done late':
 const CP_NAME: Record<Checkpoint['t'], string> = { 120: 'Value review', 90: 'Exec sponsor', 60: 'Proposal', 30: 'Signature' }
 
 export function RenewalsView() {
-  const { accounts, filters, openList } = useAppState()
-  const lead = filters.persona === 'leadership'
+  const { accounts, openList } = useAppState()
   const now = M.retentionAt(accounts, 24)
   const before = M.retentionAt(accounts, 21)
   const fc = M.renewalForecast(accounts, 180)
   const upcoming = M.activeAccounts(accounts).filter((a) => a.renewalDay !== null && a.renewalDay <= 180 && a.forecast)
   const trend = M.retentionTrend(accounts)
   const byMonth = M.renewalsByMonth(accounts)
-  const checkpointRate = M.checkpointOnTime(accounts)
 
   return (
     <div className="stack">
       <div className="tiles">
         <Tile label="GRR (last 12 months)" value={fmtPct(now.grr, 1)} foot={<Delta value={(now.grr - before.grr) * 100} suffix="vs 3 months ago" />} />
         <Tile label="NRR (last 12 months)" value={fmtPct(now.nrr, 1)} foot={<Delta value={(now.nrr - before.nrr) * 100} suffix="vs 3 months ago" />} />
-        <Tile label="Logo churn" value={fmtPct(M.logoChurn(accounts), 1)} foot="Customers 12 months ago who left" />
-        {!lead && (
           <Tile
             label="Renewing, next 180 days"
             value={fmtMoney(fc.renewing)}
@@ -49,9 +45,7 @@ export function RenewalsView() {
               })
             }
           />
-        )}
         <Tile label="Risk-adjusted forecast" value={fmtMoney(fc.riskAdjusted)} foot={`${fmtPct(M.ratio(fc.riskAdjusted, fc.renewing))} of ${fmtMoney(fc.renewing)} renewing in 180 days`} />
-        {!lead && <Tile label="Checkpoints on time" value={fmtPct(checkpointRate)} foot="Renewal checkpoints done by their date" />}
       </div>
 
       <Card
@@ -83,12 +77,10 @@ export function RenewalsView() {
         />
       </Card>
 
-      {!lead && (
-        <div className="grid grid-2">
-          <CheckpointCard />
-          <ChurnCard />
-        </div>
-      )}
+      <div className="grid grid-2">
+        <CheckpointCard />
+        <ChurnCard />
+      </div>
     </div>
   )
 }
@@ -99,7 +91,7 @@ function CheckpointCard() {
     .filter((a) => a.renewalDay !== null && a.renewalDay >= 0 && a.renewalDay <= 120 && a.checkpoints.length)
     .sort((a, b) => a.renewalDay! - b.renewalDay!)
   return (
-    <Card title="Renewal checkpoints" sub={`${plural(rows.length, 'renewal')} in the next 120 days, soonest first. Value review at 120 days out, exec sponsor at 90, proposal at 60, signature at 30.`}>
+    <Card title="Renewal checkpoints" sub={`${plural(rows.length, 'renewal')} in the next 120 days, soonest first; ${fmtPct(M.checkpointOnTime(accounts))} of past checkpoints done on time. Value review at 120 days out, exec sponsor at 90, proposal at 60, signature at 30.`}>
       {rows.length === 0 ? (
         <div className="empty">No renewals in the next 120 days for this filter.</div>
       ) : (
@@ -149,7 +141,7 @@ function ChurnCard() {
   return (
     <Card
       title="Why customers left"
-      sub={`Churned in the last 12 months: ${plural(churned.length, 'account')}, ${fmtMoney(M.sum(rows.map((r) => r.arr)))} ARR lost. Click a reason to see the accounts.`}
+      sub={`Churned in the last 12 months: ${plural(churned.length, 'account')} (${fmtPct(M.logoChurn(accounts), 1)} logo churn), ${fmtMoney(M.sum(rows.map((r) => r.arr)))} ARR lost. Click a reason to see the accounts.`}
       table={{ head: ['Reason', 'Accounts', 'ARR lost'], rows: rows.map((r) => [r.reason, r.accounts, fmtMoney(r.arr)]) }}
     >
       {rows.length === 0 ? (

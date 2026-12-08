@@ -14,8 +14,7 @@ const oppNote = (a: Account) =>
     : 'No open opportunity'
 
 export function ExpansionView() {
-  const { accounts, filters, openList } = useAppState()
-  const lead = filters.persona === 'leadership'
+  const { accounts, openList } = useAppState()
   const bridge = M.arrBridge(accounts)
   const pipe = M.expansionPipeline(accounts)
   const stages = M.pipelineByStage(accounts)
@@ -29,7 +28,6 @@ export function ExpansionView() {
     <div className="stack">
       <div className="tiles">
         <Tile label="Expansion ARR (12 months)" value={fmtMoney(bridge.expansion)} foot={`${fmtPct(M.ratio(bridge.expansion, bridge.start), 1)} of starting ARR`} />
-        {!lead && <Tile label="Contraction and churn" value={fmtMoney(bridge.contraction + bridge.churn)} foot="Lost from existing customers" />}
         <Tile
           label="Open pipeline"
           value={fmtMoney(pipe.total)}
@@ -37,14 +35,12 @@ export function ExpansionView() {
           onClick={() => openList({ title: 'Accounts with open expansion', accounts: withOpps, note: oppNote })}
         />
         <Tile label="CSM-sourced" value={fmtPct(M.ratio(csmSourced, pipe.total))} foot={`${fmtMoney(csmSourced)} of pipeline`} />
-        {!lead && (
           <Tile
             label="Near cap, no opportunity"
             value={capNoOpp.length}
             foot="90%+ seats active, nothing open"
             onClick={() => openList({ title: 'Near license cap with no opportunity', subtitle: 'Expansion conversations nobody has started', accounts: capNoOpp, note: (a) => `${fmtPct(M.utilization(a))} of ${a.seats} seats active` })}
           />
-        )}
       </div>
 
       <Card
@@ -75,8 +71,6 @@ export function ExpansionView() {
         />
       </Card>
 
-      {!lead && (
-        <>
           <div className="grid grid-2">
             <Card
               title="Pipeline by stage"
@@ -103,8 +97,6 @@ export function ExpansionView() {
               note={(a) => `${a.activeSeats} of ${a.seats} seats · ${oppNote(a)}`}
             />
           </Card>
-        </>
-      )}
     </div>
   )
 }

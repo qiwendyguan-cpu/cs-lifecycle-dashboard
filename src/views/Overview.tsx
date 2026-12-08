@@ -1,4 +1,3 @@
-import { useMemo } from 'react'
 import { CSMS, HANDOFF_A_ITEMS, HANDOFF_B_ITEMS, type Account, type Handoff, type Stage } from '../data/generate.ts'
 import * as M from '../data/metrics.ts'
 import { useAppState } from '../state.tsx'
@@ -15,16 +14,20 @@ export function Overview() {
   const { filters } = useAppState()
   return (
     <div className="stack">
-      {filters.persona === 'csm' ? <MyBook /> : <LeadershipTiles />}
-      {filters.persona === 'csm' ? null : filters.persona === 'manager' ? <ManagerBody /> : <LeadershipBody />}
+      {filters.persona === 'csm' ? <MyBook /> : (
+        <>
+          <HeadlineTiles />
+          <ManagerBody />
+        </>
+      )}
     </div>
   )
 }
 
 // ---------------------------------------------------------------------------------------------
-// Leadership and Manager share the six headline tiles (SPEC §11)
+// Manager: four headline numbers first (the Head of CS read), then who needs help, then detail
 
-function LeadershipTiles() {
+function HeadlineTiles() {
   const { accounts, filters, openList } = useAppState()
   const p = filters.period
   const active = M.activeAccounts(accounts)
@@ -34,17 +37,12 @@ function LeadershipTiles() {
   const atRisk = active.filter(M.isAtRisk)
   const ttvNow = M.medianTtvBetween(accounts, -p, 1)
   const ttvPrev = M.medianTtvBetween(accounts, -2 * p, -p)
-  const handoffNow = M.completeHandoffRateBetween(accounts, -p, 1)
-  const handoffPrev = M.completeHandoffRateBetween(accounts, -2 * p, -p)
-  const pipeline = M.expansionPipeline(accounts)
-  const lead = filters.persona === 'leadership' // leadership keeps 4 tiles; managers also see pipeline and handoffs
 
   const baseAccounts = accounts.filter((a) => a.arrHistory[12] > 0)
   const changeNote = (a: Account) => {
     const d = a.arrHistory[24] - a.arrHistory[12]
     return d === 0 ? 'No change' : `${d > 0 ? '+' : '−'}${fmtMoney(Math.abs(d))} (${fmtMoney(a.arrHistory[12])} → ${fmtMoney(a.arrHistory[24])})`
   }
-  const windowHandoffs = M.handoffsInWindow(accounts, p).filter((x) => x.handoff.completeness < 1)
 
   return (
     <div className="tiles">
@@ -101,45 +99,6 @@ function LeadershipTiles() {
           })
         }
       />
-      {!lead && (
-      <>
-      <Tile
-        label="Expansion pipeline"
-        value={fmtMoney(pipeline.total)}
-        foot={`${plural(pipeline.count, 'open opportunity', 'open opportunities')}`}
-        onClick={() =>
-          openList({
-            title: 'Expansion pipeline',
-            accounts: active.filter((a) => a.opportunities.length),
-            note: (a) => a.opportunities.map((o) => `${o.type} · ${fmtMoney(o.amount)} · ${o.source}`).join('; '),
-          })
-        }
-      />
-      <Tile
-        label="Complete handoffs"
-        value={handoffNow.n ? fmtPct(handoffNow.rate) : '—'}
-        foot={
-          handoffPrev.n && handoffNow.n ? (
-            <Delta value={(handoffNow.rate - handoffPrev.rate) * 100} suffix="vs prior period" />
-          ) : (
-            `${plural(handoffNow.n, 'handoff')} in period`
-          )
-        }
-        onClick={() =>
-          openList({
-            title: 'Incomplete handoffs',
-            subtitle: `Handoffs accepted in the last ${p} days with required items missing`,
-            accounts: [...new Set(windowHandoffs.map((x) => x.account))],
-            note: (a) =>
-              windowHandoffs
-                .filter((x) => x.account === a)
-                .map((x) => `${x.handoff.kind}: missing ${missingItems(x.handoff).join(', ').toLowerCase()}`)
-                .join('; '),
-          })
-        }
-      />
-      </>
-      )}
     </div>
   )
 }
@@ -251,16 +210,7 @@ function NeedsAttention({ overdueOnly = false }: { overdueOnly?: boolean }) {
   )
 }
 
-function LeadershipBody() {
-  return (
-    <>
-      <Journey />
-      <TopAtRisk />
-    </>
-  )
-}
-
-/** Leadership sees only the five largest at-risk accounts and whether someone is acting on each. */
+/** The five largest at-risk accounts and whether someone is acting on each. */
 function TopAtRisk() {
   const { accounts, signals, setTab } = useAppState()
   const atRisk = M.activeAccounts(accounts).filter(M.isAtRisk)
@@ -276,34 +226,11 @@ function TopAtRisk() {
 }
 
 // ---------------------------------------------------------------------------------------------
-// CS Manager: team comparison, handoff quality by sender, capacity (SPEC §10)
+// Manager body: the team, what is overdue, the largest at-risk accounts, then the journey
 
 function ManagerBody() {
-  const { accounts, signals, filters, setFilters, openList } = useAppState()
-  const p = filters.period
+  const { accounts, signals, filters, setFilters } = useAppState()
   const books = M.csmBooks(accounts, signals).filter((b) => filters.csm === 'All' || b.csm === filters.csm)
-  const senders = useMemo(() => {
-    const hs = M.handoffsInWindow(accounts, Math.max(p, 90))
-    const bySender = new Map<string, { role: string; items: typeof hs }>()
-    for (const x of hs) {
-      const role = x.handoff.kind === 'A' ? 'Account Executive' : 'Onboarding Specialist'
-      if (!bySender.has(x.handoff.sender)) bySender.set(x.handoff.sender, { role, items: [] })
-      bySender.get(x.handoff.sender)!.items.push(x)
-    }
-    return [...bySender.entries()]
-      .map(([sender, { role, items }]) => {
-        const counts = new Map<string, number>()
-        for (const x of items) for (const m of missingItems(x.handoff)) counts.set(m, (counts.get(m) ?? 0) + 1)
-        const top = [...counts.entries()].sort((a, b) => b[1] - a[1])[0]
-        return {
-          sender, role, items,
-          complete: items.filter((x) => x.handoff.completeness === 1).length / items.length,
-          topMissing: top ? `${top[0]} (${top[1]})` : 'nothing',
-        }
-      })
-      .sort((a, b) => a.complete - b.complete)
-  }, [accounts, p])
-  const senderWindow = Math.max(p, 90)
 
   return (
     <>
@@ -351,41 +278,10 @@ function ManagerBody() {
       </Card>
 
       <div className="grid grid-2">
-        <Card
-          title="Handoff quality by sender"
-          sub={`Last ${senderWindow} days · lowest completion first. Click a sender for their incomplete handoffs.`}
-          table={{ head: ['Sender', 'Role', 'Handoffs', 'Complete', 'Most often missing'], rows: senders.map((s) => [s.sender, s.role, s.items.length, fmtPct(s.complete), s.topMissing]) }}
-        >
-          <div className="rows">
-            {senders.map((s) => (
-              <button
-                className="row"
-                key={s.sender}
-                onClick={() =>
-                  openList({
-                    title: `Incomplete handoffs from ${s.sender}`,
-                    subtitle: `${s.role} · last ${senderWindow} days`,
-                    accounts: s.items.filter((x) => x.handoff.completeness < 1).map((x) => x.account),
-                    note: (a) => {
-                      const x = s.items.find((i) => i.account === a)!
-                      return `Missing: ${missingItems(x.handoff).join(', ').toLowerCase()}`
-                    },
-                  })
-                }
-              >
-                <div className="row-main">
-                  <div className="row-title">{s.sender}</div>
-                  <div className="row-meta">{s.role} · {plural(s.items.length, 'handoff')} · most often missing: {s.topMissing}</div>
-                </div>
-                <div className="row-end">
-                  <MiniBar value={s.complete} label={fmtPct(s.complete)} color={s.complete < 0.5 ? 'var(--serious)' : 'var(--series-1)'} />
-                </div>
-              </button>
-            ))}
-          </div>
-        </Card>
         <NeedsAttention overdueOnly />
+        <TopAtRisk />
       </div>
+      <Journey />
     </>
   )
 }

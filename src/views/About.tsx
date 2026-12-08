@@ -40,7 +40,7 @@ const STATS = [
 
 const SOURCES = ['CRM', 'Product analytics', 'Help desk', 'Billing', 'Call recorder']
 const ENGINE = ['Handoff records (A and B)', 'Health score', 'Risk signals with owners']
-const OUTPUTS = ['Leadership view', 'CS manager view', 'My book (each CSM)']
+const OUTPUTS = ['CS manager view', 'My book (each CSM)']
 
 const BUILD: { n: number; name: string; what: string; tab: TabId }[] = [
   { n: 1, name: 'Unified data model', what: 'One record per account from five sources', tab: 'accounts' },
@@ -141,7 +141,7 @@ export function AboutView() {
 
       <Card title="How to read it in a minute">
         <ul className="plain">
-          <li><strong>Pick a view at the top right.</strong> Leadership shows only revenue and risk. CS manager adds the team, the handoff senders and the signals to chase. My book is one CSM’s to-do list.</li>
+          <li><strong>Pick a view at the top right.</strong> CS manager is the Head of CS reviewing every CSM’s book: each tab opens with at most four headline numbers, then who needs help, then the detail. My book is one CSM’s to-do list.</li>
           <li><strong>Tabs follow the customer journey</strong>, left to right: handoff and onboarding, adoption, health, risk signals, renewals, expansion.</li>
           <li><strong>Every number opens the accounts behind it</strong>, every chart has a Table button, and any account name opens its full record.</li>
           <li><strong>Filters apply to everything.</strong> Period sets the comparison window for the headline numbers.</li>

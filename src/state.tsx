@@ -4,7 +4,9 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useState, type ReactNode } from 'react'
 import { ACCOUNTS, SIGNALS, CSMS, type Account, type Segment, type Region, type Signal } from './data/generate.ts'
 
-export type Persona = 'leadership' | 'manager' | 'csm'
+// Two views: the CS manager (who is also the Head of CS at this size) reviews every CSM's book;
+// My book is one CSM's day. Old "leadership" links open the manager view.
+export type Persona = 'manager' | 'csm'
 export const TABS = [
   { id: 'overview', label: 'Overview' },
   { id: 'handoff', label: 'Handoff and onboarding' },
@@ -27,7 +29,7 @@ export interface Filters {
   csm: string // 'All' or a CSM name; required for the My book persona
   period: Period
 }
-const DEFAULTS: Filters = { persona: 'leadership', segment: 'All', region: 'All', csm: 'All', period: 90 }
+const DEFAULTS: Filters = { persona: 'manager', segment: 'All', region: 'All', csm: 'All', period: 90 }
 export const DEFAULT_CSM = CSMS[0].name
 
 function readHash(): { tab: TabId; filters: Filters } {
@@ -35,7 +37,7 @@ function readHash(): { tab: TabId; filters: Filters } {
   const [path, query = ''] = raw.split('?')
   const p = new URLSearchParams(query)
   const tab = (TABS.some((t) => t.id === path) ? path : 'overview') as TabId
-  const persona = (['leadership', 'manager', 'csm'].includes(p.get('persona') ?? '') ? p.get('persona') : DEFAULTS.persona) as Persona
+  const persona: Persona = p.get('persona') === 'csm' ? 'csm' : 'manager'
   const period = Number(p.get('period'))
   let csm = p.get('csm') ?? 'All'
   if (csm !== 'All' && !CSMS.some((c) => c.name === csm)) csm = 'All'

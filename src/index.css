@@ -238,9 +238,6 @@ button.row:hover { background: var(--hover); }
   .gate { width: auto; flex-direction: row; justify-content: flex-start; gap: 6px; padding: 6px 12px; }
 }
 
-/* leadership proof stat: two numbers side by side */
-.proof-stat { display: flex; flex-direction: column; gap: 4px; }
-.proof-row { display: flex; flex-wrap: wrap; gap: 8px 28px; align-items: baseline; }
 
 /* ---------- about ---------- */
 .about .lead { font-size: 15px; line-height: 1.6; max-width: 72ch; margin: 0 0 10px; }

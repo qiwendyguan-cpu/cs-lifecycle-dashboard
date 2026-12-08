@@ -23,8 +23,7 @@ const moveNote = (a: Account) => {
 }
 
 export function HealthView() {
-  const { accounts, filters, openList } = useAppState()
-  const lead = filters.persona === 'leadership'
+  const { accounts, openList } = useAppState()
   const live = M.activeAccounts(accounts)
   const trend = M.healthTrend(accounts)
   const avg = Math.round(M.ratio(M.sum(live.map((a) => a.health)), live.length))
@@ -44,69 +43,45 @@ export function HealthView() {
       table={{ head: ['Week', 'Healthy', 'Watch', 'At risk'], rows: trend.map((t) => [t.week, t.Healthy, t.Watch, t['At risk']]) }}
     >
       <HealthTrendChart data={trend} />
-      {lead && <ScoreCheck />}
+      <ScoreCheck />
+      {partial.length > 0 && (
+        <div className="small muted">
+          {plural(partial.length, 'account')} scored with a missing data source:{' '}
+          <button
+            type="button"
+            className="link-btn"
+            onClick={() => openList({ title: 'Scored on partial data', subtitle: 'One data source was missing; the score uses the remaining parts, reweighted', accounts: partial })}
+          >
+            see which
+          </button>
+          .
+        </div>
+      )}
     </Card>
   )
-
-  if (lead) {
-    return (
-      <div className="stack">
-        <div className="tiles">
-          <Tile
-            label="Healthy (70+), share of ARR"
-            value={fmtPct(M.ratio(M.totalArr(healthy), M.totalArr(live)))}
-            foot={`${plural(healthy.length, 'account')}`}
-            onClick={() => openList({ title: 'Healthy accounts', subtitle: 'Health score 70 or above', accounts: healthy })}
-          />
-          <Tile
-            label="ARR with health under 50"
-            value={fmtMoney(M.totalArr(atRisk))}
-            danger
-            foot={plural(atRisk.length, 'account')}
-            onClick={() => openList({ title: 'At-risk accounts', subtitle: 'Health score under 50', accounts: atRisk, note: (a) => `Weakest: ${weakestPart(a)}` })}
-          />
-          <Tile
-            label="Newly under 50"
-            value={fmtMoney(M.totalArr(newlyRed))}
-            foot={`${plural(newlyRed.length, 'account')} crossed under 50 in 4 weeks`}
-            onClick={() => openList({ title: 'Newly at risk', subtitle: 'Were 50 or above 4 weeks ago, under 50 now', accounts: newlyRed, note: moveNote })}
-          />
-        </div>
-        {trendCard}
-      </div>
-    )
-  }
 
   return (
     <div className="stack">
       <div className="tiles">
         <Tile label="Average health" value={avg} foot={<Delta value={avg - avg4w} suffix="vs 4 weeks ago" />} />
         <Tile
-          label="Healthy (70+), share of accounts"
-          value={fmtPct(M.ratio(healthy.length, live.length))}
+          label="Healthy (70+), share of ARR"
+          value={fmtPct(M.ratio(M.totalArr(healthy), M.totalArr(live)))}
           foot={plural(healthy.length, 'account')}
           onClick={() => openList({ title: 'Healthy accounts', subtitle: 'Health score 70 or above', accounts: healthy })}
         />
         <Tile
-          label="At risk (under 50)"
-          value={fmtPct(M.ratio(atRisk.length, live.length))}
+          label="ARR with health under 50"
+          value={fmtMoney(M.totalArr(atRisk))}
           danger
           foot={plural(atRisk.length, 'account')}
-          onClick={() => openList({ title: 'At-risk accounts', subtitle: 'Health score under 50', accounts: atRisk, note: (a) => `Weakest: ${weakestPart(a)}` })}
+          onClick={() => openList({ title: 'Health under 50', subtitle: 'Health score under 50', accounts: atRisk, note: (a) => `Weakest: ${weakestPart(a)}` })}
         />
         <Tile
-          label="Newly at risk"
-          value={newlyRed.length}
-          foot="Crossed under 50 in the last 4 weeks"
-          onClick={() => openList({ title: 'Newly at risk', subtitle: 'Were 50 or above 4 weeks ago, under 50 now', accounts: newlyRed, note: moveNote })}
-        />
-        <Tile
-          label="Partial data"
-          value={partial.length}
-          foot="Scored with a missing source"
-          onClick={() =>
-            openList({ title: 'Scored on partial data', subtitle: 'One data source was missing; the score uses the remaining parts, reweighted', accounts: partial })
-          }
+          label="Newly under 50"
+          value={fmtMoney(M.totalArr(newlyRed))}
+          foot={`${plural(newlyRed.length, 'account')} crossed under 50 in 4 weeks`}
+          onClick={() => openList({ title: 'Newly under 50', subtitle: 'Were 50 or above 4 weeks ago, under 50 now', accounts: newlyRed, note: moveNote })}
         />
       </div>
 

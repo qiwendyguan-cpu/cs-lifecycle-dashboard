@@ -35,7 +35,7 @@ Eleven criteria, weighted by how much they matter to a startup CS team of 5–10
 | C6 | **Renewals and expansion** | 10 | Renewal calendar, risk-adjusted forecast, CSM forecast call vs system call, checkpoints, ARR bridge, expansion pipeline with signals |
 | C7 | **Relationships and engagement** | 8 | Stakeholder map with roles, coverage (champion, sponsor, users), champion-change alerts, sentiment trend, last meaningful touch |
 | C8 | **Voice of the customer and outcomes** | 6 | NPS or CSAT trend with comments, detractor follow-up closed in a set time, and a success plan with the customer's goals and progress |
-| C9 | **Leadership analytics** | 10 | GRR, NRR, ARR at risk and forecast against a benchmark, retention by cohort or segment, drill-down to accounts. Kept minimal (see the leadership rule in SPEC §10). |
+| C9 | **Leadership analytics** | 10 | GRR, NRR, ARR at risk and forecast against a benchmark, retention by cohort or segment, drill-down to accounts. Read in one minute from the headline row of each tab (SPEC §10). |
 | C10 | **Segments and scaled CS** | 5 | Coverage model by segment (high-touch vs tech-touch), with tech-touch program reach and outcomes |
 | C11 | **Trust and usability** | 5 | Definitions on hand, data freshness per source, explainable numbers, fast, accessible, works on phones |
 
@@ -105,7 +105,7 @@ Graded by the UX designer judge. Each item is scored 0–4; **usability score = 
 
 | # | Item | What a 4 looks like |
 |---|---|---|
-| U1 | **Time to answer** | Each persona's key question is answered on the first screen or in one click (Leadership: "are we keeping revenue?"; Manager: "who needs help this week?"; CSM: "which account needs me most today?") |
+| U1 | **Time to answer** | Each persona's key question is answered on the first screen or in one click (CS manager: "are we keeping revenue, and who needs help this week?"; CSM: "which account needs me most today?") |
 | U2 | **Hierarchy and density** | The most important number or item is the most prominent; nothing competes with it; whitespace separates groups |
 | U3 | **Consistency** | The same pattern means the same thing on every tab: tiles, tables, pills, drill-downs, colors |
 | U4 | **State and feedback** | It is always clear what is selected, filtered, done, snoozed, loading or empty, and what a click will do |
@@ -119,11 +119,11 @@ Graded by the UX designer judge. Each item is scored 0–4; **usability score = 
 | **CS Ops lead** | C1–C11 | Score 0–4 for each criterion with evidence; this is the main total |
 | **UX designer** | U1–U6 | Score 0–4 for each item with evidence; the usability floor |
 | **Front-line CSM** | My book, the account panel, signals | "Could I do my job in this tomorrow?" (yes / not yet), a 1–5 rating, and the top frictions |
-| **Head of CS** | Leadership view on every tab | Pass or fail against the leadership rule (SPEC §10) for each tab, "can I read the business in one minute?" 1–5, anything to cut |
+| **Head of CS** | The headline row of every CS manager tab | Pass or fail against the headline rule (SPEC §10) for each tab, "can I read the business in one minute?" 1–5, anything to cut |
 
 **When they judge**
 - **Full panel:** at the baseline and at the end of each round. Each judge is a separate agent that sees only the running app, the source and its own part of this rubric, not the builder's reasoning or scores.
-- **Each step:** the builder's own grade and the automated checks, plus the Head of CS judge whenever a step touches a leadership view.
+- **Each step:** the builder's own grade and the automated checks, plus the Head of CS judge whenever a step changes a headline row.
 
 **Keep rule:** a change is kept only if the CS Ops total rises, the usability score does not drop, and no judge reports a regression in their area. If the end-of-round panel finds a regression, it is fixed or the step is reverted before anything goes to `main`.
 
@@ -140,7 +140,7 @@ Each step:
 7. **Log** the step in the table below and commit.
 
 **Guardrails**
-- Leadership views stay minimal (SPEC §10). New detail goes to the CS manager or My book views.
+- Every tab opens with at most 4 headline numbers (SPEC §10); detail goes below them. Two views only: CS manager and My book (Leadership merged into CS manager on 7 Dec 2026).
 - The site stays static. Actions such as "mark done" or "log a note" are saved in the visitor's browser only, and the page says so.
 - Version 2 items (AI briefs, automated outreach) stay out unless a step is about scoping them.
 - Nothing merges to `main` without approval.
@@ -157,6 +157,8 @@ Each step:
 | 5 | C8 | Quarterly NPS replies with comments (latest = NPS on the record), shown in the activity history; manager Health tab "Customer feedback (NPS)": NPS this quarter vs last, trend by quarter with table, detractors followed up within 72 hours, latest detractor comments with follow-up status | 1 → 3 | 69.5 | Yes |
 | 6 | C2 | Account panel: "Why it moved in 4 weeks" splits the change across the six parts (weighted part changes sum to the real change); CSM read (Healthy, Concerned, At risk) shown beside the system score, blended in place of survey sentiment, with a flag when they disagree (browser only). Segment weights and signal decay left out on purpose: they would change every score | 2 → 3 | 72.5 | Yes |
 | 7 | Guardrail, U | Fixes from the baseline judges' notes: leadership Overview back to 4 tiles (pipeline and handoff tiles are manager only), leadership Renewals back to 2 charts (churn card is manager only), leadership Accounts shows the 10 largest accounts with a link to the manager view, the account panel closes on tab or persona change, "Healthy (70+)" tiles say whether they count ARR or accounts | — | 72.5 | Yes |
+| R1 | — | End-of-round panel (§3b) | — | 65.5 (usability 62.5) | — |
+| 8 | U1, U2, C9 | Round 2 starts. Leadership merged into the CS manager view (two views: CS manager and My book; old links open the manager view). Every tab opens with exactly 4 headline tiles: Overview drops the pipeline and handoff tiles (shown on their own tabs) and the duplicate sender card, and puts Needs attention beside the largest at-risk accounts under the Team table; Renewals moves logo churn and checkpoints on time into their cards; Signals leads with ARR with an overdue signal and drops "ARR covered"; Health states ARR, not account shares; Adoption gets a 13-week utilization trend; Handoff folds acceptance and kickoff times into one tile | U2 2 → 3 (target) | 65.5 | Yes |
 
 ## Sources
 
