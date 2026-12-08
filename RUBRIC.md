@@ -219,6 +219,19 @@ User-requested: journey back on Overview; All accounts tiles back to Active ARR 
 
 Keep rule: CS Ops up 2.8 and the CSM improved, but usability fell 4 and the Head of CS regressed. The changes were the user's call. The Head of CS's Expansion fail comes directly from moving near licence cap to the bottom, as requested.
 
+## 3l. Round 13: fixes for round 12 (8 Dec 2026, commit f191a05)
+
+Most urgent this week moved up on Overview; short tile labels; panel forecast labelled "System forecast"; lists before charts on Billing and Health; Renewals second tile row turned into chips; Adoption down to 4 numbers with one level bar; About page updated.
+
+| Judge | Round 12 | Round 13 | Notes (round 13) |
+|---|---|---|---|
+| CS Ops lead | 94.3 | 87.3 | C1, C5, C7, C8, C11 at 3; C10 at 2. Flags: Saltmarsh Labs "last touch 3 days ago" vs no conversations in 180 days, and health/sentiment history from before it signed; Oakhurst price-lock promise both overdue and kept; Lumenfield engagement −97; Feedback blockers 45 vs tile 43 |
+| UX designer | 71 | 71 | U2 still 2 (tiles wrap at ~800px, tall at-risk rows). Also: "Priority 266" unexplained; ▼ means better in one tile and worse in another; sub-tabs look like filter chips; tiles fill the phone screen |
+| Front-line CSM | Yes for triage and call prep (4, 5, 4, 4) | Yes, with some gaps (4, 5, 4, 4) | Wants: one row per account in Today's work, manager analytics hidden in My book, last-touch column and saved views, labelled playbook checkboxes, CSM call shown before system forecast |
+| Head of CS | 3/5, 5 fail | 4/5, 0 fail | All pages pass. Wants a quarter renewal/GRR forecast vs target and trends for billing overdue and "Not adopted". Cross-tab mismatches: "Renewing in 120 days" means two things; 30-day vs this-month renewals; 3 vs 4 in handoff; 302 vs 262 accounts |
+
+Keep rule: the Head of CS fixes landed (5 fails to 0) and usability and the CSM held. CS Ops fell 7, beyond the ±4 spread; most deductions cite data contradictions inside the account panel, which the round 13 layout changes did not touch, so a re-check is needed before reading it as a regression.
+
 ## 4. Usability scorecard
 
 Graded by the UX designer judge. Each item is scored 0–4; **usability score = average × 25** (out of 100). It works as a floor: no step may lower it.
@@ -298,6 +311,7 @@ Each step:
 | 22 | C2, C4, C6, C11, U3, U4 | Round 10: one signal state everywhere; unanswered vs under way counts; composite score back-tested by band; outcome confirmation and timeline undo; notice deadlines list; "lower, better" deltas; over-licence flag; early-read health before go-live; My book scope label | Round 9 panel (§3i) | 94.0 (usability 75) | Yes: targets met |
 | 23 | C5, C6, C9, U1, U3, U4 | Round 11 (user-requested): 3 tabs + sub-tabs, Back fixed, per-CSM retention, renewals by person, search; handoff workflow; seat and usage adoption; inline edits; Feedback, Billing, QBR prep, forecast drill | User request (§3j) | 91.5 (usability 75) | Kept (user's call); Head of CS 2 fails to fix |
 | 24 | C4, C5, C8, U1, U2 | Round 12 (user-requested): journey on Overview, All accounts tiles restored, Health & risk merged, coverage and digital programs removed, Handoff trimmed, Adoption time range, Feedback summaries editable, shorter lists | User request (§3k) | 94.3 (usability 71) | Kept (user's call); usability and Head of CS down |
+| 25 | U1, U2, C9, C11 | Round 13: urgent work up on Overview, short tile labels, system forecast labelled, lists before charts, Renewals chips, Adoption 4 numbers, About updated | Head of CS and UX flags (§3k) | 87.3 (usability 71) | Kept: Head of CS 5 fails to 0; CS Ops down 7 on panel data contradictions |
 
 ## Sources
 
