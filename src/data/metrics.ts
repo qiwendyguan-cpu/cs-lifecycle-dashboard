@@ -222,6 +222,22 @@ export function healthBacktest(accts: Account[]) {
   }
 }
 
+/** The composite score back-tested: renewals in the last 12 months grouped by the health band 90 days
+ *  before. A score worth trusting renews far more Healthy accounts than Poor ones. */
+export function healthBandBacktest(accts: Account[]) {
+  const events = accts.flatMap((a) => a.renewals.filter((r) => r.day >= -365 && r.day <= 0 && r.scoreAt90 !== null))
+  return (['Healthy', 'Watch', 'Poor'] as const).map((band) => {
+    const xs = events.filter((e) => healthBand(e.scoreAt90!) === band)
+    const before = sum(xs.map((e) => e.arrBefore))
+    return {
+      band,
+      renewals: xs.length,
+      kept: ratio(xs.filter((e) => e.outcome === 'Renewed' || e.outcome === 'Expanded').length, xs.length),
+      grr: ratio(sum(xs.map((e) => Math.min(e.arrAfter, e.arrBefore))), before),
+    }
+  })
+}
+
 // ---------- risk signals ----------
 export const isOverdue = (s: Signal) => s.status === 'Open' && s.dueDay < 0
 export function signalStats(signals: Signal[], accts: Account[]) {

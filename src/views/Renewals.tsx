@@ -11,6 +11,32 @@ import { RetentionChart, StackedBars } from '../components/charts.tsx'
 import { AccountTable } from '../components/AccountTable.tsx'
 import { ForecastCallCard } from '../components/ForecastCall.tsx'
 import { CoverageModelCard, RetentionCutsCard } from '../components/ScaledCs.tsx'
+import { NOTICE_DAYS, contractFor } from '../data/contract.ts'
+
+/** Notice deadlines (RUBRIC C6): the last day a customer can say no reaches past the 120-day renewal
+ *  window, so a renewal can be decided before it shows up in the window. */
+function NoticeCard() {
+  const { accounts } = useAppState()
+  const xs = M.activeAccounts(accounts)
+    .filter((a) => { const n = contractFor(a).noticeDay; return n !== null && n >= 0 && n <= 90 })
+    .sort((a, b) => contractFor(a).noticeDay! - contractFor(b).noticeDay!)
+  const risky = xs.filter((a) => a.forecast === 'At risk' || a.forecast === 'Churn expected')
+  return (
+    <Card
+      title="Notice deadlines in the next 90 days"
+      sub={`The last day the customer can give notice is ${NOTICE_DAYS} days before renewal, so it comes before the renewal date. ${plural(xs.length, 'account')}, ${fmtMoney(M.totalArr(xs))}; ${risky.length} of them at risk or expected to churn. Soonest first.`}
+    >
+      <AccountTable
+        accounts={xs}
+        limit={8}
+        compact
+        defaultSort="given"
+        noteLabel="Notice deadline"
+        note={(a) => { const c = contractFor(a); return `${fmtRelDays(c.noticeDay!)} · ${c.autoRenew ? 'renews automatically unless they give notice' : 'needs a signature'}${a.forecast ? ` · ${a.forecast.toLowerCase()}` : ''}` }}
+      />
+    </Card>
+  )
+}
 
 /** Median for private B2B SaaS companies (SaaS Capital, 2025). Sources are listed on the About tab. */
 const BENCHMARK = { NRR: 101, GRR: 91, source: 'SaaS Capital 2025' }
@@ -85,6 +111,8 @@ export function RenewalsView() {
       </div>
 
       <ForecastCallCard />
+
+      <NoticeCard />
 
       <Card
         title="Renewals by month"

@@ -165,12 +165,30 @@ function PartsCard() {
 function BacktestCard() {
   const { accounts } = useAppState()
   const bt = M.healthBacktest(accounts)
+  const bands = M.healthBandBacktest(accounts)
   return (
     <Card
       title="Does it predict? Back-test"
-      sub={`Renewals in the last 12 months: how often each signal was red 90 days before. ${bt.lost} lost or downsold, ${bt.kept} renewed or expanded.`}
-      table={{ head: ['Signal', 'Red before a loss', 'Red before a renewal'], rows: bt.rows.map((r) => [r.signal, fmtPct(r.lost), fmtPct(r.kept)]) }}
+      sub={`Renewals in the last 12 months (${bt.lost} lost or downsold, ${bt.kept} renewed or expanded): first the whole score, then each signal, as they stood 90 days before.`}
+      table={{ head: ['Score or signal 90 days before', 'Renewals', 'Kept (renewed or expanded)', 'GRR', 'Red before a loss', 'Red before a renewal'], rows: [...bands.map((b) => [`Score: ${b.band}`, b.renewals, fmtPct(b.kept), fmtPct(b.grr), '', '']), ...bt.rows.map((r) => [r.signal, '', '', '', fmtPct(r.lost), fmtPct(r.kept)])] }}
     >
+      <div className="table-wrap" style={{ marginBottom: 14 }}>
+        <table className="data">
+          <thead>
+            <tr><th>Score band 90 days before</th><th className="right">Renewals</th><th className="right">Kept</th><th className="right">GRR</th></tr>
+          </thead>
+          <tbody>
+            {bands.map((b) => (
+              <tr key={b.band}>
+                <td><Pill tone={b.band === 'Healthy' ? 'good' : b.band === 'Watch' ? 'warning' : 'critical'}>{b.band}</Pill></td>
+                <td className="right num">{b.renewals}</td>
+                <td className="right num">{b.renewals ? fmtPct(b.kept) : '—'}</td>
+                <td className="right num">{b.renewals ? fmtPct(b.grr) : '—'}</td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
       <Legend items={[{ label: 'Before a loss or downsell', color: 'var(--series-2)' }, { label: 'Before a renewal', color: 'var(--series-1)' }]} />
       {bt.lost + bt.kept === 0 ? (
         <div className="empty">No renewals in the last 12 months for this filter.</div>

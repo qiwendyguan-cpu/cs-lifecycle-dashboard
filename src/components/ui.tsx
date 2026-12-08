@@ -35,9 +35,11 @@ export function Delta({ value, unit = 'pts', goodWhen = 'up', suffix }: { value:
   return (
     <span className={cls}>
       <span aria-hidden="true">{arrow} </span>
-      {rounded > 0 ? '+' : rounded < 0 ? '−' : ''}
+      {/* For lower-is-better numbers a down arrow is good news, so say "lower"/"higher" in words, not a sign. */}
+      {goodWhen === 'down' ? '' : rounded > 0 ? '+' : rounded < 0 ? '−' : ''}
       {Math.abs(rounded).toFixed(1)} {unit}
-      {rounded !== 0 && <span> {good ? 'better' : 'worse'}</span>}
+      {goodWhen === 'down' && rounded !== 0 && (rounded < 0 ? ' lower' : ' higher')}
+      {rounded !== 0 && <span>{goodWhen === 'down' ? ', ' : ' '}{good ? 'better' : 'worse'}</span>}
       {suffix && <span className="muted"> {suffix}</span>}
     </span>
   )

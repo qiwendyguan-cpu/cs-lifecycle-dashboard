@@ -20,8 +20,15 @@ export function AccountsView() {
   const [stage, setStage] = useState<Stage | 'All'>('All')
 
   const openByAccount = useMemo(() => {
-    const m = new Map<string, number>()
-    for (const s of signals) if (s.status === 'Open') m.set(s.accountId, (m.get(s.accountId) ?? 0) + 1)
+    // Same split as the account panel: waiting for a first answer, or answered with the playbook under way.
+    const m = new Map<string, { open: number; working: number }>()
+    for (const s of signals) {
+      if (s.status !== 'Open' && s.status !== 'Responded') continue
+      const c = m.get(s.accountId) ?? { open: 0, working: 0 }
+      if (s.status === 'Open') c.open++
+      else c.working++
+      m.set(s.accountId, c)
+    }
     return m
   }, [signals])
 
@@ -39,8 +46,8 @@ export function AccountsView() {
 
   const note = (a: Account) => {
     if (a.stage === 'Churned') return `Churned: ${a.churnReason ?? 'reason not recorded'}`
-    const n = openByAccount.get(a.id) ?? 0
-    return [a.industry, a.forecast ? `forecast ${a.forecast.toLowerCase()}` : null, n ? plural(n, 'open signal') : null].filter(Boolean).join(' · ')
+    const c = openByAccount.get(a.id)
+    return [a.industry, a.forecast ? `forecast ${a.forecast.toLowerCase()}` : null, c?.open ? plural(c.open, 'signal') + ' unanswered' : null, c?.working ? `${c.working} under way` : null].filter(Boolean).join(' · ')
   }
 
   const live = M.activeAccounts(accounts)

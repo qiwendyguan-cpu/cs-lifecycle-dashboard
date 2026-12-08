@@ -401,3 +401,5 @@ table.data tr.clickable:focus-visible { outline: 2px solid var(--series-1); outl
 .how-ranked summary { cursor: pointer; min-height: 24px; display: inline-flex; align-items: center; }
 .outcome-ask { grid-column: 2 / -1; display: flex; flex-wrap: wrap; gap: 6px; align-items: center; padding: 8px 10px; background: var(--surface-2, rgba(0,0,0,0.04)); border-radius: 6px; }
 @media (max-width: 600px) { .outcome-ask { grid-column: 1 / -1; } .why-rank { text-align: left; } }
+.chip-static { cursor: default; background: var(--surface-2, transparent); }
+.chip-static:hover { background: var(--surface-2, transparent); }

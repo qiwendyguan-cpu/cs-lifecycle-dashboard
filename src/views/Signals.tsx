@@ -28,13 +28,13 @@ export function SignalsView() {
           label="Overdue signals"
           value={overdue.length}
           danger={overdue.length > 0}
-          foot={`Past the response deadline, on ${plural(overdueAccts.length, 'account')} (${fmtMoney(M.totalArr(overdueAccts))} ARR)`}
+          foot={`Past the response deadline, on ${plural(overdueAccts.length, 'account')} worth ${fmtMoney(M.totalArr(overdueAccts))}`}
           onClick={() => openList({ title: 'Overdue signals', subtitle: 'Past the response deadline with no answer', accounts: overdueAccts, note: (a) => noteFor(a.id, overdue) })}
         />
         <Tile
-          label="Open signals"
+          label="Unanswered signals"
           value={stats.open}
-          foot={`On ${plural(new Set(open.map((s) => s.accountId)).size, 'account')}`}
+          foot={`On ${plural(new Set(open.map((s) => s.accountId)).size, 'account')} · ${signals.filter((s) => s.status === 'Responded').length} more answered and under way`}
           onClick={() => openList({ title: 'Accounts with open signals', subtitle: 'Not yet answered', accounts: accountsOf(open), note: (a) => noteFor(a.id, open) })}
         />
         <Tile

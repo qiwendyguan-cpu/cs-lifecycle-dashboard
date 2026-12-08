@@ -194,7 +194,7 @@ export function AccountPanel({ a }: { a: Account }) {
     <>
       <dl className="kv">
         <div><dt>ARR</dt><dd className="num">{fmtMoney(a.arr)}</dd></div>
-        <div><dt>Active seats</dt><dd className="num">{a.activeSeats} of {a.seats} ({fmtPct(utilization(a))})</dd></div>
+        <div><dt>Active seats</dt><dd className="num">{a.activeSeats} of {a.seats} ({fmtPct(utilization(a))}){a.activeSeats > a.seats && <div><Pill tone="serious" dot={false}>Over licence: true-up due</Pill></div>}</dd></div>
         <div><dt>Renewal</dt><dd>{fmtDate(a.renewalDay)}</dd></div>
         <div><dt>Coverage</dt><dd>{a.coverage}</dd></div>
         <div><dt>Last CSM touch</dt><dd>{touches[a.id] ? 'Today (you logged it)' : `${a.lastTouchDays} days ago`}</dd></div>
@@ -206,7 +206,14 @@ export function AccountPanel({ a }: { a: Account }) {
       {a.stage !== 'Churned' && <ContractSection a={a} />}
 
       <div className="section">
-        <h3>Risk signals in progress</h3>
+        <h3>
+          Risk signals in progress
+          {open.length > 0 && (
+            <span className="small muted" style={{ fontWeight: 400 }}>
+              {' '}· {open.filter((s) => s.status === 'Open').length} unanswered, {open.filter((s) => s.status === 'Responded').length} under way
+            </span>
+          )}
+        </h3>
         {open.length ? (
           <div className="plays">
             {open.map((s) => <SignalPlaybook key={s.id} s={s} a={a} />)}
@@ -265,7 +272,10 @@ export function AccountPanel({ a }: { a: Account }) {
 
       {a.stage !== 'Churned' && (
         <div className="section">
-          <h3>Health score: {a.health}</h3>
+          <h3>
+            Health score: {a.health}
+            {a.onboarding.status !== 'Live' && <span className="small muted" style={{ fontWeight: 400 }}> · early read: not live yet, so it leans on onboarding promises</span>}
+          </h3>
           <div style={{ display: 'flex', gap: 24, flexWrap: 'wrap', alignItems: 'flex-start' }}>
             <div style={{ flex: '1 1 260px' }}>
               <BarList

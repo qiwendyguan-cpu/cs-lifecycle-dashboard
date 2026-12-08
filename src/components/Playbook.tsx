@@ -43,6 +43,7 @@ export function SignalPlaybook({ s, a }: { s: Signal; a: Account }) {
   const [plays, setPlays] = usePlays()
   const [open, setOpen] = useState(s.status === 'Open')
   const [editing, setEditing] = useState(false)
+  const [confirming, setConfirming] = useState<Outcome | null>(null) // outcome chosen with steps still open
   const [, setNotes] = useLocalState<Note[]>(`notes:${a.id}`, [])
   const { done, total, steps, outcome } = playProgress(s, plays)
   const d = signalDeadline(s)
@@ -54,7 +55,10 @@ export function SignalPlaybook({ s, a }: { s: Signal; a: Account }) {
     const doing = !steps[i]
     update({ steps: steps.map((v, j) => (j === i ? !v : v)) })
     // A finished step goes on the account's activity timeline, so the record shows what was done and by whom.
-    if (doing) setNotes((prev) => [...prev, { text: `${s.type} playbook: ${PLAYBOOKS[s.type][i].text} (${ownerOf(i)})`, at: Date.now(), kind: 'Note' }])
+    const text = `${s.type} playbook: ${PLAYBOOKS[s.type][i].text}`
+    if (doing) setNotes((prev) => [...prev, { text: `${text} (${ownerOf(i)})`, at: Date.now(), kind: 'Note' }])
+    // Unticking takes the step back off the timeline.
+    else setNotes((prev) => { const j = prev.map((n) => n.text.startsWith(text)).lastIndexOf(true); return j < 0 ? prev : prev.filter((_, k) => k !== j) })
   }
   const setOwner = (i: number, name: string) => update({ owners: { ...plays[s.id]?.owners, [i]: name } })
   const setDue = (i: number, day: number) => update({ due: { ...plays[s.id]?.due, [i]: day } })
@@ -120,13 +124,16 @@ export function SignalPlaybook({ s, a }: { s: Signal; a: Account }) {
             ) : (
               <>
                 <span className="small muted">Record the outcome:</span>
-                {save ? (
+                {confirming ? (
                   <>
-                    <button className="btn" onClick={() => update({ outcome: 'Saved' })}>Saved</button>
-                    <button className="btn" onClick={() => update({ outcome: 'Lost' })}>Lost</button>
+                    <span className="small">Only {done} of {total} steps are ticked. Record “{confirming}” anyway?</span>
+                    <button className="btn" onClick={() => { update({ outcome: confirming }); setConfirming(null) }}>Yes, record it</button>
+                    <button className="link-btn" onClick={() => setConfirming(null)}>Cancel</button>
                   </>
                 ) : (
-                  <button className="btn" onClick={() => update({ outcome: 'Resolved' })}>Resolved</button>
+                  (save ? (['Saved', 'Lost'] as Outcome[]) : (['Resolved'] as Outcome[])).map((o) => (
+                    <button key={o} className="btn" onClick={() => (done < total ? setConfirming(o) : update({ outcome: o }))}>{o}</button>
+                  ))
                 )}
               </>
             )}

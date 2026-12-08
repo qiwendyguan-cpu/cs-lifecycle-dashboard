@@ -187,6 +187,7 @@ export interface RenewalEvent {
   arrBefore: number
   arrAfter: number
   redAt90: string[] // back-test: signals that were red 90 days before this renewal
+  scoreAt90: number | null // back-test: the composite health score 90 days before (last 12 months only)
 }
 
 export interface Opportunity {
@@ -568,9 +569,14 @@ function generate(): { accounts: Account[]; signals: Signal[] } {
                 ? { 'Usage drop >25%': 0.68, 'Champion change': 0.44, 'Late payment': 0.27, 'Open P1 escalation': 0.33, 'Utilization <40%': 0.52, 'Logins down (logins only)': 0.34 }
                 : { 'Usage drop >25%': 0.11, 'Champion change': 0.08, 'Late payment': 0.06, 'Open P1 escalation': 0.09, 'Utilization <40%': 0.14, 'Logins down (logins only)': 0.26 }
               for (const [k, v] of Object.entries(p)) if (chance(v)) red.push(k)
-              renewals.push({ day: monthStartDay(m), outcome, first: monthsIn === termMonths, arrBefore: before, arrAfter: arr, redAt90: red })
+              // The composite score 90 days out, rebuilt from the same red signals and account quality (no new draws).
+              const PENALTY: Record<string, number> = { 'Usage drop >25%': 14, 'Utilization <40%': 9, 'Champion change': 10, 'Open P1 escalation': 8, 'Late payment': 7, 'Logins down (logins only)': 2 }
+              // Plus a fixed per-account spread of ±14 points: real scores are noisy, so the bands overlap.
+              const spread = ((Math.round(arr0) * 7 + m * 13 + Math.round(before)) % 29) - 14
+              const scoreAt90 = clamp(Math.round(74 + 7 * qEff + spread - red.reduce((s, k) => s + PENALTY[k], 0) * 0.8), 5, 98)
+              renewals.push({ day: monthStartDay(m), outcome, first: monthsIn === termMonths, arrBefore: before, arrAfter: arr, redAt90: red, scoreAt90 })
             } else if (monthsIn === termMonths) {
-              renewals.push({ day: monthStartDay(m), outcome, first: true, arrBefore: before, arrAfter: arr, redAt90: [] })
+              renewals.push({ day: monthStartDay(m), outcome, first: true, arrBefore: before, arrAfter: arr, redAt90: [], scoreAt90: null })
             }
           } else if (chance(clamp(0.034 + 0.015 * qEff, 0, 0.08))) {
             arr = round500(arr * between(1.06, 1.22)) // mid-term expansion
@@ -581,7 +587,7 @@ function generate(): { accounts: Account[]; signals: Signal[] } {
       // First renewals that happened before the history window (needed for first-renewal churn by handoff quality)
       if (startM < 0 && -startM >= termMonths && !renewals.some((r) => r.first)) {
         // The account is still in the book inside the window, so its first renewal was kept
-        renewals.unshift({ day: closeDay + Math.round(termMonths * DAYS_PER_MONTH), outcome: 'Renewed', first: true, arrBefore: arr0, arrAfter: arr0, redAt90: [] })
+        renewals.unshift({ day: closeDay + Math.round(termMonths * DAYS_PER_MONTH), outcome: 'Renewed', first: true, arrBefore: arr0, arrAfter: arr0, redAt90: [], scoreAt90: null })
       }
       const churned = churnDay !== null
       const current = history[24]

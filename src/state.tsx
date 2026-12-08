@@ -3,6 +3,7 @@
 // in-memory only.
 import { createContext, useCallback, useContext, useEffect, useMemo, useState, type ReactNode } from 'react'
 import { ACCOUNTS, SIGNALS, CSMS, type Account, type Segment, type Region, type Signal } from './data/generate.ts'
+import { useLocalState } from './localState.ts'
 
 // Two views: the CS manager (who is also the Head of CS at this size) reviews every CSM's book;
 // My book is one CSM's day. Old "leadership" links open the manager view.
@@ -135,10 +136,16 @@ export function StateProvider({ children }: { children: ReactNode }) {
       ),
     [filters.segment, filters.region, filters.csm],
   )
+  // An outcome recorded in this browser (Saved, Lost, Resolved) closes the signal everywhere: feed, tiles,
+  // counts and the work queue all read this one list.
+  const [plays] = useLocalState<Record<string, { outcome?: 'Saved' | 'Lost' | 'Resolved' }>>('playbooks', {})
   const signals = useMemo(() => {
     const ids = new Set(accounts.map((a) => a.id))
-    return SIGNALS.filter((s) => ids.has(s.accountId))
-  }, [accounts])
+    return SIGNALS.filter((s) => ids.has(s.accountId)).map((s) => {
+      const o = plays[s.id]?.outcome
+      return o ? { ...s, status: o, respondedDay: s.respondedDay ?? 0 } : s
+    })
+  }, [accounts, plays])
 
   const value: Ctx = {
     tab,
