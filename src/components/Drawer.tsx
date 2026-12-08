@@ -7,7 +7,8 @@ import { utilization } from '../data/metrics.ts'
 import { useAppState, ACCOUNT_BY_ID } from '../state.tsx'
 import { fmtDate, fmtMoney, fmtPct, fmtRelDays } from '../format.ts'
 import { AccountTable } from './AccountTable.tsx'
-import { ActivityTimeline, RecentChanges } from './AccountActivity.tsx'
+import { ActivityTimeline, RecentChanges, TOUCHES_KEY, type Touches } from './AccountActivity.tsx'
+import { useLocalState } from '../localState.ts'
 import { SignalPlaybook } from './Playbook.tsx'
 import { Relationships } from './Relationships.tsx'
 import { HealthWhy } from './HealthWhy.tsx'
@@ -147,7 +148,8 @@ function HandoffChecklist({ h, items, title }: { h: Handoff | null; items: reado
 
 export function AccountPanel({ a }: { a: Account }) {
   const signals = SIGNALS.filter((s) => s.accountId === a.id)
-  const open = signals.filter((s) => s.status === 'Open' || s.status === 'Responded').sort((x, y) => x.dueDay - y.dueDay)
+  const [touches] = useLocalState<Touches>(TOUCHES_KEY, {})
+  const open =signals.filter((s) => s.status === 'Open' || s.status === 'Responded').sort((x, y) => x.dueDay - y.dueDay)
   const ob = a.onboarding
   const goLiveAbs = ob.goLiveDay !== null ? a.closeDay + ob.goLiveDay : null
   const plannedAbs = a.closeDay + ob.plannedGoLiveDay
@@ -190,7 +192,7 @@ export function AccountPanel({ a }: { a: Account }) {
         <div><dt>Active seats</dt><dd className="num">{a.activeSeats} of {a.seats} ({fmtPct(utilization(a))})</dd></div>
         <div><dt>Renewal</dt><dd>{fmtDate(a.renewalDay)}</dd></div>
         <div><dt>Coverage</dt><dd>{a.coverage}</dd></div>
-        <div><dt>Last CSM touch</dt><dd>{a.lastTouchDays} days ago</dd></div>
+        <div><dt>Last CSM touch</dt><dd>{touches[a.id] ? 'Today (you logged it)' : `${a.lastTouchDays} days ago`}</dd></div>
         <div><dt>NPS</dt><dd>{a.nps ?? '—'}</dd></div>
       </dl>
 

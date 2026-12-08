@@ -8,6 +8,7 @@ import { useLocalState } from '../localState.ts'
 import { fmtMoney, fmtRelDays, plural } from '../format.ts'
 import { Card, Pill, Segmented } from './ui.tsx'
 import { playProgress, usePlays } from './Playbook.tsx'
+import { TOUCHES_KEY, type Touches } from './AccountActivity.tsx'
 
 type Mark = { status: 'done' | 'snoozed'; until?: number; at: number }
 type Filter = 'All' | WorkKind
@@ -36,7 +37,8 @@ export function WorkQueue({ book, signals, csmName, touchLimit }: { book: Accoun
   const signalById = new Map(signals.map((s) => [s.id, s]))
   // Risk-signal items show their playbook progress, and leave the queue once an outcome is recorded.
   const outcomeOf = (i: WorkItem) => (i.kind === 'Risk signal' ? plays[i.id.slice(4)]?.outcome : undefined)
-  const all = buildWorkQueue(book, signals, csmName, touchLimit).map((i) => {
+  const [touches] = useLocalState<Touches>(TOUCHES_KEY, {})
+  const all = buildWorkQueue(book, signals, csmName, touchLimit, new Set(Object.keys(touches))).map((i) => {
     const s = i.kind === 'Risk signal' ? signalById.get(i.id.slice(4)) : undefined
     if (!s) return i
     const p = playProgress(s, plays)

@@ -18,7 +18,8 @@ export interface WorkItem {
   score: number
 }
 
-export function buildWorkQueue(book: Account[], signals: Signal[], csmName: string, touchLimit: number): WorkItem[] {
+/** `contacted`: accounts with a call, email or meeting the CSM logged in this browser, so no check-in is due. */
+export function buildWorkQueue(book: Account[], signals: Signal[], csmName: string, touchLimit: number, contacted: Set<string> = new Set()): WorkItem[] {
   const medArr = median(book.map((a) => a.arr)) || 1
   // Account size nudges the order by at most ±15 points; it never lifts a due-soon task above an overdue one.
   const arrBoost = (a: Account) => Math.max(-15, Math.min(15, 10 * Math.log2(a.arr / medArr)))
@@ -27,7 +28,8 @@ export function buildWorkQueue(book: Account[], signals: Signal[], csmName: stri
 
   for (const s of signals) {
     if (s.status !== 'Open' || !byId.has(s.accountId)) continue
-    const urgency = s.dueDay < 0 ? 100 : s.dueDay <= 1 ? 85 : 65
+    // The longer it has been overdue, the higher it ranks (up to +30), so a month-old miss beats yesterday's.
+    const urgency = s.dueDay < 0 ? 100 + Math.min(30, Math.round(-s.dueDay)) : s.dueDay <= 1 ? 85 : 65
     items.push({ id: `sig:${s.id}`, accountId: s.accountId, kind: 'Risk signal', title: s.type, why: s.action, dueDay: s.dueDay, urgency })
   }
 
@@ -42,7 +44,9 @@ export function buildWorkQueue(book: Account[], signals: Signal[], csmName: stri
       })
     }
 
-    const due = a.checkpoints.filter((c) => c.status === 'Missed' || c.status === 'Due soon')
+    // A missed checkpoint no longer needs catching up once a later one (closer to renewal) is done.
+    const laterDone = (t: number) => a.checkpoints.some((d) => d.t < t && (d.status === 'Done' || d.status === 'Done late'))
+    const due = a.checkpoints.filter((c) => (c.status === 'Missed' && !laterDone(c.t)) || c.status === 'Due soon')
     // A missed checkpoint that already raised an open signal is listed once, as that signal.
     const signalled = signals.some((s) => s.accountId === a.id && s.status === 'Open' && s.type === 'Renewal checkpoint missed')
     if (due.length && !(signalled && due.some((c) => c.status === 'Missed'))) {
@@ -52,7 +56,7 @@ export function buildWorkQueue(book: Account[], signals: Signal[], csmName: stri
         id: `cp:${a.id}:${next.t}`, accountId: a.id, kind: 'Renewal',
         title: missed ? `Catch up on the T-${missed.t} renewal checkpoint` : `T-${next.t} renewal checkpoint`,
         why: `Renews in ${a.renewalDay} days · health ${a.health}`,
-        dueDay: next.dueDay, urgency: missed ? 90 : 60 + Math.max(0, 14 - next.dueDay) * 2 + (a.health < 50 ? 10 : 0),
+        dueDay: next.dueDay, urgency: missed ? 90 + Math.min(30, Math.round(-missed.dueDay)) : 60 + Math.max(0, 14 - next.dueDay) * 2 + (a.health < 50 ? 10 : 0),
       })
     }
 
@@ -77,7 +81,7 @@ export function buildWorkQueue(book: Account[], signals: Signal[], csmName: stri
       })
     }
 
-    if (a.lastTouchDays > touchLimit) {
+    if (a.lastTouchDays > touchLimit && !contacted.has(a.id)) {
       items.push({
         id: `touch:${a.id}`, accountId: a.id, kind: 'Outreach', title: 'Check in: no CSM contact',
         why: `Last contact ${a.lastTouchDays} days ago (target: every ${touchLimit})`,

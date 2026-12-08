@@ -264,7 +264,8 @@ function VocCard() {
     const s = signals.filter((x) => x.accountId === id && x.type === 'Detractor').sort((x, y) => y.createdDay - x.createdDay)[0]
     if (!s) return { text: 'No follow-up raised', tone: 'warning' as const }
     if (s.status === 'Open') return s.dueDay < 0 ? { text: 'Follow-up overdue', tone: 'critical' as const } : { text: 'Follow-up open', tone: 'warning' as const }
-    if (s.status === 'Lost') return { text: 'Followed up, account lost', tone: 'critical' as const }
+    // 'Lost' closes the save attempt (the customer was not won over); it does not mean the account churned.
+    if (s.status === 'Lost') return { text: 'Followed up, not won over', tone: 'warning' as const }
     if (s.status === 'Responded') return { text: 'Follow-up answered', tone: 'neutral' as const }
     return { text: `Follow-up ${s.status.toLowerCase()}`, tone: 'good' as const }
   }

@@ -3,6 +3,7 @@
 import { useState } from 'react'
 import type { Account, Signal } from '../data/generate.ts'
 import { PLAYBOOKS, isSavePlay, ownerName, recordedSteps } from '../data/playbooks.ts'
+import { responsesFor } from '../data/voc.ts'
 import { useLocalState } from '../localState.ts'
 import { fmtDate, signalDeadline } from '../format.ts'
 import { Pill } from './ui.tsx'
@@ -18,6 +19,17 @@ export function usePlays() {
 export function playProgress(s: Signal, plays: Record<string, PlayState>) {
   const steps = plays[s.id]?.steps ?? recordedSteps(s)
   return { done: steps.filter(Boolean).length, total: steps.length, steps, outcome: plays[s.id]?.outcome }
+}
+
+/** The evidence behind a Detractor signal: the latest survey reply, so "read the comment" has a comment to read. */
+function DetractorComment({ a }: { a: Account }) {
+  const latest = responsesFor(a).at(-1)
+  if (!latest) return null
+  return (
+    <blockquote className="evidence small">
+      NPS {latest.score} from {latest.who}, {fmtDate(latest.day)}: “{latest.comment}”
+    </blockquote>
+  )
 }
 
 export function SignalPlaybook({ s, a }: { s: Signal; a: Account }) {
@@ -45,6 +57,7 @@ export function SignalPlaybook({ s, a }: { s: Signal; a: Account }) {
         </div>
         {outcome ? <Pill tone={outcome === 'Lost' ? 'critical' : 'good'}>{outcome}</Pill> : <Pill tone={d.tone}>{d.text}</Pill>}
       </div>
+      {s.type === 'Detractor' && <DetractorComment a={a} />}
       <button className="link-btn" onClick={() => setOpen((o) => !o)} aria-expanded={open}>
         {open ? 'Hide playbook' : 'Show playbook'}
       </button>
