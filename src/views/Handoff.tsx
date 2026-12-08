@@ -35,7 +35,7 @@ export function HandoffView() {
         <Tile
           label="Complete handoffs"
           value={now.n ? fmtPct(now.rate) : '—'}
-          foot={prev.n ? <Delta value={(now.rate - prev.rate) * 100} suffix={`vs prior ${p} days`} /> : `${plural(now.n, 'handoff')}`}
+          foot={prev.n ? <Delta value={(now.rate - prev.rate) * 100} suffix={`vs prior ${p} days · each handoff counted`} /> : `${plural(now.n, 'handoff')}, A and B counted separately`}
           onClick={() =>
             openList({
               title: 'Incomplete handoffs',
@@ -126,7 +126,7 @@ function OutcomeCard() {
   return (
     <Card
       title="Does a complete handoff matter?"
-      sub="Accounts whose handoffs were both complete, against those with anything missing"
+      sub="Every account since signature, grouped by whether both of its handoffs were complete. All time, so it differs from the last-period tiles above (which count each handoff on its own)."
     >
       <SimpleTable
         head={['', 'Complete', 'Incomplete']}
@@ -269,14 +269,20 @@ function OnboardingProjects() {
 
 function PromisesCard() {
   const { accounts } = useAppState()
-  const xs = M.activeAccounts(accounts).filter((a) => a.promises.some((p) => p.status === 'Overdue'))
+  // Promises more than a year overdue are no longer active work: count them, don't list them.
+  const recent = (p: Account['promises'][number]) => p.status === 'Overdue' && p.dueDay >= -365
+  const xs = M.activeAccounts(accounts).filter((a) => a.promises.some(recent))
+  const stale = M.activeAccounts(accounts).filter((a) => a.promises.some((p) => p.status === 'Overdue' && p.dueDay < -365) && !a.promises.some(recent))
   return (
-    <Card title="Overdue promises" sub={`Commitments made during the sale that are past due: ${plural(xs.length, 'account')}, ${fmtMoney(M.totalArr(xs))} ARR`}>
+    <Card
+      title="Overdue promises"
+      sub={`Commitments made during the sale, due in the last 12 months and still not delivered: ${plural(xs.length, 'account')}, ${fmtMoney(M.totalArr(xs))} ARR.${stale.length ? ` ${plural(stale.length, 'more account')} only have promises over a year late; close those out with the customer.` : ''}`}
+    >
       <AccountTable
         accounts={xs}
         limit={10}
         noteLabel="Overdue"
-        note={(a) => a.promises.filter((p) => p.status === 'Overdue').map((p) => `${p.text} (due ${fmtDate(p.dueDay)})`).join('; ')}
+        note={(a) => a.promises.filter(recent).map((p) => `${p.text} (due ${fmtDate(p.dueDay)})`).join('; ')}
       />
     </Card>
   )

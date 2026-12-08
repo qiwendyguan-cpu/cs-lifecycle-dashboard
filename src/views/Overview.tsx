@@ -75,8 +75,7 @@ function HeadlineTiles() {
       <Tile
         label="ARR at risk"
         value={fmtMoney(M.totalArr(atRisk))}
-        danger
-        foot={`${plural(atRisk.length, 'account')} · ${fmtPct(M.totalArr(atRisk) / Math.max(1, M.totalArr(active)))} of ARR`}
+        foot={`${plural(atRisk.length, 'account')} · ${fmtPct(M.totalArr(atRisk) / Math.max(1, M.totalArr(active)))} of ARR · health under 50 or forecast at risk`}
         onClick={() =>
           openList({
             title: 'ARR at risk',
@@ -123,9 +122,9 @@ function Journey() {
   const stageFlag: Record<string, { n: number; label: string; filter: (a: Account) => boolean; note: (a: Account) => string }> = {
     'Contract signed': { n: 0, label: 'awaiting acceptance', filter: (a) => a.handoffA.acceptedDay === null, note: (a) => `Handoff A sent ${fmtRelDays(a.handoffA.sentDay)}` },
     Onboarding: { n: 0, label: 'stalled', filter: (a) => a.onboarding.stalled, note: (a) => a.onboarding.stallReason ?? a.onboarding.status },
-    Adopting: { n: 0, label: 'at risk', filter: (a) => a.health < 50, note: (a) => `Health ${a.health}` },
-    Mature: { n: 0, label: 'at risk', filter: (a) => a.health < 50, note: (a) => `Health ${a.health}` },
-    'Renewal window': { n: 0, label: 'red', filter: (a) => a.forecast === 'At risk' || a.forecast === 'Churn expected', note: (a) => `Renews ${fmtRelDays(a.renewalDay!)} · ${a.forecast}` },
+    Adopting: { n: 0, label: 'at risk', filter: M.isAtRisk, note: riskReason },
+    Mature: { n: 0, label: 'at risk', filter: M.isAtRisk, note: riskReason },
+    'Renewal window': { n: 0, label: 'at risk', filter: M.isAtRisk, note: (a) => `Renews ${fmtRelDays(a.renewalDay!)} · ${riskReason(a)}` },
   }
 
   const gate = (kind: 'A' | 'B') => {
@@ -170,7 +169,7 @@ function Journey() {
         className={`stage ${STAGE_STYLE[s]}`}
         onClick={() => openList({ title: s, subtitle: `${plural(xs.length, 'account')} · ${fmtMoney(M.totalArr(xs))} ARR`, accounts: xs, note: (a) => (f.filter(a) ? f.note(a) : '') })}
       >
-        <span className="stage-name">{s}</span>
+        <span className="stage-name">{s === 'Renewal window' ? 'Renewal window (120 days)' : s}</span>
         <span className="stage-count num">{xs.length}</span>
         <span className="stage-flag">
           {fmtMoney(M.totalArr(xs))}
@@ -181,7 +180,7 @@ function Journey() {
   }
 
   return (
-    <Card title="Customer journey" sub="Accounts by stage, with handoff completeness at each gate. Click any box for its accounts.">
+    <Card title="Customer journey" sub="Accounts by stage, with handoff completeness at each gate. At risk means health under 50 or a renewal forecast of At risk or Churn expected, the same as the ARR at risk tile. Click any box for its accounts.">
       <div className="journey">
         {stageBox('Contract signed')}
         {gate('A')}

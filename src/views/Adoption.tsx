@@ -94,7 +94,7 @@ export function AdoptionView() {
       </div>
 
       <div className="grid grid-2">
-        <Card title="Lowest adoption" sub="Live accounts with the lowest license utilization. These are the first adoption-recovery calls.">
+        <Card title="Lowest adoption" sub="The 25 live accounts with the lowest license utilization: the first adoption-recovery calls.">
           <AccountTable
             accounts={[...live].sort((a, b) => M.utilization(a) - M.utilization(b)).slice(0, 25)}
             limit={10}

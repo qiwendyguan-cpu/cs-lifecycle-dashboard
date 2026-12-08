@@ -141,7 +141,7 @@ function ChurnCard() {
   return (
     <Card
       title="Why customers left"
-      sub={`Churned in the last 12 months: ${plural(churned.length, 'account')} (${fmtPct(M.logoChurn(accounts), 1)} logo churn), ${fmtMoney(M.sum(rows.map((r) => r.arr)))} ARR lost. Click a reason to see the accounts.`}
+      sub={`Churned in the last 12 months: ${plural(churned.length, 'account')} (${fmtPct(M.logoChurn(accounts), 1)} logo churn), ${fmtMoney(M.sum(rows.map((r) => r.arr)))} ARR lost, counted at each account's last ARR. The ARR bridge on Expansion counts churn at ARR 12 months ago (${fmtMoney(M.arrBridge(accounts).churn)}); the difference is growth or contraction before they left, and customers who joined and left within the year. Click a reason to see the accounts.`}
       table={{ head: ['Reason', 'Accounts', 'ARR lost'], rows: rows.map((r) => [r.reason, r.accounts, fmtMoney(r.arr)]) }}
     >
       {rows.length === 0 ? (
