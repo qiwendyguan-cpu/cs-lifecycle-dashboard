@@ -8,6 +8,8 @@ import { BarList, Card, Delta, Tile } from '../components/ui.tsx'
 import { TrendLine } from '../components/charts.tsx'
 import { AccountTable } from '../components/AccountTable.tsx'
 import { DigitalProgramsCard } from '../components/ScaledCs.tsx'
+import { AdoptionDefinition, MODEL_KEY, ModelSwitch, UsageAdoption, type Model } from '../components/AdoptionModels.tsx'
+import { useLocalState } from '../localState.ts'
 
 const BUCKETS: [string, number, number][] = [['Under 40%', 0, 0.4], ['40–60%', 0.4, 0.6], ['60–80%', 0.6, 0.8], ['80–95%', 0.8, 0.95], ['95%+', 0.95, 9]]
 /** Change in active seats over the last 4 weeks, in points of seats bought (utilization points, not a % change). */
@@ -19,6 +21,18 @@ const adoptionNote = (a: Account) => {
 }
 
 export function AdoptionView() {
+  const [model, setModel] = useLocalState<Model>(MODEL_KEY, 'seats')
+  return (
+    <div className="stack">
+      <ModelSwitch model={model} setModel={setModel} />
+      <AdoptionDefinition model={model} />
+      {model === 'seats' ? <SeatAdoption /> : <UsageAdoption />}
+      <DigitalProgramsCard />
+    </div>
+  )
+}
+
+function SeatAdoption() {
   const { accounts, openList, filters } = useAppState()
   const live = M.liveAccounts(accounts)
   const utils = live.map(M.utilization)
@@ -45,7 +59,7 @@ export function AdoptionView() {
   })
 
   return (
-    <div className="stack">
+    <>
       <div className="tiles">
         <Tile
           label="License utilization"
@@ -116,8 +130,6 @@ export function AdoptionView() {
           <BarList rows={features.map((f) => ({ label: f.feature, value: f.pct }))} format={(v) => fmtPct(v)} color="var(--series-1)" />
         </Card>
       </div>
-
-      <DigitalProgramsCard />
-    </div>
+    </>
   )
 }

@@ -435,3 +435,4 @@ table.data tr.clickable:focus-visible { outline: 2px solid var(--series-1); outl
 .flow-stages > li.is-current { border-color: var(--accent-text); box-shadow: 0 0 0 1px var(--accent-text) inset; }
 .flow-stage-head { display: flex; gap: 10px; align-items: flex-start; margin-bottom: 8px; }
 .flow-stage-n { width: 22px; height: 22px; flex: none; border-radius: 50%; background: var(--neutral-bg); display: grid; place-items: center; font-size: 12px; font-weight: 600; }
+.model-switch { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 14px; }
