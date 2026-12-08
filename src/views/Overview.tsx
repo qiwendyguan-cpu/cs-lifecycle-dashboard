@@ -39,7 +39,12 @@ function HeadlineTiles() {
   const back = M.periodMonths(filters.period) // the Period control sets how far back the comparison looks
   const before = M.retentionAt(accounts, 24 - back)
   const atRisk = active.filter(M.isAtRisk)
-  const fc = M.renewalForecast(accounts)
+  const p = filters.period
+  const ttv = M.medianTtvBetween(accounts, -p, 1)
+  const ttvPrev = M.medianTtvBetween(accounts, -2 * p, -p)
+  const goLives = accounts.filter((a) => a.onboarding.goLiveDay !== null && a.closeDay + a.onboarding.goLiveDay >= -p)
+  const pipe = M.expansionPipeline(accounts)
+  const withOpps = active.filter((a) => a.opportunities.length)
 
 
   return (
@@ -64,10 +69,17 @@ function HeadlineTiles() {
         onClick={() => openList(D.atRiskList(accounts))}
       />
       <Tile
-        label="Risk-adjusted renewals"
-        value={fmtMoney(fc.riskAdjusted)}
-        foot={`System forecast · ${fmtPct(M.ratio(fc.riskAdjusted, fc.renewing))} of ${fmtMoney(fc.renewing)}`}
-        onClick={() => openList(D.riskAdjustedList(accounts))}
+        label="Time to value"
+        value={ttv.n ? `${Math.round(ttv.days)} days` : '—'}
+        foot={ttvPrev.n && ttv.n ? <Delta value={ttv.days - ttvPrev.days} unit="days" goodWhen="down" suffix={`vs prior ${p} days`} /> : 'Signature to go-live, median'}
+        hint="Median days from signature to go-live, for customers who went live in the period"
+        onClick={() => openList({ title: 'Time to value', subtitle: `Went live in the last ${p} days, slowest first`, keepOrder: true, accounts: [...goLives].sort((a, b) => b.onboarding.goLiveDay! - a.onboarding.goLiveDay!), note: (a) => `${a.onboarding.goLiveDay} days from signature to go-live` })}
+      />
+      <Tile
+        label="Expansion pipeline"
+        value={fmtMoney(pipe.total)}
+        foot={`${plural(pipe.count, 'open deal')} on ${plural(withOpps.length, 'account')}`}
+        onClick={() => openList({ title: 'Accounts with open expansion deals', subtitle: 'Open opportunities, largest account first', accounts: withOpps, note: (a) => a.opportunities.map((o) => `${o.type}, ${fmtMoney(o.amount)} (${o.stage.toLowerCase()})`).join('; ') })}
       />
     </div>
   )
@@ -84,7 +96,7 @@ const STAGE_STYLE: Record<string, string> = {
   'Renewal window': 'late',
 }
 
-function Journey() {
+export function Journey() {
   const { accounts, filters, openList } = useAppState()
   const p = filters.period
   const active = M.activeAccounts(accounts)
@@ -190,9 +202,9 @@ function ManagerBody() {
 
   return (
     <>
-      {/* Who needs help this week: the three most urgent items, then the team (overdue work per CSM), then the largest at-risk accounts. */}
-      <WorkQueue />
-      <Card title="Team: who needs help this week" sub="Most overdue signals first, with book load and health. Click a CSM to filter the whole dashboard to their book.">
+      {/* 2026-12-08 order: the largest accounts at risk, then team performance, then the most urgent work. */}
+      <TopAtRisk />
+      <Card title="Team performance" sub="Each CSM's book: accounts, ARR, 12-month retention, health and overdue work. Most overdue first. Click a CSM to see their book everywhere.">
         <div className="table-wrap">
           <table className="data">
             <thead>
@@ -200,6 +212,8 @@ function ManagerBody() {
                 <th>CSM</th>
                 <th>Accounts vs benchmark</th>
                 <th className="right">ARR</th>
+                <th className="right">NRR</th>
+                <th className="right">GRR</th>
                 <th className="right">Avg health</th>
                 <th className="right">At risk</th>
                 <th className="right">Overdue signals</th>
@@ -226,6 +240,8 @@ function ManagerBody() {
                       <MiniBar value={b.accounts} max={b.benchmark} label={`${b.accounts} / ${b.benchmark}${b.accounts / b.benchmark > 0.9 ? ' · near limit' : ''}`} width={100} color={b.accounts / b.benchmark > 0.9 ? 'var(--serious)' : 'var(--series-1)'} />
                     </td>
                     <td className="right num">{fmtMoney(b.arr)}</td>
+                    <td className={`right num${b.nrr < 1 ? ' danger-text' : ''}`}>{fmtPct(b.nrr, 1)}</td>
+                    <td className={`right num${b.grr < 0.9 ? ' danger-text' : ''}`}>{fmtPct(b.grr, 1)}</td>
                     <td className="right num">{b.avgHealth}</td>
                     <td className="right num">{b.atRisk}</td>
                     <td className="right">{b.overdueSignals ? <Pill tone="critical">{b.overdueSignals}</Pill> : <span className="num">0</span>}</td>
@@ -237,11 +253,10 @@ function ManagerBody() {
           </table>
         </div>
         <div className="small muted" style={{ marginTop: 8 }}>
-          Benchmarks: about 22 accounts per high-touch CSM, 49 mid-touch, 144 pooled (industry ratio research). Orange bars marked “near limit” are above 90% of benchmark.
+          Accounts against benchmark: about 22 per high-touch CSM, 49 mid-touch, 144 pooled (industry ratio research); orange “near limit” bars are above 90%. NRR and GRR cover the last 12 months of each CSM's book; red is NRR under 100% or GRR under 90%.
         </div>
       </Card>
-      <TopAtRisk />
-      <Journey />
+      <WorkQueue />
     </>
   )
 }

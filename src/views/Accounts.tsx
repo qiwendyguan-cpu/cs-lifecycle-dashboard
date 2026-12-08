@@ -8,6 +8,7 @@ import { useAppState } from '../state.tsx'
 import { fmtMoney, fmtPct, plural } from '../format.ts'
 import { Card, Segmented, Select, Tile } from '../components/ui.tsx'
 import { AccountTable } from '../components/AccountTable.tsx'
+import { Journey } from './Overview.tsx'
 
 type Band = HealthBand | 'All' | 'Churned' | 'Flagged'
 const BAND_LABEL: Record<Band, string> = { All: 'All', Healthy: 'Healthy 70+', Watch: 'Watch 50–69', Poor: 'Poor health (under 50)', Flagged: 'At risk (health or forecast)', Churned: 'Churned' }
@@ -53,15 +54,17 @@ export function AccountsView() {
   const live = M.activeAccounts(accounts)
   const atRisk = live.filter(M.isAtRisk)
   const renewing = live.filter((a) => a.renewalDay !== null && a.renewalDay <= M.RENEWAL_WINDOW)
+  const withDeals = live.filter((a) => a.opportunities.length > 0)
   return (
     <div className="stack">
       {/* The same headline numbers, with the same names and drill-downs, as elsewhere. */}
       <div className="tiles">
-        <Tile label="Active ARR" value={fmtMoney(M.totalArr(live))} foot={`${plural(live.length, 'customer')}: ${M.liveAccounts(accounts).length} live, ${live.length - M.liveAccounts(accounts).length} onboarding`} onClick={() => openList(D.activeList(accounts))} />
+        <Tile label="Accounts" value={live.length} foot={`${fmtMoney(M.totalArr(live))} ARR · ${M.liveAccounts(accounts).length} live, ${live.length - M.liveAccounts(accounts).length} onboarding`} onClick={() => openList(D.activeList(accounts))} />
         <Tile label="ARR at risk" value={fmtMoney(M.totalArr(atRisk))} foot={`${plural(atRisk.length, 'account')} · ${fmtPct(M.ratio(M.totalArr(atRisk), M.totalArr(live)))} of ARR`} hint="Poor health, or a renewal forecast at risk or churn expected" onClick={() => openList(D.atRiskList(accounts))} />
         <Tile label="Renewing in 120 days" value={fmtMoney(M.totalArr(renewing))} foot={plural(renewing.length, 'account')} onClick={() => openList(D.renewingList(accounts))} />
-        <Tile label="Churned (all time)" value={accounts.filter((a) => a.stage === 'Churned').length} foot="Kept here for retention math" onClick={() => openList(D.churnedList(accounts))} />
+        <Tile label="With open expansion deals" value={withDeals.length} foot={`${fmtPct(M.ratio(withDeals.length, live.length))} of accounts · ${fmtMoney(M.sum(withDeals.flatMap((a) => a.opportunities.map((o) => o.amount))))} pipeline`} onClick={() => openList({ title: 'Accounts with open expansion deals', subtitle: 'Largest pipeline first', keepOrder: true, accounts: [...withDeals].sort((a, b) => M.sum(b.opportunities.map((o) => o.amount)) - M.sum(a.opportunities.map((o) => o.amount))), note: (a) => `${plural(a.opportunities.length, 'deal')} · ${fmtMoney(M.sum(a.opportunities.map((o) => o.amount)))}` })} />
       </div>
+      <Journey />
     <Card
       title="All accounts"
       sub={`${plural(rows.length, 'account')}, ${fmtMoney(M.totalArr(rows.filter((a) => a.stage !== 'Churned')))} ARR. Search by account, CSM, industry or champion. Sort by any column (or the sort menu on phones); click a row to open the account.`}

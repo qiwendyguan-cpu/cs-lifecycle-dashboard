@@ -297,7 +297,11 @@ export function csmBooks(accts: Account[], signals: Signal[]) {
   return CSMS.map((c) => {
     const book = activeAccounts(accts).filter((a) => a.csm === c.name)
     const s = signalStats(signals, book)
+    // Retention of the CSM's book over 12 months (churned accounts stay with the CSM who lost them).
+    const r = retentionAt(accts.filter((a) => a.csm === c.name), 24)
     return {
+      nrr: r.nrr,
+      grr: r.grr,
       csm: c.name,
       coverage: c.coverage,
       accounts: book.length,

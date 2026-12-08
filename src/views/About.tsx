@@ -248,10 +248,10 @@ export function AboutView() {
 
 const TAB_NAME: Partial<Record<TabId, string>> = {
   accounts: 'Accounts',
-  health: 'Health',
-  signals: 'Risk signals',
-  handoff: 'Handoff and onboarding',
-  renewals: 'Renewals',
+  health: 'Accounts › Health',
+  signals: 'Accounts › Risk signals',
+  handoff: 'Handoff & Onboarding',
+  renewals: 'Accounts › Renewals',
 }
 
 function FlowCol({ title, items, accent }: { title: string; items: string[]; accent?: boolean }) {

@@ -1,7 +1,7 @@
 // Global view state: persona, filters and tab live in the URL hash, so any view can be
 // shared as a link (e.g. #/handoff?persona=manager&segment=SMB). The account drawer is
 // in-memory only.
-import { createContext, useCallback, useContext, useEffect, useMemo, useState, type ReactNode } from 'react'
+import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { ACCOUNTS, SIGNALS, CSMS, type Account, type Segment, type Region, type Signal } from './data/generate.ts'
 import { useLocalState } from './localState.ts'
 
@@ -20,6 +20,24 @@ export const TABS = [
   { id: 'about', label: 'About' },
 ] as const
 export type TabId = (typeof TABS)[number]['id']
+
+/** Three top tabs (2026-12-08: nine was overwhelming). Accounts holds six sub-tabs, each answering one question.
+ *  Routes keep their old ids (#/renewals still works), so links survive. */
+export const TOP_TABS: { id: TabId; label: string; views: TabId[] }[] = [
+  { id: 'overview', label: 'Overview', views: ['overview'] },
+  { id: 'handoff', label: 'Handoff & Onboarding', views: ['handoff'] },
+  { id: 'accounts', label: 'Accounts', views: ['accounts', 'health', 'signals', 'adoption', 'renewals', 'expansion'] },
+]
+export const SUB_TABS: { id: TabId; label: string }[] = [
+  { id: 'accounts', label: 'All accounts' },
+  { id: 'health', label: 'Health' },
+  { id: 'signals', label: 'Risk signals' },
+  { id: 'adoption', label: 'Adoption' },
+  { id: 'renewals', label: 'Renewals' },
+  { id: 'expansion', label: 'Expansion' },
+]
+/** The top tab a view sits under (null for About, reached from the footer). */
+export const topOf = (t: TabId) => TOP_TABS.find((x) => x.views.includes(t))?.id ?? null
 export const PERIODS = [30, 90, 180, 365] as const
 export type Period = (typeof PERIODS)[number]
 
@@ -55,7 +73,7 @@ function readHash(): { tab: TabId; filters: Filters; missing: string | null } {
     },
   }
 }
-function writeHash(tab: TabId, f: Filters) {
+function hashFor(tab: TabId, f: Filters) {
   const p = new URLSearchParams()
   if (f.persona !== DEFAULTS.persona) p.set('persona', f.persona)
   if (f.segment !== 'All') p.set('segment', f.segment)
@@ -63,8 +81,12 @@ function writeHash(tab: TabId, f: Filters) {
   if (f.csm !== 'All') p.set('csm', f.csm)
   if (f.period !== DEFAULTS.period) p.set('period', String(f.period))
   const q = p.toString()
-  const next = `#/${tab}${q ? `?${q}` : ''}`
-  if (window.location.hash !== next) window.history.replaceState(null, '', next)
+  return `#/${tab}${q ? `?${q}` : ''}`
+}
+/** Filter changes rewrite the current history entry; tab changes add one (see setTab), so Back works. */
+function replaceHash(tab: TabId, f: Filters) {
+  const next = hashFor(tab, f)
+  if (window.location.hash !== next) window.history.replaceState(window.history.state, '', next)
 }
 
 export type DrawerView =
@@ -97,34 +119,76 @@ export function StateProvider({ children }: { children: ReactNode }) {
   const [drawer, setDrawer] = useState<DrawerView[]>([])
   const [notFound, setNotFound] = useState<string | null>(initial.missing)
 
-  useEffect(() => writeHash(tab, filters), [tab, filters])
+  // Browser history. Each tab change and each side-panel step is a history entry, so Back closes the panel
+  // one step at a time, then returns to the previous tab. history.state.d = how many panel views are open.
+  const depth = useRef(0)
+  const pending = useRef<(() => void) | null>(null)
+  const filtersRef = useRef(filters)
   useEffect(() => {
+    filtersRef.current = filters
+  }, [filters])
+  useEffect(() => {
+    if (window.history.state?.d === undefined) window.history.replaceState({ d: 0 }, '', window.location.hash || '#/overview')
+  }, [])
+  useEffect(() => replaceHash(tab, filters), [tab, filters])
+  useEffect(() => {
+    const onPop = (e: PopStateEvent) => {
+      const d = (e.state as { d?: number } | null)?.d ?? 0
+      depth.current = d
+      setDrawer((v) => v.slice(0, d))
+      const next = pending.current
+      pending.current = null
+      next?.()
+    }
     const onHash = () => {
       const h = readHash()
       setTabState(h.tab)
       setFiltersState(h.filters)
-      setDrawer([])
       setNotFound(h.missing)
     }
+    window.addEventListener('popstate', onPop)
     window.addEventListener('hashchange', onHash)
-    return () => window.removeEventListener('hashchange', onHash)
+    return () => {
+      window.removeEventListener('popstate', onPop)
+      window.removeEventListener('hashchange', onHash)
+    }
   }, [])
+  /** Close the side panel (unwinding its history entries), then run fn. */
+  const closeThen = useCallback((fn?: () => void) => {
+    const n = depth.current
+    if (n > 0) {
+      pending.current = fn ?? null
+      depth.current = 0
+      setDrawer([])
+      window.history.go(-n)
+    } else fn?.()
+  }, [])
+  const pushPanel = (v: DrawerView) => {
+    depth.current += 1
+    window.history.pushState({ d: depth.current }, '', window.location.hash)
+    setDrawer((d) => [...d, v])
+  }
 
   const setFilters = useCallback((patch: Partial<Filters>) => {
-    if (patch.persona) setDrawer([]) // the open panel belonged to the old view
-    setFiltersState((f) => {
-      const next = { ...f, ...patch }
-      if (patch.persona === 'csm' && next.csm === 'All') next.csm = DEFAULT_CSM
-      if (patch.persona && patch.persona !== 'csm' && f.persona === 'csm') next.csm = 'All'
-      return next
-    })
-  }, [])
+    const apply = () =>
+      setFiltersState((f) => {
+        const next = { ...f, ...patch }
+        if (patch.persona === 'csm' && next.csm === 'All') next.csm = DEFAULT_CSM
+        if (patch.persona && patch.persona !== 'csm' && f.persona === 'csm') next.csm = 'All'
+        return next
+      })
+    if (patch.persona) closeThen(apply) // the open panel belonged to the old view
+    else apply()
+  }, [closeThen])
   const setTab = useCallback((t: TabId) => {
-    setTabState(t)
-    setNotFound(null)
-    setDrawer([])
-    window.scrollTo({ top: 0 })
-  }, [])
+    closeThen(() => {
+      const next = hashFor(t, filtersRef.current)
+      if (window.location.hash !== next) window.history.pushState({ d: 0 }, '', next)
+      setTabState(t)
+      setNotFound(null)
+      window.scrollTo({ top: 0 })
+    })
+  }, [closeThen])
 
   const accounts = useMemo(
     () =>
@@ -155,10 +219,10 @@ export function StateProvider({ children }: { children: ReactNode }) {
     accounts,
     signals,
     drawer,
-    openList: (v) => setDrawer([{ kind: 'list', ...v }]),
-    openAccount: (id) => setDrawer((d) => [...d, { kind: 'account', id }]),
-    back: () => setDrawer((d) => d.slice(0, -1)),
-    closeDrawer: () => setDrawer([]),
+    openList: (v) => pushPanel({ kind: 'list', ...v }),
+    openAccount: (id) => pushPanel({ kind: 'account', id }),
+    back: () => (depth.current > 0 ? window.history.back() : setDrawer([])),
+    closeDrawer: () => closeThen(),
     notFound,
   }
   return <StateContext.Provider value={value}>{children}</StateContext.Provider>

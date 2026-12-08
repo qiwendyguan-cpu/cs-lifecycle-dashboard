@@ -1,8 +1,9 @@
 import { lazy, Suspense, useEffect, useState, type ComponentType, type KeyboardEvent } from 'react'
 import { watchTableLabels } from './tableLabels.ts'
-import { StateProvider, useAppState, TABS, PERIODS, type Persona, type TabId } from './state.tsx'
+import { StateProvider, useAppState, TOP_TABS, SUB_TABS, topOf, PERIODS, type Persona, type TabId } from './state.tsx'
 import { AS_OF, CSMS, CS_MANAGER } from './data/generate.ts'
 import { Segmented, Select } from './components/ui.tsx'
+import { AccountSearch } from './components/AccountSearch.tsx'
 import { Drawer } from './components/Drawer.tsx'
 import { Overview } from './views/Overview.tsx'
 import { SOURCES, fmtAgo, isLate } from './data/sources.ts'
@@ -33,7 +34,7 @@ const TAB_QUESTION: Record<Persona, Record<Exclude<TabId, 'about'>, string>> = {
     signals: 'Is every risk answered within its deadline, and do saves work?',
     renewals: 'What renews soon, what is at risk, and does the forecast hold?',
     expansion: 'Where will growth come from?',
-    accounts: 'Find any account.',
+    accounts: 'How big is the book, what renews when, and where is growth? Open any account.',
   },
   csm: {
     overview: 'My book: what needs doing today?',
@@ -81,27 +82,29 @@ function Shell() {
   // On phones the filters fold behind one button so the first screen shows content, not controls.
   const [filtersOpen, setFiltersOpen] = useState(false)
   const active = [filters.segment, filters.region, filters.persona === 'csm' ? 'All' : filters.csm].filter((x) => x !== 'All').length
-  // Keep the selected tab in view in the one-row phone tab bar.
+  const top = topOf(tab)
+  // Keep the selected sub-tab in view in its one-row phone bar.
   useEffect(() => {
-    document.getElementById(`tab-${tab}`)?.scrollIntoView({ block: 'nearest', inline: 'nearest' })
+    document.getElementById(`sub-${tab}`)?.scrollIntoView({ block: 'nearest', inline: 'nearest' })
     // A new tab opens at the top, so its headline numbers are the first thing seen (links and Back included).
     window.scrollTo({ top: 0 })
   }, [tab])
   // Standard tab-list keys: arrows move between tabs, Home and End jump to the ends.
-  const onTabKey = (e: KeyboardEvent) => {
-    const i = TABS.findIndex((t) => t.id === tab)
-    const next = { ArrowRight: i + 1, ArrowLeft: i - 1, Home: 0, End: TABS.length - 1 }[e.key]
+  const tabKeys = (ids: TabId[], current: TabId | null, prefix: string) => (e: KeyboardEvent) => {
+    const i = current ? ids.indexOf(current) : 0
+    const next = { ArrowRight: i + 1, ArrowLeft: i - 1, Home: 0, End: ids.length - 1 }[e.key]
     if (next === undefined) return
     e.preventDefault()
-    const id = TABS[(next + TABS.length) % TABS.length].id
+    const id = ids[(next + ids.length) % ids.length]
     setTab(id)
-    document.getElementById(`tab-${id}`)?.focus()
+    document.getElementById(`${prefix}-${id}`)?.focus()
   }
   return (
     <div className="app">
       <a className="skip-link" href="#tabpanel" onClick={(e) => { e.preventDefault(); document.getElementById('tabpanel')?.focus() }}>Skip to content</a>
       <header className="topbar">
         <h1>Customer lifecycle</h1>
+        <AccountSearch />
         <Segmented<Persona>
           label="View as"
           value={filters.persona}
@@ -152,25 +155,44 @@ function Shell() {
         </div>
       </header>
 
-      <nav className="tabs" role="tablist" aria-label="Dashboard sections" onKeyDown={onTabKey}>
-        {TABS.map((t) => (
+      <nav className="tabs" role="tablist" aria-label="Dashboard sections" onKeyDown={tabKeys(TOP_TABS.map((t) => t.id), top, 'tab')}>
+        {TOP_TABS.map((t) => (
           <button
             key={t.id}
             id={`tab-${t.id}`}
             role="tab"
-            aria-selected={tab === t.id}
+            aria-selected={top === t.id}
             aria-controls="tabpanel"
-            tabIndex={tab === t.id ? 0 : -1}
+            tabIndex={top === t.id || (top === null && t.id === 'overview') ? 0 : -1}
             onClick={() => setTab(t.id)}
           >
             {t.label}
           </button>
         ))}
       </nav>
-      {/* Phones: the tab row scrolls sideways, so say where you are and that there is more. */}
-      <div className="tabs-hint small muted" aria-hidden="true">
-        Tab {TABS.findIndex((t) => t.id === tab) + 1} of {TABS.length} · swipe the tabs for more ›
-      </div>
+      {top === 'accounts' && (
+        <>
+          <nav className="subtabs" role="tablist" aria-label="Accounts sections" onKeyDown={tabKeys(SUB_TABS.map((t) => t.id), tab, 'sub')}>
+            {SUB_TABS.map((t) => (
+              <button
+                key={t.id}
+                id={`sub-${t.id}`}
+                role="tab"
+                aria-selected={tab === t.id}
+                aria-controls="tabpanel"
+                tabIndex={tab === t.id ? 0 : -1}
+                onClick={() => setTab(t.id)}
+              >
+                {t.label}
+              </button>
+            ))}
+          </nav>
+          {/* Phones: the sub-tab row scrolls sideways, so say where you are and that there is more. */}
+          <div className="tabs-hint small muted" aria-hidden="true">
+            {SUB_TABS.findIndex((t) => t.id === tab) + 1} of {SUB_TABS.length} · swipe for more ›
+          </div>
+        </>
+      )}
       {tab !== 'about' && (
         <p className="persona-note">
           {TAB_QUESTION[filters.persona][tab as Exclude<TabId, 'about'>]}{' '}
@@ -181,7 +203,7 @@ function Shell() {
       <UnknownPage />
       {tab !== 'about' && <FilterChips />}
 
-      <main id="tabpanel" role="tabpanel" tabIndex={-1} aria-labelledby={`tab-${tab}`}>
+      <main id="tabpanel" role="tabpanel" tabIndex={-1} aria-labelledby={top === 'accounts' ? `sub-${tab}` : `tab-${top ?? 'overview'}`}>
         <Suspense fallback={<div className="card" aria-busy="true"><span className="sr-only">Loading…</span><div className="skeleton" style={{ width: '40%' }} /><div className="skeleton" /><div className="skeleton" style={{ width: '80%' }} /></div>}>
           <View />
         </Suspense>
@@ -190,7 +212,8 @@ function Shell() {
       <footer className="footer">
         <span>All data is synthetic, generated for a fictional B2B SaaS company.</span>
         <span>Data as of {AS_OF.toLocaleDateString('en-US', { month: 'long', day: 'numeric', year: 'numeric' })}</span>
-        <span>Last sync (simulated): {SOURCES.map((s) => `${s.name} ${fmtAgo(s.lastSyncHours)}${isLate(s) ? ' (late)' : ''}`).join(' · ')}. <a href="#/about">Details</a></span>
+        <span>Last sync (simulated): {SOURCES.map((s) => `${s.name} ${fmtAgo(s.lastSyncHours)}${isLate(s) ? ' (late)' : ''}`).join(' · ')}.</span>
+        <a href="#/about">About this dashboard: definitions, sources and method</a>
       </footer>
       <Drawer />
     </div>
