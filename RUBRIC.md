@@ -99,6 +99,25 @@ The builder's own grade was 72.5; the CS Ops judge gave 7 points less, mostly on
 - Queue: a 1-day-overdue promise outranks a 36-day-overdue handoff; a T-120 catch-up item appears after T-90 is done.
 - Logged notes do not update last touch or close the outreach item; the Detractor playbook asks to "read the comment" but the panel does not show it; one account shows "6 of 4 target contacts"; a detractor follow-up reads "account lost" on an active account.
 
+## 3c. End of round 2 (7 Dec 2026, commit f3cdecd)
+
+Same four judges, prompts updated only for the two-view product (Leadership merged into CS manager).
+
+| Judge | Baseline | Round 1 | Round 2 |
+|---|---|---|---|
+| CS Ops lead | 51 | 65.5 | **74.75 / 100** (C1 3, C2 3, C3 3, C4 3, C5 4, C6 3, C7 3, C8 2, C9 3, C10 2, C11 3) |
+| UX designer | 71 | 62.5 | **75 / 100** usability (all six items 3): back above the baseline, so the floor holds |
+| Front-line CSM | Not yet; 3 / 4 / 1 / 4 | Not yet; 4 / 4 / 2 / 3 | Not yet (can't create tasks or edit forecast and checkpoints); priorities 4, call prep 4, acting on a risk 3, renewals 2.5 |
+| Head of CS | 4/5 | 4/5 | 4/5; "a separate exec view is not needed"; Overview and Signals pass; five tabs put a chart above the accounts that need action |
+
+**Keep rule:** CS Ops total up (65.5 → 74.75), usability up (62.5 → 75). One soft regression: the CSM's renewals rating fell 3 → 2.5 (read-only checkpoints and forecast, and a due-date mismatch between the queue and the panel).
+
+**Open findings for round 3**
+- Bugs: "Why it moved" can render "mostly ." with no parts; the panel's sparkline start (31) and the why-line start (32) differ; a checkpoint is "due in 6 days" in the queue but due today in the panel; one onboarding project breaks the stated stall rule; untriaged detractors (e.g. Oakhurst Energy) have no signal and never reach the queue.
+- Consistency: renewal window is 90 days (My book), 120 (journey, checkpoints) or 180 (Renewals tile); onboarding 17 (journey) vs 20 projects (Handoff); share-of-ARR uses total ARR on Overview, live ARR on Adoption; the Accounts "At risk" filter is health-only; the Period filter changes few tiles and does not say so.
+- Layout: on five tabs a chart sits above the accounts that need action; Needs attention is still below the Team table; card subtitles are long; the phone header takes ~45% of the first screen; over-benchmark and churn bars rely on color alone.
+- Capability (largest score gains): CSM forecast call vs system call (C6), success plan per account (C8), reassign and CSM-created tasks (C3), tech-touch program view (C10).
+
 ## 4. Usability scorecard
 
 Graded by the UX designer judge. Each item is scored 0–4; **usability score = average × 25** (out of 100). It works as a floor: no step may lower it.
@@ -163,6 +182,7 @@ Each step:
 | 10 | U6 | Phones: under 600px every data table becomes stacked cards, each cell labeled with its column name (copied from the table header), so owner, deadline and status stay visible with no sideways scrolling on any tab; the tab bar wraps instead of scrolling | U6 2 → 3 (target) | 65.5 | Yes |
 | 11 | C3, C4, C1 | Front-line CSM fixes: overdue items rank higher the longer they are overdue (up to +30), so a 36-day miss beats a 1-day one; a missed checkpoint drops out once a later one is done; logging a call, email or meeting (new type picker) sets "Last CSM touch" to today and clears the check-in task; the Detractor playbook quotes the NPS reply it is about; coverage reads "2 contacts engaged (target 4)"; a closed-but-not-saved detractor follow-up reads "not won over", not "account lost" | — | 65.5 | Yes |
 | 12 | U4, U5 | "Showing only: …" chips under the header for any CSM, segment or region filter, each with ×, plus Clear all; Done and Snooze show a message with Undo (announced to screen readers); charts no longer carry an unnamed "application" role (the labeled figure around them names them and points to the table); every clickable row has a spoken name ("Open Northfold Logistics", "Filter the dashboard to Tom Becker's book"); Team rows open with Space as well as Enter | U4 3 → 4, U5 3 → 4 (target) | 65.5 | Yes |
+| R2 | — | End-of-round panel (§3c) | — | 74.75 (usability 75) | — |
 
 ## Sources
 
