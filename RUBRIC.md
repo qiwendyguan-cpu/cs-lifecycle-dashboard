@@ -118,6 +118,19 @@ Same four judges, prompts updated only for the two-view product (Leadership merg
 - Layout: on five tabs a chart sits above the accounts that need action; Needs attention is still below the Team table; card subtitles are long; the phone header takes ~45% of the first screen; over-benchmark and churn bars rely on color alone.
 - Capability (largest score gains): CSM forecast call vs system call (C6), success plan per account (C8), reassign and CSM-created tasks (C3), tech-touch program view (C10).
 
+## 3d. End of round 3 (7 Dec 2026, commit 191edec)
+
+| Judge | Round 2 | Round 3 | Notes |
+|---|---|---|---|
+| CS Ops lead | 74.75 | 74.75 | C5 4; C8 and C10 at 2. Next +1s: success plan, CSM forecast call vs system call, Reassign in the queue, retention by segment |
+| UX designer | 75 | 71 (three runs: 71, 71, 71) | U3 consistency 3 → 2, the rest 3. Each run named different consistency problems; the first two sets are fixed (steps 14–15) |
+| Front-line CSM | Not yet | Not yet | Priorities 4, call prep 4, acting on a risk 2 (before step 14 made detractors real signals with playbooks), renewals 3 |
+| Head of CS | Separate view not needed | 4/5, one view works | 7 of 8 tabs pass the headline rule (Accounts has no tiles); wants the risk-adjusted forecast on Overview |
+
+**Keep rule:** usability is below round 2 (71 vs 75), so round 3 does not pass the guardrail as written. The drop is U3 alone, and the last run's U3 findings are mostly not new: three ARR figures that sound like "at risk" ($3.1M health or forecast, $3.2M with an overdue signal, $2.6M risk-adjusted forecast), health pills in lists headed "at risk", and deltas that ignore the Period control.
+
+**Open findings for round 4:** one name per ARR figure (rename "ARR with an overdue signal" and keep "ARR at risk" for the M.isAtRisk rule); a forecast pill next to the health pill in at-risk lists; tie tile deltas to the Period control or say their fixed window once; a merged manager "This week" list; phone header (one Filters button, one scrolling tab row); Clear filters on empty states; the checkpoint grid's T-30 column clipped at 800px.
+
 ## 4. Usability scorecard
 
 Graded by the UX designer judge. Each item is scored 0–4; **usability score = average × 25** (out of 100). It works as a floor: no step may lower it.
@@ -184,6 +197,9 @@ Each step:
 | 12 | U4, U5 | "Showing only: …" chips under the header for any CSM, segment or region filter, each with ×, plus Clear all; Done and Snooze show a message with Undo (announced to screen readers); charts no longer carry an unnamed "application" role (the labeled figure around them names them and points to the table); every clickable row has a spoken name ("Open Northfold Logistics", "Filter the dashboard to Tom Becker's book"); Team rows open with Space as well as Enter | U4 3 → 4, U5 3 → 4 (target) | 65.5 | Yes |
 | R2 | — | End-of-round panel (§3c) | — | 74.75 (usability 75) | — |
 | 13 | C2, C3, C5, C7, U2 | Round 3 fixes. Bugs: the health "why" line no longer prints "mostly ." when no part stands out, and names the same 4-week window as a hollow dot on the sparkline; panel checkpoints show "Dec 7, 2026 (in 6 days)" and the header says dates count from the data's as-of date; the Stalled rule text matches the code (milestone 14+ days late), and At risk rows say "Integration 7 days late (stalls at 14)". Detractor NPS answers with no follow-up raised now enter the CSM's queue. One renewal window (120 days) for the journey, checkpoints, forecast, Renewals tiles and My book. Accounts filter gains "At risk (health or forecast)", the same rule as the ARR at risk tile; onboarding count says how many are signed but not kicked off; Period select says it applies to "last N days" figures. Action lists now sit above charts on Overview, Handoff, Adoption, Health, Renewals (new "Largest renewals at risk") and Expansion; over-benchmark CSMs are labeled in text, not only orange | Fixes from the round 2 panel (§3c) | — | Yes |
+| R3 | — | End-of-round panel (§3d) | — | 74.75 (usability 71) | — |
+| 14 | C3, C4, C8, U3 | Every detractor survey answer with no follow-up now raises a real Detractor signal (72-hour deadline), so the tile, Team table, Risk signals tab and queue all count it and it opens the detractor playbook; NRR before GRR on Renewals, as on Overview; time-to-value delta says "vs prior N days" on both tabs | Round 3 CSM and UX findings | 74.75 (usability 71) | Yes |
+| 15 | U3, U4 | One red rule (red only when work is past its deadline); drill-down lists keep the order their subtitle states (NRR by growth, renewals by date); Lowest adoption shown largest ARR first; each queue item shows its priority and the card explains the formula; My book "Open signals" drops when a signal is marked done or snoozed | Second UX run | 74.75 (usability 71) | Yes |
 
 ## Sources
 
