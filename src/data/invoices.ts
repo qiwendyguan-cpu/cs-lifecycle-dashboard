@@ -29,14 +29,22 @@ const bucketOf = (d: number): Bucket => (d <= 30 ? '1–30 days' : d <= 60 ? '31
 const stageOf = (d: number) => (d <= 14 ? 'Reminder emailed' : d <= 30 ? 'Second reminder sent' : d <= 60 ? 'Finance called accounts payable' : 'Escalated: CSM and AE looped in')
 
 export function overdueInvoices(accts: Account[]): Invoice[] {
-  return accts
+  // Invoice numbers come from a hash of the account, so two accounts can collide: bump the later one.
+  const seen = new Set<string>()
+  const unique = (n: number) => {
+    let k = n % 9000
+    while (seen.has(String(k))) k = (k + 1) % 9000
+    seen.add(String(k))
+    return `INV-${String(24000 + k).padStart(5, '0')}`
+  }
+  return [...accts].sort((x, y) => (x.id < y.id ? -1 : 1))
     .filter((a) => a.stage !== 'Churned' && a.daysPastDue > 0)
     .map((a) => {
       const c = contractFor(a)
       const amount = Math.round(c.billing === 'Quarterly' ? a.arr / 4 : a.arr)
       const n = h(a.id)
       return {
-        number: `INV-${String(24000 + (n % 9000)).padStart(5, '0')}`,
+        number: unique(n),
         account: a,
         amount,
         dueDay: -a.daysPastDue,

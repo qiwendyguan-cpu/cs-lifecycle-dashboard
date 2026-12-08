@@ -31,9 +31,9 @@ export function ExpansionView() {
       <div className="tiles">
         <Tile label="Expansion ARR (12 months)" value={fmtMoney(bridge.expansion)} foot={`${fmtPct(M.ratio(bridge.expansion, bridge.start), 1)} of starting ARR`} onClick={() => openList(D.expansionList(accounts))} />
         <Tile
-          label="Open pipeline"
+          label="Expansion pipeline"
           value={fmtMoney(pipe.total)}
-          foot={`${plural(pipe.count, 'opportunity', 'opportunities')} on ${plural(withOpps.length, 'account')}`}
+          foot={`${plural(pipe.count, "open deal")} on ${plural(withOpps.length, 'account')}`}
           onClick={() => openList({ title: 'Accounts with open expansion', accounts: withOpps, note: oppNote })}
         />
         <Tile label="CSM-sourced" value={fmtPct(M.ratio(csmSourced, pipe.total))} foot={`${fmtMoney(csmSourced)} of pipeline`} onClick={() => openList({ title: 'CSM-sourced expansion', subtitle: 'Accounts with an open opportunity the CSM found', accounts: withOpps.filter((a) => a.opportunities.some((o) => o.source === 'CSM-sourced')), note: oppNote })} />

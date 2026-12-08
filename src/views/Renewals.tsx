@@ -44,25 +44,25 @@ const BAND_TONE: Record<Band, Tone> = { 'At risk': 'critical', Watch: 'warning',
 /** At risk uses the same rule as the ARR at risk tile; Watch is health 50–69; the rest are healthy. */
 const bandOf = (a: Account): Band => (M.isAtRisk(a) ? 'At risk' : healthBand(a.health) === 'Watch' ? 'Watch' : 'Healthy')
 
-/** Renewals filterable by person: one CSM's (or the whole team's) renewals this month, by band. */
+/** Renewals filterable by person: one CSM's (or the whole team's) renewals in the next 30 days, by band.
+ *  Same 30-day window as the "Renewing in 30 days" tile, so the two always agree. */
 function ThisMonthCard() {
   const { accounts, filters, setFilters, openList } = useAppState()
-  const end = monthStartDay(25)
   const xs = M.activeAccounts(accounts)
-    .filter((a) => a.renewalDay !== null && a.renewalDay >= 0 && a.renewalDay < end)
+    .filter((a) => a.renewalDay !== null && a.renewalDay >= 0 && a.renewalDay <= 30)
     .sort((a, b) => a.renewalDay! - b.renewalDay!)
   const who = filters.csm === 'All' ? 'the team' : filters.csm
   const bands: Band[] = ['At risk', 'Watch', 'Healthy']
   return (
     <Card
-      title="This month's renewals"
-      sub={`Renewing before the end of the month for ${who}: ${plural(xs.length, 'account')}, ${fmtMoney(M.totalArr(xs))}. At risk = poor health or the system forecast is At risk or Churn expected; Watch = health 50–69 and not already at risk. Click a group to see the accounts.`}
+      title="Next 30 days: renewals by group"
+      sub={`Renewing in the next 30 days for ${who}: ${plural(xs.length, 'account')}, ${fmtMoney(M.totalArr(xs))}. At risk = poor health or the system forecast is At risk or Churn expected; Watch = health 50–69 and not already at risk. Click a group to see the accounts.`}
       actions={filters.persona === 'csm' ? undefined : (
         <Select label="Show renewals for" value={filters.csm} onChange={(csm) => setFilters({ csm })} options={[{ value: 'All', label: 'Whole team' }, ...CSMS.map((c) => ({ value: c.name, label: c.name }))]} />
       )}
     >
       {/* Round 13: groups as chips, not a second row of headline tiles. */}
-      <div className="forecast-cats" role="group" aria-label="This month's renewals by group" style={{ marginTop: 0, marginBottom: 10 }}>
+      <div className="forecast-cats" role="group" aria-label="Renewals in the next 30 days by group" style={{ marginTop: 0, marginBottom: 10 }}>
         {bands.map((b) => {
           const g = xs.filter((a) => bandOf(a) === b)
           return (
@@ -70,7 +70,7 @@ function ThisMonthCard() {
               type="button"
               className="chip"
               key={b}
-              onClick={() => openList({ title: `${b}: renewing this month`, subtitle: `${who === 'the team' ? 'Whole team' : `${who}'s book`} · soonest first`, keepOrder: true, accounts: g, note: (a) => `${fmtRelDays(a.renewalDay!)} · health ${a.health}${a.forecast ? ` · ${a.forecast.toLowerCase()}` : ''}${filters.csm === 'All' ? ` · ${a.csm}` : ''}` })}
+              onClick={() => openList({ title: `${b}: renewing in 30 days`, subtitle: `${who === 'the team' ? 'Whole team' : `${who}'s book`} · soonest first`, keepOrder: true, accounts: g, note: (a) => `${fmtRelDays(a.renewalDay!)} · health ${a.health}${a.forecast ? ` · ${a.forecast.toLowerCase()}` : ''}${filters.csm === 'All' ? ` · ${a.csm}` : ''}` })}
             >
               <Pill tone={BAND_TONE[b]} dot={false}>{b}</Pill> {g.length} · {fmtMoney(M.totalArr(g))}
             </button>

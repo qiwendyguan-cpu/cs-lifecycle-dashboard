@@ -69,7 +69,10 @@ export function contractFor(a: Account): Contract {
     endDay,
     autoRenew: r() < (a.segment === 'SMB' ? 0.85 : 0.45),
     billing: r() < 0.7 ? 'Annual, upfront' : 'Quarterly',
-    uplift: a.promises.some((p) => p.text.startsWith('Pricing locked')) ? 'Price locked (promised at sale)' : `Up to ${r() < 0.5 ? 5 : 7}% a year`,
+    uplift: (() => {
+      const lock = a.promises.find((p) => p.text.startsWith('Pricing locked'))
+      return !lock ? null : lock.status === 'Delivered' ? 'Price locked (promised at sale, in the contract)' : lock.status === 'Overdue' ? 'Price lock promised at sale, not yet in the contract (overdue)' : 'Price lock promised at sale, not yet in the contract'
+    })() ?? `Up to ${r() < 0.5 ? 5 : 7}% a year`,
     noticeDay: endDay !== null ? endDay - NOTICE_DAYS : null,
     unused: addonItems.filter((x) => x.used === false).map((x) => x.name),
     whitespace: ADDONS.filter((m) => !bought.includes(m)).map((m) => ({ name: m.name, listPrice: round100(a.arr * m.share) })),

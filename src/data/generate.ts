@@ -646,6 +646,10 @@ function generate(): { accounts: Account[]; signals: Signal[] } {
         const champEffect = championLeftDay !== null && championLeftDay > -weeksAgo * 7 ? 10 : 0
         healthWeekly[w] = score(health - slope * weeksAgo + dropEffect + champEffect + gauss() * 1.5)
       }
+      // No history from before the contract was signed: earlier weeks repeat the first week as a customer.
+      // (A post-process with no random draws, so every other number stays the same.)
+      const weeksIn = Math.floor(elapsed / 7)
+      if (weeksIn < 12) for (let w = 0; w < 12 - weeksIn; w++) healthWeekly[w] = healthWeekly[12 - weeksIn]
       const healthAt90 =
         live && -closeDay - actualGoLive >= 90 ? score(68 + 13 * q - 16 * handoffPenalty / 0.8 + gauss() * 9) : null
 
@@ -700,10 +704,21 @@ function generate(): { accounts: Account[]; signals: Signal[] } {
         })
       }
 
-      const lastTouchDays = churned
+      const touchDraw = churned
         ? int(40, 200)
         : clamp(Math.round((csm.coverage === 'Pooled' ? 24 : csm.coverage === 'Mid-touch' ? 12 : 7) - 5 * qEff + Math.abs(gauss()) * 10), 1, 120)
 
+      // A customer can't have been contacted before signing.
+      const lastTouchDays = churned ? touchDraw : Math.min(touchDraw, Math.max(1, elapsed))
+      // Before go-live only a pilot group is using the product, ramping up from zero at signing.
+      let shownSeats = activeSeats
+      if (!live && !churned) {
+        const ramp = clamp(0.1 + 0.4 * (elapsed / Math.max(1, actualGoLive)), 0.1, 0.5)
+        shownSeats = Math.round(activeSeats * ramp)
+        const ratio = activeSeats > 0 ? shownSeats / activeSeats : 0
+        for (let w = 0; w < 13; w++) weekly[w] = (12 - w) * 7 > elapsed ? 0 : Math.round(weekly[w] * ratio)
+        weekly[12] = shownSeats
+      }
       const acct: Account = {
         id, name, industry, segment, region,
         coverage: csm.coverage,
@@ -713,7 +728,7 @@ function generate(): { accounts: Account[]; signals: Signal[] } {
         closeDay, termMonths, renewalDay,
         arr: current,
         arrHistory: history,
-        seats, activeSeats,
+        seats, activeSeats: shownSeats,
         activeSeatsWeekly: weekly,
         features,
         health,

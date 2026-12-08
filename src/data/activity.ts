@@ -41,6 +41,7 @@ function seeded(id: string) {
 
 const TOPICS = ['Rollout to the next team', 'Reporting setup', 'Admin training', 'Usage review', 'Roadmap questions', 'Integration settings', 'Seat planning', 'Success plan check-in']
 const TICKETS = ['SSO login errors', 'Export times out', 'Permissions for new team', 'Webhook not firing', 'Dashboard loads slowly', 'Billing contact change', 'Data sync delay', 'API rate limit questions']
+const ONB_TOPICS = ['Kickoff follow-up', 'Integration setup', 'Admin training', 'Go-live plan', 'Data migration check', 'Pilot group feedback']
 const PROGRAMS = ['Monthly product digest', 'New feature: workflow templates', 'Admin best practices', 'Usage tips for your team']
 
 export function activityFor(a: Account, signals: Signal[]): Activity[] {
@@ -53,18 +54,20 @@ export function activityFor(a: Account, signals: Signal[]): Activity[] {
     if (x.day >= start && x.day <= 0) out.push({ ...x, id: `${x.kind}:${out.length}`, group: GROUP[x.kind] })
   }
 
-  // CSM touches: the latest one is exactly lastTouchDays ago; earlier ones follow the coverage cadence.
-  if (a.handoffB?.acceptedDay != null || a.coverage === 'Pooled') {
-    const gap = a.coverage === 'High-touch' ? 14 : a.coverage === 'Mid-touch' ? 26 : 55
+  // Touches: the latest one is exactly lastTouchDays ago; earlier ones follow the coverage cadence.
+  // Until the CSM accepts the account, the onboarding specialist runs the conversations (weekly).
+  {
+    const withCsm = a.handoffB?.acceptedDay != null || a.coverage === 'Pooled'
+    const gap = !withCsm ? 7 : a.coverage === 'High-touch' ? 14 : a.coverage === 'Mid-touch' ? 26 : 55
     let day = -a.lastTouchDays
     for (let i = 0; day >= start && day <= end && i < 30; i++) {
-      const quarterly = i % 6 === 2 && a.coverage !== 'Pooled'
+      const quarterly = withCsm && i % 6 === 2 && a.coverage !== 'Pooled'
       const kind: ActivityKind = quarterly ? 'Meeting' : r() < 0.55 ? 'Call' : 'Email'
       const withWho = quarterly ? (a.sponsor ?? a.champion) : r() < 0.75 ? a.champion : a.admin
       add({
-        day, kind, who: a.csm,
+        day, kind, who: withCsm ? a.csm : a.onboardingSpecialist,
         title: quarterly ? `Business review with ${withWho}` : kind === 'Call' ? `Call with ${withWho}` : `Email to ${withWho}`,
-        detail: pick(TOPICS),
+        detail: withCsm ? pick(TOPICS) : pick(ONB_TOPICS),
       })
       day -= Math.max(4, Math.round(gap * (0.6 + r() * 0.8)))
     }

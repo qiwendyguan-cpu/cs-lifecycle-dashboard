@@ -120,7 +120,7 @@ function Sparkline({ values, label }: { values: number[]; label: string }) {
       <line x1="0" x2={w} y1={h - 0.5 * h} y2={h - 0.5 * h} stroke="var(--grid)" strokeDasharray="3 3" />
       <polyline points={pts} fill="none" stroke="var(--series-1)" strokeWidth="2" strokeLinejoin="round" />
       {/* Hollow dot 4 weeks ago: the start of the "why it moved" comparison below. */}
-      <circle cx={(8 / (values.length - 1)) * w} cy={h - (values[8] / 100) * h} r="3" fill="var(--surface)" stroke="var(--series-1)" strokeWidth="1.5" />
+      {values.length > 5 && <circle cx={((values.length - 5) / (values.length - 1)) * w} cy={h - (values[values.length - 5] / 100) * h} r="3" fill="var(--surface)" stroke="var(--series-1)" strokeWidth="1.5" />}
       <circle cx={w} cy={h - (values.at(-1)! / 100) * h} r="3" fill="var(--series-1)" />
     </svg>
   )
@@ -168,6 +168,9 @@ export function AccountPanel({ a }: { a: Account }) {
   const goLiveAbs = ob.goLiveDay !== null ? a.closeDay + ob.goLiveDay : null
   const plannedAbs = a.closeDay + ob.plannedGoLiveDay
   const parts = Object.keys(HEALTH_PART_LABELS) as (keyof HealthParts)[]
+  // Only weeks as a customer: a new account has no health history from before signing.
+  const trendWeeks = Math.max(2, Math.min(13, Math.floor(-a.closeDay / 7) + 1))
+  const trend = a.healthWeekly.slice(13 - trendWeeks)
 
   type Step = { label: string; detail: string; when: string; tone: 'done' | 'warn' | 'bad' | '' }
   const steps: Step[] = [
@@ -226,10 +229,10 @@ export function AccountPanel({ a }: { a: Account }) {
         <EditableField id={a.id} field="champion" label="Champion" value={a.champion} />
         <EditableField id={a.id} field="sponsor" label="Exec sponsor" value={a.sponsor ?? ''} placeholder="Name the exec sponsor" />
         <ReadOnlyField label="ARR" source="arr"><span className="num">{fmtMoney(a.arr)}</span></ReadOnlyField>
-        <ReadOnlyField label="Active seats" source="seats"><span className="num">{a.activeSeats} of {a.seats} ({fmtPct(utilization(a))})</span>{a.activeSeats > a.seats && <div><Pill tone="serious" dot={false}>Over licence: true-up due</Pill></div>}</ReadOnlyField>
+        <ReadOnlyField label="Active seats" source="seats"><span className="num">{a.activeSeats} of {a.seats} ({fmtPct(utilization(a))})</span>{a.onboarding.status !== 'Live' && a.stage !== 'Churned' && <div className="small muted">Pilot group until go-live</div>}{a.activeSeats > a.seats && <div><Pill tone="serious" dot={false}>Over licence: true-up due</Pill></div>}</ReadOnlyField>
         <ReadOnlyField label="Renewal" source="renewal">{fmtDate(a.renewalDay)}</ReadOnlyField>
         <div><dt>Coverage</dt><dd>{a.coverage}</dd></div>
-        <div><dt>Last CSM touch</dt><dd>{touches[a.id] ? 'Today (you logged it)' : `${a.lastTouchDays} days ago`}</dd></div>
+        <div><dt>Last touch</dt><dd>{touches[a.id] ? 'Today (you logged it)' : `${a.lastTouchDays} days ago · ${a.handoffB?.acceptedDay != null || a.coverage === 'Pooled' ? a.csm : `${a.onboardingSpecialist} (onboarding)`}`}</dd></div>
         <div><dt>NPS</dt><dd>{a.nps ?? '—'}</dd></div>
       </dl>
 
@@ -320,13 +323,13 @@ export function AccountPanel({ a }: { a: Account }) {
               </div>
             </div>
             <div>
-              <div className="small muted">Last 13 weeks</div>
-              <Sparkline values={a.healthWeekly} label={`Health from ${a.healthWeekly[0]} on ${WEEK_LABELS[0]} to ${a.health} now`} />
+              <div className="small muted">{trendWeeks < 13 ? `Since signing (${trendWeeks} ${trendWeeks === 1 ? 'week' : 'weeks'})` : 'Last 13 weeks'}</div>
+              <Sparkline values={trend} label={`Health from ${trend[0]} on ${WEEK_LABELS[13 - trend.length]} to ${a.health} now`} />
               <div className="small muted">
-                13 weeks: {a.healthWeekly[0]} → {a.health}{' '}
+                {trendWeeks < 13 ? `${trendWeeks} ${trendWeeks === 1 ? 'week' : 'weeks'}` : '13 weeks'}: {trend[0]} → {a.health}{' '}
                 <Pill tone={healthTone(a.health)} dot={false}>
-                  {a.health - a.healthWeekly[0] >= 0 ? '+' : '−'}
-                  {Math.abs(a.health - a.healthWeekly[0])}
+                  {a.health - trend[0] >= 0 ? '+' : '−'}
+                  {Math.abs(a.health - trend[0])}
                 </Pill>
               </div>
             </div>

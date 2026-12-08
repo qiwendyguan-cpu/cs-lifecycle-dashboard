@@ -110,5 +110,6 @@ export function sentimentTrend(a: Account): number[] {
   const now = a.healthParts.sentiment
   const drift = a.healthWeekly[12] - a.healthWeekly[0] // the same direction as overall health
   const pts = [3, 2, 1].map((q) => Math.round(Math.max(0, Math.min(100, now - (drift * q) / 3 + (r() - 0.5) * 8))))
-  return [...pts, now]
+  // Only quarters as a customer: no sentiment from before the contract was signed.
+  return [...pts.filter((_, i) => -a.closeDay >= (3 - i) * 91), now]
 }

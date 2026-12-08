@@ -117,6 +117,7 @@ export function WorkQueue({ csmName }: { csmName?: string }) {
   const shown = showAll ? rows : rows.slice(0, top)
   const count = (k: WorkKind) => open.filter((i) => i.kind === k).length
   const overdue = open.filter((i) => i.dueDay !== null && i.dueDay < 0).length
+  const overdueSignals = open.filter((i) => i.kind === 'Risk signal' && i.dueDay !== null && i.dueDay < 0).length
 
   const [toast, setToast] = useState<{ undo: () => void; text: string } | null>(null)
   useEffect(() => {
@@ -193,7 +194,7 @@ export function WorkQueue({ csmName }: { csmName?: string }) {
   return (
     <Card
       title={team ? 'Most urgent this week' : "Today's work"}
-      sub={team ? `The ${Math.min(top, rows.length)} most urgent of ${plural(open.length, 'open item')} across the team; ${overdue} overdue, of every type (signals, renewals, handoffs, check-ins).` : `Everything that needs you, highest priority first: ${plural(overdue, 'item')} overdue.`}
+      sub={team ? `The ${Math.min(top, rows.length)} most urgent of ${plural(open.length, 'open item')} across the team; ${overdue} overdue: ${overdueSignals} risk signals plus ${overdue - overdueSignals} renewals, handoffs and check-ins.` : `Everything that needs you, highest priority first: ${plural(overdue, 'item')} overdue.`}
       actions={
         <Segmented<Filter>
           label="Show work of type"

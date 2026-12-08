@@ -55,7 +55,7 @@ export function PendingHandoffs() {
   return (
     <Card
       title="Signed in the last 30 days"
-      sub={`${plural(flows.length, 'account')} signed; ${pending.length} still in handoff${showAll ? '' : ' (shown)'}, ${overdue.length} past a deadline. Click an account to see its stages and checklist.`}
+      sub={`${plural(flows.length, 'account')} signed; ${pending.length} not yet taken over by the CSM${showAll ? '' : ' (shown)'}, ${overdue.length} past a deadline. Click an account to see its stages and checklist.`}
     >
       {flows.length === 0 ? (
         <div className="empty">No accounts signed in the last 30 days for this filter.</div>
@@ -95,7 +95,7 @@ export function PendingHandoffs() {
       )}
       {flows.length > pending.length && (
         <button className="link-btn" style={{ marginTop: 8 }} aria-expanded={showAll} onClick={() => setShowAll((v) => !v)}>
-          {showAll ? 'Show only those still in handoff' : `Show all ${flows.length}, including ${flows.length - pending.length} already taken over`}
+          {showAll ? 'Show only those not yet taken over' : `Show all ${flows.length}, including ${flows.length - pending.length} already taken over`}
         </button>
       )}
     </Card>

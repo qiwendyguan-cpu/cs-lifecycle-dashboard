@@ -29,11 +29,29 @@ export function whyHealthMoved(a: Account): PartMove[] {
     const v = a.healthParts[p]
     return (d < 0 ? 100 - v : v) ** 2 * (0.4 + r())
   })
-  const total = pull.reduce((s, x) => s + x, 0) || 1
+  // Share the change out by pull, but no part may move more than MAX_PART points in 4 weeks or past 0–100;
+  // what a capped part can't take goes to the others (water-filling), so the parts still add up.
+  const MAX_PART = 30
+  const cap = parts.map((p) => a.healthWeights[p] * Math.min(MAX_PART, d < 0 ? 100 - a.healthParts[p] : a.healthParts[p]))
+  const effect = parts.map(() => 0)
+  let left = Math.abs(d)
+  let open = parts.map((_, i) => i).filter((i) => cap[i] > 0)
+  while (left > 0.01 && open.length) {
+    const tot = open.reduce((s, i) => s + pull[i], 0) || 1
+    let used = 0
+    for (const i of open) {
+      const add = Math.min(cap[i] - effect[i], (left * pull[i]) / tot)
+      effect[i] += add
+      used += add
+    }
+    left -= used
+    open = open.filter((i) => cap[i] - effect[i] > 0.01)
+    if (used < 0.01) break
+  }
   return parts
     .map((p, i) => {
-      const effect = (d * pull[i]) / total
-      return { part: p, effect, change: Math.round(effect / a.healthWeights[p]) }
+      const e = Math.sign(d) * effect[i]
+      return { part: p, effect: e, change: Math.round(e / a.healthWeights[p]) }
     })
     .filter((m) => Math.abs(m.effect) >= 0.5)
     .sort((x, y) => Math.abs(y.effect) - Math.abs(x.effect))

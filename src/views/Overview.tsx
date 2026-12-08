@@ -76,7 +76,7 @@ function HeadlineTiles() {
         onClick={() => openList({ title: 'Time to value', subtitle: `Went live in the last ${p} days, slowest first`, keepOrder: true, accounts: [...goLives].sort((a, b) => b.onboarding.goLiveDay! - a.onboarding.goLiveDay!), note: (a) => `${a.onboarding.goLiveDay} days from signature to go-live` })}
       />
       <Tile
-        label="Pipeline"
+        label="Expansion pipeline"
         hint="Open expansion pipeline"
         value={fmtMoney(pipe.total)}
         foot={`${plural(pipe.count, 'open deal')} on ${plural(withOpps.length, 'account')}`}
@@ -104,7 +104,7 @@ export function Journey() {
   const inStage = (s: Stage) => active.filter((a) => a.stage === s)
 
   const stageFlag: Record<string, { n: number; label: string; filter: (a: Account) => boolean; note: (a: Account) => string }> = {
-    'Contract signed': { n: 0, label: 'awaiting acceptance', filter: (a) => a.handoffA.acceptedDay === null, note: (a) => `Handoff A sent ${fmtRelDays(a.handoffA.sentDay)}` },
+    'Contract signed': { n: 0, label: 'not yet accepted by onboarding', filter: (a) => a.handoffA.acceptedDay === null, note: (a) => `Handoff A sent ${fmtRelDays(a.handoffA.sentDay)}` },
     Onboarding: { n: 0, label: 'stalled', filter: (a) => a.onboarding.stalled, note: (a) => a.onboarding.stallReason ?? a.onboarding.status },
     Adopting: { n: 0, label: 'at risk', filter: M.isAtRisk, note: riskReason },
     Mature: { n: 0, label: 'at risk', filter: M.isAtRisk, note: riskReason },

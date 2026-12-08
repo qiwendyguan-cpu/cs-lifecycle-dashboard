@@ -22,8 +22,8 @@ export function BillingView() {
       <div className="tiles">
         <Tile label="Overdue" value={fmtMoney(total)} foot={`${plural(inv.length, 'invoice')}, oldest first`} onClick={() => list('Overdue invoices', inv)} />
         <Tile label="Needs the CSM" value={csm.length} foot={`${fmtMoney(csm.reduce((s, x) => s + x.amount, 0))} · over 30 days, Finance has asked for help`} danger={csm.length > 0} onClick={() => list('Over 30 days: CSM help needed', csm)} />
-        <Tile label="Renewing in 120 days" value={atRenewal.length} foot="Overdue now and up for renewal: settle it before the renewal call" onClick={() => list('Overdue and renewing in 120 days', atRenewal)} />
-        <Tile label="Also at risk" value={risky.length} foot="Overdue on an account already at risk: often a sign they are leaving" onClick={() => list('Overdue and at risk', risky)} />
+        <Tile label="Owed by accounts renewing soon" value={fmtMoney(atRenewal.reduce((s, x) => s + x.amount, 0))} foot={`${plural(atRenewal.length, 'invoice')} on accounts renewing in 120 days: settle before the renewal call`} onClick={() => list('Overdue and renewing in 120 days', atRenewal)} />
+        <Tile label="Owed by at-risk accounts" value={fmtMoney(risky.reduce((s, x) => s + x.amount, 0))} foot={`${plural(risky.length, 'invoice')} on accounts already at risk: often a sign they are leaving`} onClick={() => list('Overdue and at risk', risky)} />
       </div>
       <Card title="Overdue invoices" sub={`${plural(inv.length, 'invoice')}, oldest first${showAll ? '' : '; the 5 oldest shown'}. Click a row to open the account.`}>
         {inv.length === 0 ? <div className="empty">No overdue invoices for this filter.</div> : (
@@ -32,7 +32,7 @@ export function BillingView() {
               <thead><tr><th>Account</th><th>Invoice</th><th className="right">Amount</th><th>Late</th><th>Finance owner · status</th><th>Also</th></tr></thead>
               <tbody>
                 {(showAll ? inv : inv.slice(0, 5)).map((x) => (
-                  <tr key={x.number} className="clickable" tabIndex={0} onClick={() => openAccount(x.account.id)} onKeyDown={(e) => (e.key === 'Enter' || e.key === ' ') && (e.preventDefault(), openAccount(x.account.id))}>
+                  <tr key={x.account.id} className="clickable" tabIndex={0} onClick={() => openAccount(x.account.id)} onKeyDown={(e) => (e.key === 'Enter' || e.key === ' ') && (e.preventDefault(), openAccount(x.account.id))}>
                     <td><div className="acct-name">{x.account.name}</div><div className="acct-sub">{x.account.csm}</div></td>
                     <td className="small">{x.number}</td>
                     <td className="right num">{fmtMoney(x.amount)}</td>
