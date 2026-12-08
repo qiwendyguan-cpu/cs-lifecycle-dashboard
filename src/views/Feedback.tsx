@@ -5,6 +5,41 @@ import * as M from '../data/metrics.ts'
 import { useAppState } from '../state.tsx'
 import { fmtMoney, fmtRelDays, plural } from '../format.ts'
 import { Card, Pill, Tile, type Tone } from '../components/ui.tsx'
+import { useLocalState } from '../localState.ts'
+import { useState } from 'react'
+
+/** The default summary of how customers' versions differ: each variant with how many asked for it. */
+const autoSummary = (details: string[]) => {
+  const n = new Map<string, number>()
+  for (const d of details) n.set(d, (n.get(d) ?? 0) + 1)
+  return [...n].sort((a, b) => b[1] - a[1]).map(([d, c]) => `${d} (${c})`).join(' · ')
+}
+
+/** Product or CS can rewrite the summary in their own words; saved in this browser. */
+function DiffCell({ id, auto }: { id: string; auto: string }) {
+  const [notes, setNotes] = useLocalState<Record<string, string>>('request-notes', {})
+  const [editing, setEditing] = useState(false)
+  const [draft, setDraft] = useState('')
+  const value = notes[id] ?? auto
+  if (editing)
+    return (
+      <form className="edit-form" onClick={(e) => e.stopPropagation()} onKeyDown={(e) => e.stopPropagation()} onSubmit={(e) => { e.preventDefault(); setNotes((p) => ({ ...p, [id]: draft.trim() })); setEditing(false) }}>
+        <textarea className="input" rows={3} aria-label="How the asks differ" value={draft} onChange={(e) => setDraft(e.target.value)} autoFocus />
+        <button className="btn" type="submit">Save</button>
+        <button className="link-btn" type="button" onClick={() => setEditing(false)}>Cancel</button>
+      </form>
+    )
+  return (
+    <div>
+      <button className="edit-value" title="Edit the summary" aria-label={`Edit how the asks differ: ${value}`} onClick={(e) => { e.stopPropagation(); setDraft(value); setEditing(true) }} onKeyDown={(e) => e.stopPropagation()}>
+        <span>{value}</span><span className="edit-pencil" aria-hidden="true">✎</span>
+      </button>
+      {notes[id] !== undefined && (
+        <div className="edit-meta small muted">Edited · <button className="link-btn" onClick={(e) => { e.stopPropagation(); setNotes((p) => { const n = { ...p }; delete n[id]; return n }) }}>Reset to the customers' words</button></div>
+      )}
+    </div>
+  )
+}
 
 const STATUS_TONE: Record<RoadmapStatus, Tone> = { 'Shipped (beta)': 'good', 'Planned next quarter': 'accent', 'Under review': 'warning', 'Not planned': 'neutral' }
 
@@ -47,21 +82,20 @@ export function FeedbackView() {
       </div>
       <Card
         title="Feature requests, grouped"
-        sub="Each request once, with every customer who asked for it. Sorted by the ARR behind it, not by votes, so one large customer counts for what they pay. Click a request to see each customer's own version of the ask."
+        sub="Each request once, with every customer who asked for it, sorted by the ARR behind it. The last column lists each version of the ask with how many customers asked for it; click ✎ to rewrite it as a summary for Product. Click a row for each customer's own words."
       >
         <div className="table-wrap">
           <table className="data">
             <thead><tr><th>Request</th><th>Roadmap</th><th className="right">Customers</th><th className="right">ARR</th><th>How the asks differ</th></tr></thead>
             <tbody>
               {board.map((g) => {
-                const variants = [...new Set(g.asks.map((x) => x.detail))]
                 return (
                   <tr key={g.def.id} className="clickable" tabIndex={0} onClick={() => open(g)} onKeyDown={(e) => (e.key === 'Enter' || e.key === ' ') && (e.preventDefault(), open(g))}>
                     <td><div className="acct-name">{g.def.title}</div><div className="acct-sub">{g.def.area}{g.renewing ? ` · ${g.renewing} renewing in 120 days` : ''}</div></td>
                     <td><Pill tone={STATUS_TONE[g.def.status]}>{g.def.status}</Pill></td>
                     <td className="right num">{g.accounts}{g.blockers ? <div className="small danger-text">{g.blockers} blocker{g.blockers > 1 ? 's' : ''}</div> : null}</td>
                     <td className="right num">{fmtMoney(g.arr)}</td>
-                    <td className="small">{variants.slice(0, 2).join(' · ')}{variants.length > 2 ? ` · +${variants.length - 2} more` : ''}</td>
+                    <td className="small"><DiffCell id={g.def.id} auto={autoSummary(g.asks.map((x) => x.detail))} /></td>
                   </tr>
                 )
               })}

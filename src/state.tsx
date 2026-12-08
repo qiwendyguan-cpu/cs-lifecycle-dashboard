@@ -33,8 +33,8 @@ export const TOP_TABS: { id: TabId; label: string; views: TabId[] }[] = [
 ]
 export const SUB_TABS: { id: TabId; label: string }[] = [
   { id: 'accounts', label: 'All accounts' },
-  { id: 'health', label: 'Health' },
-  { id: 'signals', label: 'Risk signals' },
+  // 2026-12-08: Health and Risk signals are one sub-tab with a switch inside (routes #/health and #/signals both work).
+  { id: 'health', label: 'Health & risk' },
   { id: 'adoption', label: 'Adoption' },
   { id: 'renewals', label: 'Renewals' },
   { id: 'expansion', label: 'Expansion' },

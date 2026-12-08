@@ -1,6 +1,7 @@
 // Handoff & Onboarding as an execution module: how the process works, the rules of engagement,
 // every account signed in the last 30 days with its handoff stage, and a panel per handoff with
 // the four stages and their checklists (ticks are saved in this browser).
+import { useState } from 'react'
 import { dateOf, type Account } from '../data/generate.ts'
 import { SLA, flowFor, recentFlows, type Flow, type FlowStage, type StageKey } from '../data/handoffFlow.ts'
 import { useAppState } from '../state.tsx'
@@ -25,17 +26,20 @@ export function HandoffProcess() {
   return (
     <Card
       title="How handoff works"
-      sub="A closed-won deal starts onboarding automatically. In this demo, it creates the handoff, the four stages below, their owners and deadlines, and the first task for the AE. Nobody has to remember to start it."
+      sub="A closed-won deal starts onboarding automatically. In this demo, it creates the handoff, four stages with owners and deadlines, and the first task for the AE. Nobody has to remember to start it."
     >
-      <ol className="process">
+      <details>
+      <summary className="link-btn">Show the four stages and the rules</summary>
+      <ol className="process" style={{ marginTop: 8 }}>
         <li><b>1 · AE completes the handoff</b><span>Reviews the account and records goals, success criteria, stakeholders, promises and risks, so the CSM starts with accurate context. Due within {SLA.handoff} days of signature.</span></li>
         <li><b>2 · AE introduces the CSM</b><span>One email to the champion and sponsor, CSM copied: who the CSM is, what happens next, a proposed kickoff date. Due within {SLA.intro} days.</span></li>
         <li><b>3 · CSM follows up</b><span>Replies within {SLA.followUp} day of the intro, reviews the handoff with the AE for 15 minutes and confirms success criteria with the champion.</span></li>
         <li><b>4 · CSM takes over</b><span>Kickoff within {SLA.takeover} days of signature, the success plan starts, and the AE steps back to expansion only.</span></li>
       </ol>
       <div className="small muted" style={{ marginTop: 8 }}>
-        A stage past its deadline turns red, with the owner named. The metrics further down show whether complete handoffs lead to faster go-lives and fewer churns.
+        A stage past its deadline turns red, with the owner named.
       </div>
+      </details>
     </Card>
   )
 }
@@ -45,11 +49,13 @@ export function PendingHandoffs() {
   const flows = recentFlows(accounts.filter((a) => a.stage !== 'Churned'), 30)
   const pending = flows.filter((f) => f.pending)
   const overdue = pending.filter((f) => f.overdue)
+  const [showAll, setShowAll] = useState(false)
+  const shownFlows = showAll ? flows : pending
   const open = (f: Flow) => openView({ title: f.account.name, subtitle: `Signed ${short(f.signedDay)} · ${fmtMoney(f.account.arr)} · AE ${f.account.ae} → CSM ${f.account.csm}`, body: () => <HandoffPanel id={f.account.id} /> })
   return (
     <Card
       title="Signed in the last 30 days"
-      sub={`${plural(flows.length, 'account')} signed; ${pending.length} still in handoff, ${overdue.length} past a deadline. Waiting accounts come first. Click an account to see its stages and checklist.`}
+      sub={`${plural(flows.length, 'account')} signed; ${pending.length} still in handoff${showAll ? '' : ' (shown)'}, ${overdue.length} past a deadline. Click an account to see its stages and checklist.`}
     >
       {flows.length === 0 ? (
         <div className="empty">No accounts signed in the last 30 days for this filter.</div>
@@ -60,7 +66,7 @@ export function PendingHandoffs() {
               <tr><th>Account</th><th>Signed</th><th className="right">ARR</th><th>AE → CSM</th><th>Stage</th><th>Next deadline</th></tr>
             </thead>
             <tbody>
-              {flows.map((f) => {
+              {shownFlows.map((f) => {
                 const c = f.current
                 return (
                   <tr key={f.account.id} className="clickable" tabIndex={0} onClick={() => open(f)} onKeyDown={(e) => (e.key === 'Enter' || e.key === ' ') && (e.preventDefault(), open(f))}>
@@ -86,6 +92,11 @@ export function PendingHandoffs() {
             </tbody>
           </table>
         </div>
+      )}
+      {flows.length > pending.length && (
+        <button className="link-btn" style={{ marginTop: 8 }} aria-expanded={showAll} onClick={() => setShowAll((v) => !v)}>
+          {showAll ? 'Show only those still in handoff' : `Show all ${flows.length}, including ${flows.length - pending.length} already taken over`}
+        </button>
       )}
     </Card>
   )

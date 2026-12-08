@@ -45,16 +45,6 @@ export function ExpansionView() {
         />
       </div>
 
-      <Card title="Near license cap" sub={`${plural(nearCap.length, 'account')} with 90% or more of purchased seats active: the most natural expansion conversations. ${capNoOpp.length ? `${plural(capNoOpp.length, 'has', 'have')} no opportunity yet.` : 'Every one has an opportunity open.'}`}>
-        <AccountTable
-          accounts={nearCap}
-          defaultSort="given"
-          limit={10}
-          noteLabel="Seats and open opportunity"
-          note={(a) => `${a.activeSeats} of ${a.seats} seats · ${oppNote(a)} · ${a.csm}`}
-        />
-      </Card>
-
       <Card
         title="ARR bridge, last 12 months"
         sub="Starting ARR, plus new logos and expansion, minus contraction and churn. Each step is rounded, so shown steps can differ from the total by $0.1M."
@@ -99,6 +89,17 @@ export function ExpansionView() {
           <BarList rows={pipe.bySource.map((s) => ({ label: s.source, value: s.amount }))} max={Math.max(...pipe.bySource.map((s) => s.amount), 1)} format={fmtMoney} color="var(--series-1)" />
         </Card>
       </div>
+
+      {/* 2026-12-08: near license cap moved to the bottom. */}
+      <Card title="Near license cap" sub={`${plural(nearCap.length, 'account')} with 90% or more of purchased seats active: the most natural expansion conversations. ${capNoOpp.length ? `${plural(capNoOpp.length, 'has', 'have')} no opportunity yet.` : 'Every one has an opportunity open.'}`}>
+        <AccountTable
+          accounts={nearCap}
+          defaultSort="given"
+          limit={10}
+          noteLabel="Seats and open opportunity"
+          note={(a) => `${a.activeSeats} of ${a.seats} seats · ${oppNote(a)} · ${a.csm}`}
+        />
+      </Card>
     </div>
   )
 }

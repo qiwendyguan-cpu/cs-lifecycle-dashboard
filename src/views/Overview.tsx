@@ -256,6 +256,7 @@ function ManagerBody() {
           Accounts against benchmark: about 22 per high-touch CSM, 49 mid-touch, 144 pooled (industry ratio research); orange “near limit” bars are above 90%. NRR and GRR cover the last 12 months of each CSM's book; red is NRR under 100% or GRR under 90%.
         </div>
       </Card>
+      <Journey />
       <WorkQueue />
     </>
   )

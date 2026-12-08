@@ -1,22 +1,15 @@
 // Handoff and onboarding (SPEC §11): are the two handoffs complete, does that matter, and which
 // onboarding projects need help right now.
-import { HANDOFF_A_ITEMS, HANDOFF_B_ITEMS, MONTH_LABELS, REQUIRED_FIELDS_DAY, monthStartDay, type Account, type Handoff } from '../data/generate.ts'
+import { HANDOFF_A_ITEMS, HANDOFF_B_ITEMS, type Account, type Handoff } from '../data/generate.ts'
 import * as M from '../data/metrics.ts'
 import { useAppState } from '../state.tsx'
 import { fmtDate, fmtMoney, fmtPct, fmtRelDays, plural } from '../format.ts'
 import { useState } from 'react'
-import { BarList, Card, Delta, MiniBar, Pill, SimpleTable, Tile, type Tone } from '../components/ui.tsx'
-import { TrendLine } from '../components/charts.tsx'
+import { Card, Delta, MiniBar, Pill, Tile, type Tone } from '../components/ui.tsx'
 import { AccountTable } from '../components/AccountTable.tsx'
 import { HandoffProcess, PendingHandoffs } from '../components/HandoffFlow.tsx'
 
 const missing = (h: Handoff) => (h.kind === 'A' ? HANDOFF_A_ITEMS : HANDOFF_B_ITEMS).filter((_, i) => !h.items[i])
-const isComplete = (a: Account) => a.handoffA.completeness === 1 && (!a.handoffB || a.handoffB.completeness === 1)
-/** Below this many first renewals per group, the churn comparison is labelled "too early to read". */
-const MIN_SAMPLE = 30
-
-// Month in which required fields started, for the marker on the trend line
-const requiredMonth = MONTH_LABELS[Array.from({ length: 25 }, (_, m) => m).find((m) => monthStartDay(m + 1) > REQUIRED_FIELDS_DAY)!]
 
 export function HandoffView() {
   const { accounts, filters, openList } = useAppState()
@@ -34,9 +27,6 @@ export function HandoffView() {
 
   return (
     <div className="stack">
-      {/* Work first (who is waiting on a handoff), then the process, then the reporting. */}
-      <PendingHandoffs />
-      <HandoffProcess />
       <div className="tiles">
         <Tile
           label="Complete handoffs, A and B together"
@@ -71,156 +61,14 @@ export function HandoffView() {
         />
       </div>
 
-      {/* Stuck projects and broken promises first, then the trend (round 2 panel). */}
+      {/* 2026-12-08: the manager's view is headline, who is waiting, what is stuck, what we owe. The analysis
+          charts (completeness trend, items, sender, outcome) were cut; the process explainer is last. */}
+      <PendingHandoffs />
       <OnboardingProjects />
       <PromisesCard />
-      <CompletenessTrend />
-      <div className="grid grid-2">
-        <ItemCard kind="A" />
-        <ItemCard kind="B" />
-      </div>
-      <div className="grid grid-2">
-        <OutcomeCard />
-        <SenderCard />
-      </div>
+      <HandoffProcess />
     </div>
   )
-}
-
-function CompletenessTrend() {
-  const { accounts } = useAppState()
-  const data = M.handoffCompletenessTrend(accounts)
-  return (
-    <Card
-      title="Complete handoffs over time"
-      sub={`Share of Handoff A and B accepted with every required item filled, 3-month rolling. Required fields started in ${requiredMonth}.`}
-      table={{ head: ['Month (3 months ending)', 'Complete', 'Handoffs'], rows: data.map((d) => [d.month, `${d.complete}%`, d.n]) }}
-    >
-      <TrendLine data={data} x="month" y="complete" label="Complete handoffs" format={(v) => `${Math.round(v)}%`} domain={[0, 100]} marker={{ x: requiredMonth, label: 'Required fields on' }} />
-    </Card>
-  )
-}
-
-function ItemCard({ kind }: { kind: 'A' | 'B' }) {
-  const { accounts, openList } = useAppState()
-  const rows = M.completenessByItem(accounts, kind).sort((a, b) => a.pct - b.pct)
-  const labels = kind === 'A' ? HANDOFF_A_ITEMS : HANDOFF_B_ITEMS
-  const title = kind === 'A' ? 'Handoff A: Sales → Onboarding' : 'Handoff B: Onboarding → CSM'
-  const showMissing = (item: string) => {
-    const i = (labels as readonly string[]).indexOf(item)
-    const hs = M.handoffsInWindow(accounts, 365).filter((x) => x.handoff.kind === kind && !x.handoff.items[i])
-    openList({
-      title: `Missing: ${item}`,
-      subtitle: `Handoff ${kind}s in the last 12 months sent without this item`,
-      accounts: hs.map((x) => x.account),
-      note: (a) => `Sent by ${(kind === 'A' ? a.handoffA : a.handoffB)!.sender}`,
-    })
-  }
-  return (
-    <Card
-      title={title}
-      sub="How often each required item was filled, last 12 months. Click an item to see the accounts missing it."
-      table={{ head: ['Item', 'Filled'], rows: rows.map((r) => [r.item, fmtPct(r.pct)]) }}
-    >
-      <BarList
-        rows={rows.map((r) => ({ label: <button className="link-btn" onClick={() => showMissing(r.item)}>{r.item}</button>, value: r.pct }))}
-        format={(v) => fmtPct(v)}
-        color="var(--series-1)"
-      />
-    </Card>
-  )
-}
-
-function OutcomeCard() {
-  const { accounts, openList } = useAppState()
-  const o = M.outcomeByHandoffQuality(accounts)
-  const tooEarly = Math.min(o.complete.firstRenewals, o.incomplete.firstRenewals) < MIN_SAMPLE
-  const churnCell = (g: typeof o.complete) =>
-    g.firstRenewals ? `${fmtPct(g.firstRenewalChurn)} (n=${g.firstRenewals})` : '—'
-  return (
-    <Card
-      title="Does a complete handoff matter?"
-      sub="Every account since signature, grouped by whether both of its handoffs were complete. All time, so it differs from the last-period tiles above (which count each handoff on its own)."
-    >
-      <SimpleTable
-        head={['', 'Complete', 'Incomplete']}
-        rows={[
-          ['Accounts', o.complete.accounts, o.incomplete.accounts],
-          ['Median time to value', `${o.complete.medianTtv} days`, `${o.incomplete.medianTtv} days`],
-          ['Poor health 90 days after go-live', fmtPct(o.complete.atRiskAt90), fmtPct(o.incomplete.atRiskAt90)],
-          ['Churn at first renewal', churnCell(o.complete), churnCell(o.incomplete)],
-        ]}
-      />
-      <p className="small muted" style={{ marginTop: 10 }}>
-        {tooEarly
-          ? `Churn at first renewal is too early to read: fewer than ${MIN_SAMPLE} first renewals in a group. Health 90 days after go-live is the leading indicator to watch until then.`
-          : 'Both groups have enough first renewals to compare.'}{' '}
-        <button
-          className="link-btn"
-          onClick={() =>
-            openList({
-              title: 'Poor health 90 days after go-live, incomplete handoff',
-              subtitle: 'Health under 50 at day 90 after go-live',
-              accounts: accounts.filter((a) => !isComplete(a) && a.healthAt90 !== null && a.healthAt90 < 50),
-              note: (a) => `Health at day 90: ${a.healthAt90}`,
-            })
-          }
-        >
-          See the at-risk accounts
-        </button>
-      </p>
-    </Card>
-  )
-}
-
-function SenderCard() {
-  const { accounts, openList } = useAppState()
-  const rows = M.completenessBySender(accounts).filter((r) => r.handoffs > 0)
-  return (
-    <Card
-      title="Completeness by sender"
-      sub="Last 12 months. AEs send Handoff A; Onboarding Specialists send Handoff B."
-      table={{ head: ['Sender', 'Role', 'Handoffs', 'Complete', 'Avg items filled'], rows: rows.map((r) => [r.sender, r.role, r.handoffs, fmtPct(r.complete), fmtPct(r.avgCompleteness)]) }}
-    >
-      <div className="table-wrap">
-        <table className="data">
-          <thead>
-            <tr><th>Sender</th><th className="right">Handoffs</th><th>Complete</th></tr>
-          </thead>
-          <tbody>
-            {rows.map((r) => (
-              <tr
-                key={r.sender}
-                className="clickable"
-                tabIndex={0}
-                onClick={() => openSender(r.sender)}
-                onKeyDown={(e) => (e.key === 'Enter' || e.key === ' ') && (e.preventDefault(), openSender(r.sender))}
-              >
-                <td>
-                  <div className="acct-name">{r.sender}</div>
-                  <div className="acct-sub">{r.role}</div>
-                </td>
-                <td className="right num">{r.handoffs}</td>
-                <td><MiniBar value={r.complete} label={fmtPct(r.complete)} color={r.complete < 0.5 ? 'var(--critical)' : 'var(--series-1)'} width={120} /></td>
-              </tr>
-            ))}
-          </tbody>
-        </table>
-      </div>
-    </Card>
-  )
-  function openSender(sender: string) {
-    const hs = M.handoffsInWindow(accounts, 365).filter((x) => x.handoff.sender === sender && x.handoff.completeness < 1)
-    openList({
-      title: `${sender}: incomplete handoffs`,
-      subtitle: 'Last 12 months',
-      accounts: hs.map((x) => x.account),
-      note: (a) => {
-        const h = a.handoffA.sender === sender ? a.handoffA : a.handoffB!
-        return `Missing: ${missing(h).join(', ')}`
-      },
-    })
-  }
 }
 
 const ONB_TONE: Record<Account['onboarding']['status'], Tone> = { 'On track': 'good', Slipping: 'warning', Stalled: 'critical', Live: 'neutral' }

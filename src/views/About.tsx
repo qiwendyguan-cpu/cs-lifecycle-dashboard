@@ -248,8 +248,8 @@ export function AboutView() {
 
 const TAB_NAME: Partial<Record<TabId, string>> = {
   accounts: 'Accounts',
-  health: 'Accounts › Health',
-  signals: 'Accounts › Risk signals',
+  health: 'Accounts › Health & risk',
+  signals: 'Accounts › Health & risk › Risk signals',
   handoff: 'Handoff & Onboarding',
   renewals: 'Accounts › Renewals',
 }

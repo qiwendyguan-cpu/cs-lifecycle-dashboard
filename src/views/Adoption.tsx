@@ -4,10 +4,10 @@ import * as M from '../data/metrics.ts'
 import * as D from '../data/drill.ts'
 import { useAppState } from '../state.tsx'
 import { fmtMoney, fmtPct, plural } from '../format.ts'
-import { BarList, Card, Delta, Tile } from '../components/ui.tsx'
+import { BarList, Card, Delta, Segmented, Tile } from '../components/ui.tsx'
+import { useState } from 'react'
 import { TrendLine } from '../components/charts.tsx'
 import { AccountTable } from '../components/AccountTable.tsx'
-import { DigitalProgramsCard } from '../components/ScaledCs.tsx'
 import { AdoptionDefinition, MODEL_KEY, ModelSwitch, UsageAdoption, type Model } from '../components/AdoptionModels.tsx'
 import { useLocalState } from '../localState.ts'
 
@@ -27,13 +27,14 @@ export function AdoptionView() {
       <ModelSwitch model={model} setModel={setModel} />
       <AdoptionDefinition model={model} />
       {model === 'seats' ? <SeatAdoption /> : <UsageAdoption />}
-      <DigitalProgramsCard />
     </div>
   )
 }
 
 function SeatAdoption() {
   const { accounts, openList, filters } = useAppState()
+  // Time range for the trend chart (the seat history covers 13 weeks).
+  const [weeks, setWeeks] = useState<'4' | '8' | '13'>('13')
   const live = M.liveAccounts(accounts)
   const utils = live.map(M.utilization)
   const under40 = live.filter((a) => M.utilization(a) < 0.4)
@@ -90,10 +91,10 @@ function SeatAdoption() {
       {/* Accounts to call first, then the charts (round 2 panel). */}
       <div className="grid grid-2">
         {/* The same accounts as the "under 40%" tile and band (topped up to 25 if fewer), so the counts agree. */}
-        <Card title="Lowest adoption" sub={`${under40.length >= 25 ? `All ${under40.length} live accounts under 40% license utilization` : `The 25 live accounts with the lowest license utilization (${under40.length} under 40%)`}, largest ARR first: the first adoption-recovery calls.`}>
+        <Card title="Lowest adoption" sub={`The 5 largest of the ${under40.length >= 25 ? under40.length : 25} lowest-utilization accounts (${under40.length} under 40%): the first adoption-recovery calls.`}>
           <AccountTable
             accounts={[...live].sort((a, b) => M.utilization(a) - M.utilization(b)).slice(0, Math.max(25, under40.length))}
-            limit={10}
+            limit={5}
             defaultSort="arr"
             compact
             noteLabel="Adoption"
@@ -117,10 +118,11 @@ function SeatAdoption() {
       <div className="grid grid-2">
         <Card
           title="Utilization over time"
-          sub={`Median share of purchased seats active, weekly, across the ${plural(live.length, 'account')} live today`}
-          table={{ head: ['Week', 'Median utilization'], rows: trend.map((t) => [t.week, fmtPct(t.utilization)]) }}
+          sub={`Median share of purchased seats active, by week (week starting), across the ${plural(live.length, 'account')} live today. Pick the time range.`}
+          actions={<Segmented<'4' | '8' | '13'> label="Time range" value={weeks} onChange={setWeeks} options={[{ value: '4', label: '4 weeks' }, { value: '8', label: '8 weeks' }, { value: '13', label: '13 weeks' }]} />}
+          table={{ head: ['Week starting', 'Median utilization'], rows: trend.slice(-Number(weeks)).map((t) => [t.week, fmtPct(t.utilization)]) }}
         >
-          <TrendLine data={trend} x="week" y="utilization" label="Median utilization" format={(v) => fmtPct(v)} height={200} />
+          <TrendLine data={trend.slice(-Number(weeks))} x="week" y="utilization" label="Median utilization" format={(v) => fmtPct(v)} height={200} />
         </Card>
         <Card
           title="Feature adoption"

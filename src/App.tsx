@@ -89,6 +89,8 @@ function Shell() {
   const [filtersOpen, setFiltersOpen] = useState(false)
   const active = [filters.segment, filters.region, filters.persona === 'csm' ? 'All' : filters.csm].filter((x) => x !== 'All').length
   const top = topOf(tab)
+  // Health and Risk signals share one sub-tab (2026-12-08).
+  const sub: TabId = tab === 'signals' ? 'health' : tab
   // Keep the selected sub-tab in view in its one-row phone bar.
   useEffect(() => {
     document.getElementById(`sub-${tab}`)?.scrollIntoView({ block: 'nearest', inline: 'nearest' })
@@ -178,15 +180,15 @@ function Shell() {
       </nav>
       {top === 'accounts' && (
         <>
-          <nav className="subtabs" role="tablist" aria-label="Accounts sections" onKeyDown={tabKeys(SUB_TABS.map((t) => t.id), tab, 'sub')}>
+          <nav className="subtabs" role="tablist" aria-label="Accounts sections" onKeyDown={tabKeys(SUB_TABS.map((t) => t.id), sub, 'sub')}>
             {SUB_TABS.map((t) => (
               <button
                 key={t.id}
                 id={`sub-${t.id}`}
                 role="tab"
-                aria-selected={tab === t.id}
+                aria-selected={sub === t.id}
                 aria-controls="tabpanel"
-                tabIndex={tab === t.id ? 0 : -1}
+                tabIndex={sub === t.id ? 0 : -1}
                 onClick={() => setTab(t.id)}
               >
                 {t.label}
@@ -195,8 +197,18 @@ function Shell() {
           </nav>
           {/* Phones: the sub-tab row scrolls sideways, so say where you are and that there is more. */}
           <div className="tabs-hint small muted" aria-hidden="true">
-            {SUB_TABS.findIndex((t) => t.id === tab) + 1} of {SUB_TABS.length} · swipe for more ›
+            {SUB_TABS.findIndex((t) => t.id === sub) + 1} of {SUB_TABS.length} · swipe for more ›
           </div>
+          {sub === 'health' && (
+            <div className="view-switch">
+              <Segmented<TabId>
+                label="Health or risk signals"
+                value={tab}
+                onChange={setTab}
+                options={[{ value: 'health', label: 'Health score' }, { value: 'signals', label: 'Risk signals' }]}
+              />
+            </div>
+          )}
         </>
       )}
       {tab !== 'about' && (
@@ -214,7 +226,7 @@ function Shell() {
       <UnknownPage />
       {tab !== 'about' && <FilterChips />}
 
-      <main id="tabpanel" role="tabpanel" tabIndex={-1} aria-labelledby={top === 'accounts' ? `sub-${tab}` : `tab-${top ?? 'overview'}`}>
+      <main id="tabpanel" role="tabpanel" tabIndex={-1} aria-labelledby={top === 'accounts' ? `sub-${sub}` : `tab-${top ?? 'overview'}`}>
         <Suspense fallback={<div className="card" aria-busy="true"><span className="sr-only">Loading…</span><div className="skeleton" style={{ width: '40%' }} /><div className="skeleton" /><div className="skeleton" style={{ width: '80%' }} /></div>}>
           <View />
         </Suspense>

@@ -5,10 +5,12 @@ import * as M from '../data/metrics.ts'
 import { useAppState } from '../state.tsx'
 import { fmtMoney, fmtRelDays, plural } from '../format.ts'
 import { BarList, Card, Pill, Tile } from '../components/ui.tsx'
+import { useState } from 'react'
 
 export function BillingView() {
   const { accounts, openAccount, openList } = useAppState()
   const inv = overdueInvoices(accounts)
+  const [showAll, setShowAll] = useState(false)
   const total = inv.reduce((s, x) => s + x.amount, 0)
   const csm = inv.filter((x) => x.csmNeeded)
   const atRenewal = inv.filter((x) => x.account.renewalDay !== null && x.account.renewalDay <= M.RENEWAL_WINDOW)
@@ -36,13 +38,13 @@ export function BillingView() {
           </ol>
         </Card>
       </div>
-      <Card title="Overdue invoices" sub={`${plural(inv.length, 'invoice')}, oldest first. Click a row to open the account.`}>
+      <Card title="Overdue invoices" sub={`${plural(inv.length, 'invoice')}, oldest first${showAll ? '' : '; the 5 oldest shown'}. Click a row to open the account.`}>
         {inv.length === 0 ? <div className="empty">No overdue invoices for this filter.</div> : (
           <div className="table-wrap">
             <table className="data">
               <thead><tr><th>Account</th><th>Invoice</th><th className="right">Amount</th><th>Late</th><th>Finance owner · status</th><th>Also</th></tr></thead>
               <tbody>
-                {inv.map((x) => (
+                {(showAll ? inv : inv.slice(0, 5)).map((x) => (
                   <tr key={x.number} className="clickable" tabIndex={0} onClick={() => openAccount(x.account.id)} onKeyDown={(e) => (e.key === 'Enter' || e.key === ' ') && (e.preventDefault(), openAccount(x.account.id))}>
                     <td><div className="acct-name">{x.account.name}</div><div className="acct-sub">{x.account.csm}</div></td>
                     <td className="small">{x.number}</td>
@@ -57,6 +59,11 @@ export function BillingView() {
               </tbody>
             </table>
           </div>
+        )}
+        {inv.length > 5 && (
+          <button className="link-btn" style={{ marginTop: 8 }} aria-expanded={showAll} onClick={() => setShowAll((v) => !v)}>
+            {showAll ? 'Show the 5 oldest' : `Show all ${inv.length}`}
+          </button>
         )}
       </Card>
     </div>
