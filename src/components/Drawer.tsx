@@ -1,7 +1,7 @@
 import { useEffect, useRef } from 'react'
 import {
   SIGNALS, HANDOFF_A_ITEMS, HANDOFF_B_ITEMS, HEALTH_PART_LABELS, WEEK_LABELS,
-  type Account, type Handoff, type HealthParts,
+  type Account, type Forecast, type Handoff, type HealthParts,
 } from '../data/generate.ts'
 import { utilization } from '../data/metrics.ts'
 import { useAppState, ACCOUNT_BY_ID } from '../state.tsx'
@@ -13,7 +13,8 @@ import { SignalPlaybook } from './Playbook.tsx'
 import { Relationships } from './Relationships.tsx'
 import { HealthWhy } from './HealthWhy.tsx'
 import { BarList, HealthPill, Pill, forecastTone, healthTone } from './ui.tsx'
-import { ForecastCallSection } from './ForecastCall.tsx'
+import { ForecastCallSection, useCallOverrides } from './ForecastCall.tsx'
+import { FORECAST_ORDER, seededCall } from '../data/forecastCall.ts'
 import { SuccessPlanSection } from './SuccessPlan.tsx'
 import { ContractSection } from './ContractSection.tsx'
 import { applyEdits, EDITS_KEY, type EditStore } from '../data/edits.ts'
@@ -157,6 +158,7 @@ function HandoffChecklist({ h, items, title }: { h: Handoff | null; items: reado
 
 export function AccountPanel({ a }: { a: Account }) {
   const [edits] = useLocalState<EditStore>(EDITS_KEY, {})
+  const [calls, setCalls] = useCallOverrides()
   const signals = SIGNALS.filter((s) => s.accountId === a.id)
   const [touches] = useLocalState<Touches>(TOUCHES_KEY, {})
   const open =signals.filter((s) => s.status === 'Open' || s.status === 'Responded').sort((x, y) => x.dueDay - y.dueDay)
@@ -199,7 +201,20 @@ export function AccountPanel({ a }: { a: Account }) {
     <>
       <div className="small muted">Click a field marked ✎ to edit it; it writes back to Salesforce (hover for the field). Saved in this browser in the demo.</div>
       <dl className="kv">
-        {a.forecast && <EditableField id={a.id} field="forecast" label="Renewal forecast" value={a.forecast} options={['Committed', 'Likely', 'At risk', 'Churn expected']} />}
+        {a.forecast && (
+          <EditableField
+            id={a.id}
+            field="forecast"
+            label="Forecast (CSM call)"
+            value={calls[a.id] ?? seededCall(a) ?? a.forecast}
+            options={FORECAST_ORDER}
+            binding={{
+              edited: !!calls[a.id],
+              save: (v) => setCalls((p) => ({ ...p, [a.id]: v as Forecast })),
+              revert: () => setCalls((p) => { const n = { ...p }; delete n[a.id]; return n }),
+            }}
+          />
+        )}
         {a.stage !== 'Churned' && <EditableField id={a.id} field="nextStep" label="Next step" value={edits[a.id]?.nextStep ?? ''} placeholder="Add a next step" />}
         <EditableField id={a.id} field="champion" label="Champion" value={a.champion} />
         <EditableField id={a.id} field="sponsor" label="Exec sponsor" value={a.sponsor ?? ''} placeholder="Name the exec sponsor" />

@@ -4,24 +4,29 @@ import { useState } from 'react'
 import { SF_FIELD, EDITS_KEY, READ_ONLY_SOURCE, type EditKey, type EditStore } from '../data/edits.ts'
 import { useLocalState } from '../localState.ts'
 
-export function EditableField({ id, field, label, value, options, placeholder }: {
+/** `binding` lets a field keep its own store (the CSM forecast call has one already). */
+export function EditableField({ id, field, label, value, options, placeholder, binding }: {
   id: string; field: EditKey; label: string; value: string; options?: string[]; placeholder?: string
+  binding?: { edited: boolean; save: (v: string) => void; revert: () => void }
 }) {
   const [store, setStore] = useLocalState<EditStore>(EDITS_KEY, {})
   const [editing, setEditing] = useState(false)
   const [draft, setDraft] = useState(value)
-  const edited = store[id]?.[field] !== undefined
+  const edited = binding ? binding.edited : store[id]?.[field] !== undefined
   const save = (v: string, now: number) => {
-    setStore((s) => ({ ...s, [id]: { ...s[id], [field]: v, at: { ...s[id]?.at, [field]: now } } }))
+    if (binding) binding.save(v)
+    else setStore((s) => ({ ...s, [id]: { ...s[id], [field]: v, at: { ...s[id]?.at, [field]: now } } }))
     setEditing(false)
   }
   const revert = () =>
-    setStore((s) => {
-      const next = { ...s[id] }
-      delete next[field]
-      if (next.at) delete next.at[field]
-      return { ...s, [id]: next }
-    })
+    binding
+      ? binding.revert()
+      : setStore((s) => {
+          const next = { ...s[id] }
+          delete next[field]
+          if (next.at) delete next.at[field]
+          return { ...s, [id]: next }
+        })
   const inputId = `edit-${id}-${field}`
   return (
     <div className="editable">
