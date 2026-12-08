@@ -25,19 +25,6 @@ export function BillingView() {
         <Tile label="Renewing in 120 days" value={atRenewal.length} foot="Overdue now and up for renewal: settle it before the renewal call" onClick={() => list('Overdue and renewing in 120 days', atRenewal)} />
         <Tile label="Also at risk" value={risky.length} foot="Overdue on an account already at risk: often a sign they are leaving" onClick={() => list('Overdue and at risk', risky)} />
       </div>
-      <div className="grid grid-2">
-        <Card title="By age" sub="Overdue amount by days past due. Click an age to see the invoices." table={{ head: ['Age', 'Invoices', 'Amount'], rows: byBucket.map((r) => [r.b, r.xs.length, fmtMoney(r.amount)]) }}>
-          <BarList rows={byBucket.map((r) => ({ label: <button className="link-btn" onClick={() => list(`Overdue ${r.b}`, r.xs)}>{r.b} ({r.xs.length})</button>, value: r.amount }))} max={Math.max(1, ...byBucket.map((r) => r.amount))} format={fmtMoney} color="var(--series-2)" />
-        </Card>
-        <Card title="Who does what" sub="Finance owns collections. The CSM steps in when it touches the relationship.">
-          <ol className="process" style={{ gridTemplateColumns: '1fr' }}>
-            <li><b>1–14 days · Finance</b><span>Automated reminder from billing.</span></li>
-            <li><b>15–30 days · Finance</b><span>Second reminder; Finance checks the PO and billing contact are right.</span></li>
-            <li><b>31–60 days · Finance + CSM</b><span>Finance calls accounts payable; the CSM asks the champion whether something is wrong (budget, dispute, or a sign of churn). Raises a Late payment signal.</span></li>
-            <li><b>60+ days · Finance, CSM and AE</b><span>Escalation; holds on new orders and expansion until settled.</span></li>
-          </ol>
-        </Card>
-      </div>
       <Card title="Overdue invoices" sub={`${plural(inv.length, 'invoice')}, oldest first${showAll ? '' : '; the 5 oldest shown'}. Click a row to open the account.`}>
         {inv.length === 0 ? <div className="empty">No overdue invoices for this filter.</div> : (
           <div className="table-wrap">
@@ -66,6 +53,21 @@ export function BillingView() {
           </button>
         )}
       </Card>
+      <div className="grid grid-2">
+        <Card title="By age" sub="Overdue amount by days past due. Click an age to see the invoices." table={{ head: ['Age', 'Invoices', 'Amount'], rows: byBucket.map((r) => [r.b, r.xs.length, fmtMoney(r.amount)]) }}>
+          <BarList rows={byBucket.map((r) => ({ label: <button className="link-btn" onClick={() => list(`Overdue ${r.b}`, r.xs)}>{r.b} ({r.xs.length})</button>, value: r.amount }))} max={Math.max(1, ...byBucket.map((r) => r.amount))} format={fmtMoney} color="var(--series-2)" />
+        </Card>
+        <Card title="Who does what" sub="Finance owns collections. The CSM steps in when it touches the relationship.">
+          <details><summary className="link-btn">Show the steps by age</summary>
+          <ol className="process" style={{ gridTemplateColumns: '1fr' }}>
+            <li><b>1–14 days · Finance</b><span>Automated reminder from billing.</span></li>
+            <li><b>15–30 days · Finance</b><span>Second reminder; Finance checks the PO and billing contact are right.</span></li>
+            <li><b>31–60 days · Finance + CSM</b><span>Finance calls accounts payable; the CSM asks the champion whether something is wrong (budget, dispute, or a sign of churn). Raises a Late payment signal.</span></li>
+            <li><b>60+ days · Finance, CSM and AE</b><span>Escalation; holds on new orders and expansion until settled.</span></li>
+          </ol>
+          </details>
+        </Card>
+      </div>
     </div>
   )
 }

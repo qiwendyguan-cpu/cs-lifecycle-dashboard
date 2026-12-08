@@ -5,7 +5,7 @@ import * as D from '../data/drill.ts'
 import { useAppState } from '../state.tsx'
 import { fmtMoney, fmtPct, plural } from '../format.ts'
 import { BarList, Card, Delta, Segmented, Tile } from '../components/ui.tsx'
-import { useState } from 'react'
+import { useState, type ReactNode } from 'react'
 import { TrendLine } from '../components/charts.tsx'
 import { AccountTable } from '../components/AccountTable.tsx'
 import { AdoptionDefinition, MODEL_KEY, ModelSwitch, UsageAdoption, type Model } from '../components/AdoptionModels.tsx'
@@ -25,13 +25,13 @@ export function AdoptionView() {
   return (
     <div className="stack">
       <ModelSwitch model={model} setModel={setModel} />
-      <AdoptionDefinition model={model} />
-      {model === 'seats' ? <SeatAdoption /> : <UsageAdoption />}
+      {/* Round 13: 4 headline numbers first; the definition (with its adopted / partly / not split) comes right after. */}
+      {model === 'seats' ? <SeatAdoption definition={<AdoptionDefinition model={model} />} /> : <UsageAdoption definition={<AdoptionDefinition model={model} />} />}
     </div>
   )
 }
 
-function SeatAdoption() {
+function SeatAdoption({ definition }: { definition: ReactNode }) {
   const { accounts, openList, filters } = useAppState()
   // Time range for the trend chart (the seat history covers 13 weeks).
   const [weeks, setWeeks] = useState<'4' | '8' | '13'>('13')
@@ -87,6 +87,8 @@ function SeatAdoption() {
           onClick={() => openList({ title: 'Near license cap', subtitle: '90% or more of purchased seats active', accounts: nearCap, note: adoptionNote })}
         />
       </div>
+
+      {definition}
 
       {/* Accounts to call first, then the charts (round 2 panel). */}
       <div className="grid grid-2">

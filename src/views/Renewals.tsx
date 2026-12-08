@@ -40,6 +40,7 @@ function NoticeCard() {
 }
 
 type Band = 'At risk' | 'Watch' | 'Healthy'
+const BAND_TONE: Record<Band, Tone> = { 'At risk': 'critical', Watch: 'warning', Healthy: 'good' }
 /** At risk uses the same rule as the ARR at risk tile; Watch is health 50–69; the rest are healthy. */
 const bandOf = (a: Account): Band => (M.isAtRisk(a) ? 'At risk' : healthBand(a.health) === 'Watch' ? 'Watch' : 'Healthy')
 
@@ -55,22 +56,24 @@ function ThisMonthCard() {
   return (
     <Card
       title="This month's renewals"
-      sub={`Renewing before the end of the month for ${who}: ${plural(xs.length, 'account')}, ${fmtMoney(M.totalArr(xs))}. At risk = poor health or forecast at risk; Watch = health 50–69. Click a group to see the accounts.`}
+      sub={`Renewing before the end of the month for ${who}: ${plural(xs.length, 'account')}, ${fmtMoney(M.totalArr(xs))}. At risk = poor health or the system forecast is At risk or Churn expected; Watch = health 50–69 and not already at risk. Click a group to see the accounts.`}
       actions={filters.persona === 'csm' ? undefined : (
         <Select label="Show renewals for" value={filters.csm} onChange={(csm) => setFilters({ csm })} options={[{ value: 'All', label: 'Whole team' }, ...CSMS.map((c) => ({ value: c.name, label: c.name }))]} />
       )}
     >
-      <div className="tiles">
+      {/* Round 13: groups as chips, not a second row of headline tiles. */}
+      <div className="forecast-cats" role="group" aria-label="This month's renewals by group" style={{ marginTop: 0, marginBottom: 10 }}>
         {bands.map((b) => {
           const g = xs.filter((a) => bandOf(a) === b)
           return (
-            <Tile
+            <button
+              type="button"
+              className="chip"
               key={b}
-              label={b}
-              value={g.length}
-              foot={`${fmtMoney(M.totalArr(g))} ARR`}
               onClick={() => openList({ title: `${b}: renewing this month`, subtitle: `${who === 'the team' ? 'Whole team' : `${who}'s book`} · soonest first`, keepOrder: true, accounts: g, note: (a) => `${fmtRelDays(a.renewalDay!)} · health ${a.health}${a.forecast ? ` · ${a.forecast.toLowerCase()}` : ''}${filters.csm === 'All' ? ` · ${a.csm}` : ''}` })}
-            />
+            >
+              <Pill tone={BAND_TONE[b]} dot={false}>{b}</Pill> {g.length} · {fmtMoney(M.totalArr(g))}
+            </button>
           )
         })}
       </div>

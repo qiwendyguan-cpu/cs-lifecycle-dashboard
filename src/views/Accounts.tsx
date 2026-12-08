@@ -59,7 +59,7 @@ export function AccountsView() {
       {/* The same headline numbers, with the same names and drill-downs, as elsewhere. */}
       <div className="tiles">
         <Tile label="Active ARR" value={fmtMoney(M.totalArr(live))} foot={`${plural(live.length, 'account')}: ${M.liveAccounts(accounts).length} live, ${live.length - M.liveAccounts(accounts).length} onboarding · ${withDeals.length} with open expansion deals`} onClick={() => openList(D.activeList(accounts))} />
-        <Tile label="ARR at risk" value={fmtMoney(M.totalArr(atRisk))} foot={`${plural(atRisk.length, 'account')} · ${fmtPct(M.ratio(M.totalArr(atRisk), M.totalArr(live)))} of ARR`} hint="Poor health, or a renewal forecast at risk or churn expected" onClick={() => openList(D.atRiskList(accounts))} />
+        <Tile label="ARR at risk" value={fmtMoney(M.totalArr(atRisk))} foot={`${plural(atRisk.length, 'account')} · ${fmtPct(M.ratio(M.totalArr(atRisk), M.totalArr(live)))} of ARR`} hint="Poor health, or the system renewal forecast is At risk or Churn expected" onClick={() => openList(D.atRiskList(accounts))} />
         <Tile label="Renewing in 120 days" value={fmtMoney(M.totalArr(renewing))} foot={plural(renewing.length, 'account')} onClick={() => openList(D.renewingList(accounts))} />
         <Tile label="Churned (all time)" value={accounts.filter((a) => a.stage === 'Churned').length} foot="Kept in the table for retention math" onClick={() => openList(D.churnedList(accounts))} />
       </div>

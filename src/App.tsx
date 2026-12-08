@@ -216,11 +216,6 @@ function Shell() {
           {TAB_QUESTION[filters.persona][tab as Exclude<TabId, 'about'>]}{' '}
           {/* "Today" in the data is the as-of date, not the visitor's clock; say so where dates are read. */}
           <span className="muted">Data as of {AS_OF.toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' })}, which is "today" here.</span>
-          {tab === 'overview' && (
-            <span className="hub-note">
-              Built as the CSM's home base: one place for every account, signal and renewal. It is meant to be edited: fields marked ✎ in an account change in place and write back to the mapped Salesforce field (saved in this browser in the demo).
-            </span>
-          )}
         </p>
       )}
       <UnknownPage />

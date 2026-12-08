@@ -99,12 +99,12 @@ export function HealthView() {
         </Card>
       </div>
 
+      {/* Round 13: who needs help (success plans behind) before the charts; NPS after. */}
+      <PlanCoverageCard />
+
       {trendCard}
 
-      <div className="grid grid-2">
-        <VocCard />
-        <PlanCoverageCard />
-      </div>
+      <VocCard />
 
       {/* Relationship coverage removed 2026-12-08 (contacts stay in each account panel). */}
       <PartsCard />

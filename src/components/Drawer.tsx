@@ -104,7 +104,7 @@ function AccountHeader({ a }: { a: Account }) {
       <div style={{ display: 'flex', gap: 6, marginTop: 8, flexWrap: 'wrap' }}>
         {a.stage === 'Churned' ? <Pill tone="critical">Churned</Pill> : <HealthPill score={a.health} />}
         <Pill tone="neutral">{a.stage}</Pill>
-        {a.forecast && <Pill tone={forecastTone(a.forecast)}>Forecast: {a.forecast}</Pill>}
+        {a.forecast && <Pill tone={forecastTone(a.forecast)}>System forecast: {a.forecast}</Pill>}
         {a.partialData && <Pill tone="warning">Partial data</Pill>}
       </div>
     </>

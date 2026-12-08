@@ -6,7 +6,8 @@ import { CREDIT_PRICE, usageFor } from '../data/usage.ts'
 import { useAppState } from '../state.tsx'
 import { useLocalState } from '../localState.ts'
 import { fmtMoney, fmtPct, fmtRelDays, plural } from '../format.ts'
-import { Card, Segmented, Select, Tile } from './ui.tsx'
+import { Card, Pill, Segmented, Select, Tile } from './ui.tsx'
+import type { ReactNode } from 'react'
 import { TrendLine } from './charts.tsx'
 import { AccountTable } from './AccountTable.tsx'
 
@@ -74,17 +75,17 @@ export function AdoptionDefinition({ model }: { model: Model }) {
         )
       }
     >
-      <div className="tiles">
+      {/* A split, not a second row of headline tiles: one bar, three clickable groups. */}
+      <div className="level-bar" aria-hidden="true">
+        {LEVELS.map((l) => <span key={l} className={`level-${LEVELS.indexOf(l)}`} style={{ flexGrow: Math.max(by(l).length, 0.001) }} />)}
+      </div>
+      <div className="forecast-cats" role="group" aria-label="Accounts by adoption level" style={{ marginTop: 8 }}>
         {LEVELS.map((l) => {
           const xs = by(l)
           return (
-            <Tile
-              key={l}
-              label={l}
-              value={xs.length}
-              foot={`${fmtPct(M.ratio(xs.length, live.length))} of live accounts · ${fmtMoney(M.totalArr(xs))} ARR`}
-              onClick={() => openList({ title: l, subtitle: 'Live accounts, by the definition above', accounts: xs, note })}
-            />
+            <button key={l} type="button" className="chip" onClick={() => openList({ title: l, subtitle: 'Live accounts, by the definition above', accounts: xs, note })}>
+              <Pill tone={l === 'Adopted' ? 'good' : l === 'Partly adopted' ? 'warning' : 'critical'} dot={false}>{l}</Pill> {xs.length} ({fmtPct(M.ratio(xs.length, live.length))}) · {fmtMoney(M.totalArr(xs))}
+            </button>
           )
         })}
       </div>
@@ -93,7 +94,7 @@ export function AdoptionDefinition({ model }: { model: Model }) {
 }
 
 /** The usage-based version of the Adoption sub-tab. */
-export function UsageAdoption() {
+export function UsageAdoption({ definition }: { definition: ReactNode }) {
   const { accounts, openList } = useAppState()
   const live = M.liveAccounts(accounts)
   const us = new Map(live.map((a) => [a.id, usageFor(a)]))
@@ -117,6 +118,7 @@ export function UsageAdoption() {
         <Tile label="Run out before renewal" value={runOut.length} foot={`≈${fmtMoney(overage)} of extra usage at list: true-up or expansion`} onClick={() => openList({ title: 'Credits run out before renewal', subtitle: 'At the last 4 weeks’ run-rate; soonest first', keepOrder: true, accounts: [...runOut].sort((a, b) => u(a).runOutDay! - u(b).runOutDay!), note })} />
         <Tile label="Rows processed, 30 days" value={fmtRows(totalRows)} foot={`${fmtMoney(unused)} of commit projected unused at term end`} />
       </div>
+      {definition}
       <div className="grid grid-2">
         <Card title="Lowest burn" sub="Live accounts using their commit most slowly, largest ARR first: the first adoption calls in a usage model.">
           <AccountTable accounts={[...live].sort((a, b) => u(a).pace - u(b).pace).slice(0, 25)} limit={10} compact defaultSort="arr" noteLabel="Usage" note={note} />

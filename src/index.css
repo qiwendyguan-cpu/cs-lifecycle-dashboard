@@ -341,7 +341,7 @@ details.ref p { font-size: 13px; line-height: 1.6; max-width: 80ch; }
 
 /* ---------- voice of the customer (Health, manager) ---------- */
 .voc-stats { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; margin-bottom: 8px; }
-.voc-big { font-size: 24px; font-weight: 500; }
+.voc-big { font-size: 18px; font-weight: 500; }
 .voc-h { font-size: 13px; color: var(--text-2); margin: 12px 0 6px; font-weight: 500; }
 .voc-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 10px; }
 .voc-list li { display: flex; flex-direction: column; gap: 3px; align-items: flex-start; }
@@ -448,3 +448,7 @@ table.data tr.clickable:focus-visible { outline: 2px solid var(--series-1); outl
 .forecast-cats { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin-top: 10px; }
 .qbr ul { margin: 4px 0 0; padding-left: 18px; font-size: 14px; } .qbr textarea { width: 100%; margin-top: 4px; font: inherit; }
 .view-switch { margin: -4px 0 12px; }
+.level-bar { display: flex; gap: 2px; height: 10px; border-radius: 5px; overflow: hidden; }
+.level-bar .level-0 { background: var(--good); }
+.level-bar .level-1 { background: var(--warning); }
+.level-bar .level-2 { background: var(--critical); }

@@ -50,13 +50,13 @@ function HeadlineTiles() {
   return (
     <div className="tiles">
       <Tile
-        label="NRR (last 12 months)"
+        label="NRR, 12 months"
         value={fmtPct(now.nrr, 1)}
         foot={<Delta value={(now.nrr - before.nrr) * 100} suffix={M.trendSuffix(filters.period)} />}
         onClick={() => openList(D.nrrList(accounts))}
       />
       <Tile
-        label="GRR (last 12 months)"
+        label="GRR, 12 months"
         value={fmtPct(now.grr, 1)}
         foot={<Delta value={(now.grr - before.grr) * 100} suffix={M.trendSuffix(filters.period)} />}
         onClick={() => openList(D.grrList(accounts))}
@@ -65,7 +65,7 @@ function HeadlineTiles() {
         label="ARR at risk"
         value={fmtMoney(M.totalArr(atRisk))}
         foot={`${plural(atRisk.length, 'account')} · ${fmtPct(M.totalArr(atRisk) / Math.max(1, M.totalArr(active)))} of ARR`}
-        hint="Poor health, or a renewal forecast at risk or churn expected"
+        hint="Poor health, or the system renewal forecast is At risk or Churn expected"
         onClick={() => openList(D.atRiskList(accounts))}
       />
       <Tile
@@ -76,7 +76,8 @@ function HeadlineTiles() {
         onClick={() => openList({ title: 'Time to value', subtitle: `Went live in the last ${p} days, slowest first`, keepOrder: true, accounts: [...goLives].sort((a, b) => b.onboarding.goLiveDay! - a.onboarding.goLiveDay!), note: (a) => `${a.onboarding.goLiveDay} days from signature to go-live` })}
       />
       <Tile
-        label="Expansion pipeline"
+        label="Pipeline"
+        hint="Open expansion pipeline"
         value={fmtMoney(pipe.total)}
         foot={`${plural(pipe.count, 'open deal')} on ${plural(withOpps.length, 'account')}`}
         onClick={() => openList({ title: 'Accounts with open expansion deals', subtitle: 'Open opportunities, largest account first', accounts: withOpps, note: (a) => a.opportunities.map((o) => `${o.type}, ${fmtMoney(o.amount)} (${o.stage.toLowerCase()})`).join('; ') })}
@@ -204,6 +205,8 @@ function ManagerBody() {
     <>
       {/* 2026-12-08 order: the largest accounts at risk, then team performance, then the most urgent work. */}
       <TopAtRisk />
+      {/* Round 13: who needs help this week sits right under the largest risks. */}
+      <WorkQueue />
       <Card title="Team performance" sub="Each CSM's book: accounts, ARR, 12-month retention, health and overdue work. Most overdue first. Click a CSM to see their book everywhere.">
         <div className="table-wrap">
           <table className="data">
@@ -257,7 +260,6 @@ function ManagerBody() {
         </div>
       </Card>
       <Journey />
-      <WorkQueue />
     </>
   )
 }
