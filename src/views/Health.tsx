@@ -85,8 +85,7 @@ export function HealthView() {
         />
       </div>
 
-      {trendCard}
-
+      {/* Accounts to act on first, then the trend (round 2 panel). */}
       <div className="grid grid-2">
         <Card title="Biggest drops" sub={`Down 5+ points in 4 weeks: ${plural(drops.length, 'account')}`}>
           <AccountTable accounts={drops} defaultSort="given" limit={8} compact showRenewal={false} noteLabel="4-week change" note={moveNote} />
@@ -95,6 +94,8 @@ export function HealthView() {
           <AccountTable accounts={gains} defaultSort="given" limit={8} compact showRenewal={false} noteLabel="4-week change" note={moveNote} />
         </Card>
       </div>
+
+      {trendCard}
 
       <div className="grid grid-2">
         <VocCard />
@@ -263,7 +264,7 @@ function VocCard() {
     .slice(0, 5)
   const followUp = (id: string) => {
     const s = signals.filter((x) => x.accountId === id && x.type === 'Detractor').sort((x, y) => y.createdDay - x.createdDay)[0]
-    if (!s) return { text: 'No follow-up raised', tone: 'warning' as const }
+    if (!s) return { text: 'No follow-up yet (in the CSM queue)', tone: 'warning' as const }
     if (s.status === 'Open') return s.dueDay < 0 ? { text: 'Follow-up overdue', tone: 'critical' as const } : { text: 'Follow-up open', tone: 'warning' as const }
     // 'Lost' closes the save attempt (the customer was not won over); it does not mean the account churned.
     if (s.status === 'Lost') return { text: 'Followed up, not won over', tone: 'warning' as const }

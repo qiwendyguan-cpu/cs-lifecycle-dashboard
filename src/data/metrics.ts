@@ -245,8 +245,10 @@ export function saveRateByAction(signals: Signal[]) {
 }
 
 // ---------- renewals ----------
+/** One renewal window everywhere: the journey stage, checkpoints (T-120), forecast and My book tile. */
+export const RENEWAL_WINDOW = 120
 export const FORECAST_WEIGHT: Record<Forecast, number> = { Committed: 0.95, Likely: 0.8, 'At risk': 0.5, 'Churn expected': 0.1 }
-export function renewalForecast(accts: Account[], days = 180) {
+export function renewalForecast(accts: Account[], days = RENEWAL_WINDOW) {
   const xs = activeAccounts(accts).filter((a) => a.renewalDay !== null && a.renewalDay <= days && a.forecast)
   return { renewing: totalArr(xs), riskAdjusted: sum(xs.map((a) => a.arr * FORECAST_WEIGHT[a.forecast!])), accounts: xs.length }
 }
@@ -310,10 +312,10 @@ export function healthPartSummary(accts: Account[]) {
     redShare: ratio(live.filter((a) => a.healthParts[k] < 50).length, live.length),
   }))
 }
-/** Renewing ARR by month for the next 6 months, split by forecast category. */
+/** Renewing ARR by month over the renewal window (Dec–Mar), split by forecast category. */
 export function renewalsByMonth(accts: Account[]) {
-  const live = activeAccounts(accts).filter((a) => a.renewalDay !== null && a.renewalDay <= 183 && a.forecast)
-  return Array.from({ length: 6 }, (_, i) => {
+  const live = activeAccounts(accts).filter((a) => a.renewalDay !== null && a.renewalDay <= RENEWAL_WINDOW && a.forecast)
+  return Array.from({ length: 4 }, (_, i) => {
     const m = 24 + i
     const from = monthStartDay(m)
     const to = monthStartDay(m + 1)

@@ -233,6 +233,12 @@ function ManagerBody() {
 
   return (
     <>
+      {/* Overdue work and at-risk accounts first, then the team view (round 2 panel). */}
+      <div className="grid grid-2">
+        <NeedsAttention overdueOnly />
+        <TopAtRisk />
+      </div>
+
       <Card title="Team" sub="Book size against the coverage benchmark, health, and follow-through. Click a CSM to filter the whole dashboard to their book.">
         <div className="table-wrap">
           <table className="data">
@@ -265,7 +271,7 @@ function ManagerBody() {
                       <div className="acct-sub">{b.coverage}</div>
                     </td>
                     <td>
-                      <MiniBar value={b.accounts} max={b.benchmark} label={`${b.accounts} / ${b.benchmark}`} width={100} color={b.accounts / b.benchmark > 0.9 ? 'var(--serious)' : 'var(--series-1)'} />
+                      <MiniBar value={b.accounts} max={b.benchmark} label={`${b.accounts} / ${b.benchmark}${b.accounts / b.benchmark > 0.9 ? ' · near limit' : ''}`} width={100} color={b.accounts / b.benchmark > 0.9 ? 'var(--serious)' : 'var(--series-1)'} />
                     </td>
                     <td className="right num">{fmtMoney(b.arr)}</td>
                     <td className="right num">{b.avgHealth}</td>
@@ -279,14 +285,9 @@ function ManagerBody() {
           </table>
         </div>
         <div className="small muted" style={{ marginTop: 8 }}>
-          Benchmarks: about 22 accounts per high-touch CSM, 49 mid-touch, 144 pooled (industry ratio research). Orange bars are above 90% of benchmark.
+          Benchmarks: about 22 accounts per high-touch CSM, 49 mid-touch, 144 pooled (industry ratio research). Orange bars marked “near limit” are above 90% of benchmark.
         </div>
       </Card>
-
-      <div className="grid grid-2">
-        <NeedsAttention overdueOnly />
-        <TopAtRisk />
-      </div>
       <Journey />
     </>
   )
@@ -302,7 +303,7 @@ function MyBook() {
   const open = sortForAttention(signals)
   const overdue = open.filter((s) => s.dueDay < 0)
   const touchLimit = csm.coverage === 'Pooled' ? 60 : 30
-  const renewing90 = book.filter((a) => a.renewalDay !== null && a.renewalDay <= 90)
+  const renewingSoon = book.filter((a) => a.renewalDay !== null && a.renewalDay <= M.RENEWAL_WINDOW)
   const avgHealth = book.length ? Math.round(M.sum(book.map((a) => a.health)) / book.length) : 0
 
   return (
@@ -311,7 +312,7 @@ function MyBook() {
         <Tile label="Book ARR" value={fmtMoney(M.totalArr(book))} foot={`${plural(book.length, 'account')} · ${csm.coverage}`} />
         <Tile label="Average health" value={avgHealth} foot={`${book.filter((a) => a.health < 50).length} under 50`} />
         <Tile label="Open signals" value={open.length} danger={overdue.length > 0} foot={overdue.length ? `${overdue.length} past deadline` : 'None past deadline'} />
-        <Tile label="Renewing in 90 days" value={fmtMoney(M.totalArr(renewing90))} foot={plural(renewing90.length, 'account')} />
+        <Tile label="Renewing in 120 days" value={fmtMoney(M.totalArr(renewingSoon))} foot={plural(renewingSoon.length, 'account')} />
       </div>
 
       <WorkQueue book={book} signals={signals} csmName={csm.name} touchLimit={touchLimit} />

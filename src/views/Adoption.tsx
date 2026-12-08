@@ -71,13 +71,17 @@ export function AdoptionView() {
         />
       </div>
 
+      {/* Accounts to call first, then the charts (round 2 panel). */}
       <div className="grid grid-2">
-        <Card
-          title="Utilization over time"
-          sub={`Median share of purchased seats active, weekly, across the ${plural(live.length, 'account')} live today`}
-          table={{ head: ['Week', 'Median utilization'], rows: trend.map((t) => [t.week, fmtPct(t.utilization)]) }}
-        >
-          <TrendLine data={trend} x="week" y="utilization" label="Median utilization" format={(v) => fmtPct(v)} height={200} />
+        <Card title="Lowest adoption" sub="The 25 live accounts with the lowest license utilization: the first adoption-recovery calls.">
+          <AccountTable
+            accounts={[...live].sort((a, b) => M.utilization(a) - M.utilization(b)).slice(0, 25)}
+            limit={10}
+            defaultSort="given"
+            compact
+            noteLabel="Adoption"
+            note={adoptionNote}
+          />
         </Card>
         <Card
           title="License utilization"
@@ -94,15 +98,12 @@ export function AdoptionView() {
       </div>
 
       <div className="grid grid-2">
-        <Card title="Lowest adoption" sub="The 25 live accounts with the lowest license utilization: the first adoption-recovery calls.">
-          <AccountTable
-            accounts={[...live].sort((a, b) => M.utilization(a) - M.utilization(b)).slice(0, 25)}
-            limit={10}
-            defaultSort="given"
-            compact
-            noteLabel="Adoption"
-            note={adoptionNote}
-          />
+        <Card
+          title="Utilization over time"
+          sub={`Median share of purchased seats active, weekly, across the ${plural(live.length, 'account')} live today`}
+          table={{ head: ['Week', 'Median utilization'], rows: trend.map((t) => [t.week, fmtPct(t.utilization)]) }}
+        >
+          <TrendLine data={trend} x="week" y="utilization" label="Median utilization" format={(v) => fmtPct(v)} height={200} />
         </Card>
         <Card
           title="Feature adoption"

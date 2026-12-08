@@ -8,7 +8,8 @@ import { fmtMoney, plural } from '../format.ts'
 import { Card, Segmented, Select } from '../components/ui.tsx'
 import { AccountTable } from '../components/AccountTable.tsx'
 
-type Band = HealthBand | 'All' | 'Churned'
+type Band = HealthBand | 'All' | 'Churned' | 'Flagged'
+const BAND_LABEL: Record<Band, string> = { All: 'All', Healthy: 'Healthy 70+', Watch: 'Watch 50–69', 'At risk': 'Health under 50', Flagged: 'At risk (health or forecast)', Churned: 'Churned' }
 const STAGES: Stage[] = ['Contract signed', 'Onboarding', 'Adopting', 'Mature', 'Renewal window', 'Churned']
 
 export function AccountsView() {
@@ -29,6 +30,7 @@ export function AccountsView() {
       if (needle && ![a.name, a.csm, a.industry, a.champion].some((x) => x.toLowerCase().includes(needle))) return false
       if (stage !== 'All' && a.stage !== stage) return false
       if (band === 'Churned') return a.stage === 'Churned'
+      if (band === 'Flagged') return M.isAtRisk(a) // same rule as the ARR at risk tile
       if (band !== 'All') return a.stage !== 'Churned' && healthBand(a.health) === band
       return true
     })
@@ -55,10 +57,10 @@ export function AccountsView() {
           onChange={(e) => setQ(e.target.value)}
         />
         <Segmented<Band>
-          label="Health band"
+          label="Show"
           value={band}
           onChange={setBand}
-          options={(['All', 'Healthy', 'Watch', 'At risk', 'Churned'] as Band[]).map((b) => ({ value: b, label: b }))}
+          options={(['All', 'Flagged', 'Healthy', 'Watch', 'At risk', 'Churned'] as Band[]).map((b) => ({ value: b, label: BAND_LABEL[b] }))}
         />
         <Select<Stage | 'All'>
           label="Stage"

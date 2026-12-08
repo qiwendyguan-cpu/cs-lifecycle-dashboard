@@ -111,7 +111,8 @@ function Shell() {
               { value: 'APAC', label: 'APAC' },
             ]}
           />
-          <Select label="Period" value={filters.period} onChange={(period) => setFilters({ period })} options={PERIODS.map((p) => ({ value: p, label: `Last ${p} days` }))} />
+          {/* Only figures whose footnote says "last N days" use this; balances like ARR and health are as of today. */}
+          <Select label="Period, for figures marked last N days" value={filters.period} onChange={(period) => setFilters({ period })} options={PERIODS.map((p) => ({ value: p, label: `Trends: last ${p} days` }))} />
         </div>
       </header>
 
@@ -130,7 +131,13 @@ function Shell() {
           </button>
         ))}
       </nav>
-      {tab !== 'about' && <p className="persona-note">{PERSONA_NOTE[filters.persona]}</p>}
+      {tab !== 'about' && (
+        <p className="persona-note">
+          {PERSONA_NOTE[filters.persona]}{' '}
+          {/* "Today" in the data is the as-of date, not the visitor's clock; say so where dates are read. */}
+          <span className="muted">Data as of {AS_OF.toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' })}; "today" and "in N days" count from then.</span>
+        </p>
+      )}
       {tab !== 'about' && <FilterChips />}
 
       <main id="tabpanel" role="tabpanel" aria-labelledby={`tab-${tab}`}>

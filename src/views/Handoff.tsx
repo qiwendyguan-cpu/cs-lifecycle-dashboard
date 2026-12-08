@@ -58,6 +58,9 @@ export function HandoffView() {
         />
       </div>
 
+      {/* Stuck projects and broken promises first, then the trend (round 2 panel). */}
+      <OnboardingProjects />
+      <PromisesCard />
       <CompletenessTrend />
       <div className="grid grid-2">
         <ItemCard kind="A" />
@@ -67,8 +70,6 @@ export function HandoffView() {
         <OutcomeCard />
         <SenderCard />
       </div>
-      <OnboardingProjects />
-      <PromisesCard />
     </div>
   )
 }
@@ -222,7 +223,7 @@ function OnboardingProjects() {
   return (
     <Card
       title="Onboarding projects in flight"
-      sub={`${plural(live.length, 'project')}, ${stalled} stalled. Enterprise stalls when no integration is live by day 30; others by day 14 or when a milestone is late.`}
+      sub={`${plural(live.length, 'project')} (${live.filter((a) => a.stage === 'Contract signed').length} signed, not yet kicked off), ${stalled} stalled. Stalled: no integration live 30 days after kickoff (Enterprise) or 14 days (others), or a milestone 14+ days late. At risk: behind plan, not yet stalled.`}
     >
       {live.length === 0 ? (
         <div className="empty">No onboarding projects for this filter.</div>
@@ -256,7 +257,7 @@ function OnboardingProjects() {
                     <td><MiniBar value={done} max={ms.length} label={`${done}/${ms.length}`} width={70} /></td>
                     <td><Pill tone={ONB_TONE[a.onboarding.status]}>{a.onboarding.status}</Pill></td>
                     <td className="small">
-                      {a.onboarding.stallReason ?? (next ? `${next.name}, ${fmtRelDays(a.closeDay + next.plannedDay)}` : 'Go-live')}
+                      {a.onboarding.stallReason ?? (!next ? 'Go-live' : next.status === 'Late' ? `${next.name} ${day - next.plannedDay} days late (stalls at 14)` : `${next.name}, ${fmtRelDays(a.closeDay + next.plannedDay)}`)}
                     </td>
                   </tr>
                 )

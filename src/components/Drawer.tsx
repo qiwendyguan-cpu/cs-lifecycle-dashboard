@@ -110,6 +110,8 @@ function Sparkline({ values, label }: { values: number[]; label: string }) {
       <line x1="0" x2={w} y1={h - 0.7 * h} y2={h - 0.7 * h} stroke="var(--grid)" strokeDasharray="3 3" />
       <line x1="0" x2={w} y1={h - 0.5 * h} y2={h - 0.5 * h} stroke="var(--grid)" strokeDasharray="3 3" />
       <polyline points={pts} fill="none" stroke="var(--series-1)" strokeWidth="2" strokeLinejoin="round" />
+      {/* Hollow dot 4 weeks ago: the start of the "why it moved" comparison below. */}
+      <circle cx={(8 / (values.length - 1)) * w} cy={h - (values[8] / 100) * h} r="3" fill="var(--surface)" stroke="var(--series-1)" strokeWidth="1.5" />
       <circle cx={w} cy={h - (values.at(-1)! / 100) * h} r="3" fill="var(--series-1)" />
     </svg>
   )
@@ -271,7 +273,7 @@ export function AccountPanel({ a }: { a: Account }) {
               <div className="small muted">Last 13 weeks</div>
               <Sparkline values={a.healthWeekly} label={`Health from ${a.healthWeekly[0]} on ${WEEK_LABELS[0]} to ${a.health} now`} />
               <div className="small muted">
-                {a.healthWeekly[0]} → {a.health}{' '}
+                13 weeks: {a.healthWeekly[0]} → {a.health}{' '}
                 <Pill tone={healthTone(a.health)} dot={false}>
                   {a.health - a.healthWeekly[0] >= 0 ? '+' : '−'}
                   {Math.abs(a.health - a.healthWeekly[0])}
@@ -293,7 +295,7 @@ export function AccountPanel({ a }: { a: Account }) {
               <div className="row" key={c.t}>
                 <div className="row-main">
                   <div>T-{c.t}</div>
-                  <div className="row-meta">Due {fmtDate(c.dueDay)}</div>
+                  <div className="row-meta">Due {fmtDate(c.dueDay)} ({fmtRelDays(c.dueDay)})</div>
                 </div>
                 <Pill tone={c.status === 'Done' ? 'good' : c.status === 'Done late' ? 'warning' : c.status === 'Missed' ? 'critical' : 'neutral'}>{c.status}</Pill>
               </div>

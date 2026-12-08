@@ -6,6 +6,7 @@ import { useAppState } from '../state.tsx'
 import { fmtMoney, fmtPct, fmtRelDays, plural } from '../format.ts'
 import { BarList, Card, Delta, Pill, Tile, forecastTone, type Tone } from '../components/ui.tsx'
 import { RetentionChart, StackedBars } from '../components/charts.tsx'
+import { AccountTable } from '../components/AccountTable.tsx'
 
 /** Median for private B2B SaaS companies (SaaS Capital, 2025). Sources are listed on the About tab. */
 const BENCHMARK = { NRR: 101, GRR: 91, source: 'SaaS Capital 2025' }
@@ -22,10 +23,11 @@ export function RenewalsView() {
   const { accounts, openList } = useAppState()
   const now = M.retentionAt(accounts, 24)
   const before = M.retentionAt(accounts, 21)
-  const fc = M.renewalForecast(accounts, 180)
-  const upcoming = M.activeAccounts(accounts).filter((a) => a.renewalDay !== null && a.renewalDay <= 180 && a.forecast)
+  const fc = M.renewalForecast(accounts, 120)
+  const upcoming = M.activeAccounts(accounts).filter((a) => a.renewalDay !== null && a.renewalDay <= 120 && a.forecast)
   const trend = M.retentionTrend(accounts)
   const byMonth = M.renewalsByMonth(accounts)
+  const atRiskRenewals = upcoming.filter((a) => a.forecast === 'At risk' || a.forecast === 'Churn expected').sort((a, b) => b.arr - a.arr)
 
   return (
     <div className="stack">
@@ -33,19 +35,37 @@ export function RenewalsView() {
         <Tile label="GRR (last 12 months)" value={fmtPct(now.grr, 1)} foot={<Delta value={(now.grr - before.grr) * 100} suffix="vs 3 months ago" />} />
         <Tile label="NRR (last 12 months)" value={fmtPct(now.nrr, 1)} foot={<Delta value={(now.nrr - before.nrr) * 100} suffix="vs 3 months ago" />} />
           <Tile
-            label="Renewing, next 180 days"
+            label="Renewing, next 120 days"
             value={fmtMoney(fc.renewing)}
             foot={plural(fc.accounts, 'account')}
             onClick={() =>
               openList({
-                title: 'Renewing in the next 180 days',
+                title: 'Renewing in the next 120 days',
                 subtitle: 'Sorted by renewal date',
                 accounts: [...upcoming].sort((a, b) => a.renewalDay! - b.renewalDay!),
                 note: (a) => `${a.forecast} · ${fmtRelDays(a.renewalDay!)}`,
               })
             }
           />
-        <Tile label="Risk-adjusted forecast" value={fmtMoney(fc.riskAdjusted)} foot={`${fmtPct(M.ratio(fc.riskAdjusted, fc.renewing))} of ${fmtMoney(fc.renewing)} renewing in 180 days`} />
+        <Tile label="Risk-adjusted forecast" value={fmtMoney(fc.riskAdjusted)} foot={`${fmtPct(M.ratio(fc.riskAdjusted, fc.renewing))} of ${fmtMoney(fc.renewing)} renewing in 120 days`} />
+      </div>
+
+      {/* Who to act on first, above the charts (round 2 panel): at-risk renewals by size, then checkpoints. */}
+      <div className="grid grid-2">
+        <Card
+          title="Largest renewals at risk"
+          sub={`Renewing in 120 days with the forecast at risk or churn expected: ${plural(atRiskRenewals.length, 'account')}, ${fmtMoney(M.totalArr(atRiskRenewals))}`}
+        >
+          <AccountTable
+            accounts={atRiskRenewals}
+            limit={8}
+            compact
+            showRenewal={false}
+            noteLabel="Forecast and renewal"
+            note={(a) => `${a.forecast} · ${fmtRelDays(a.renewalDay!)} · ${a.csm}`}
+          />
+        </Card>
+        <CheckpointCard />
       </div>
 
       <Card
@@ -58,7 +78,7 @@ export function RenewalsView() {
 
       <Card
         title="Renewals by month"
-        sub="ARR up for renewal in the next 6 months, by forecast. Click a month to see the accounts."
+        sub="ARR up for renewal in the next 120 days (the renewal window used everywhere), by month and forecast. Click a month to see the accounts."
         table={{ head: ['Month', 'Accounts', ...FORECASTS.map((f) => f.key)], rows: byMonth.map((r) => [r.month, r.accounts, ...FORECASTS.map((f) => fmtMoney(r[f.key]))]) }}
       >
         <StackedBars
@@ -77,10 +97,7 @@ export function RenewalsView() {
         />
       </Card>
 
-      <div className="grid grid-2">
-        <CheckpointCard />
-        <ChurnCard />
-      </div>
+      <ChurnCard />
     </div>
   )
 }
