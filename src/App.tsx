@@ -1,4 +1,5 @@
-import { lazy, Suspense, type ComponentType, type KeyboardEvent } from 'react'
+import { lazy, Suspense, useEffect, type ComponentType, type KeyboardEvent } from 'react'
+import { watchTableLabels } from './tableLabels.ts'
 import { StateProvider, useAppState, TABS, PERIODS, type Persona, type TabId } from './state.tsx'
 import { AS_OF, CSMS, CS_MANAGER } from './data/generate.ts'
 import { Segmented, Select } from './components/ui.tsx'
@@ -123,6 +124,7 @@ function Shell() {
 }
 
 export default function App() {
+  useEffect(() => watchTableLabels(), [])
   return (
     <StateProvider>
       <Shell />

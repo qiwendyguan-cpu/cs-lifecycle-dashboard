@@ -327,3 +327,20 @@ details.ref p { font-size: 13px; line-height: 1.6; max-width: 80ch; }
 /* ---------- health: why it moved, CSM read (panel) ---------- */
 .health-why { margin-top: 12px; display: flex; flex-direction: column; gap: 8px; }
 .health-read { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+
+/* ---------- phones: tables become stacked cards (labels come from tableLabels.ts) ---------- */
+@media (max-width: 600px) {
+  table.data thead { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); }
+  table.data, table.data tbody { display: block; width: 100%; }
+  table.data tr { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 6px 12px; padding: 10px 4px; border-bottom: 0.5px solid var(--border); }
+  table.data tr:last-child { border-bottom: 0; }
+  table.data td { display: block; padding: 0; border: 0; text-align: left; min-width: 0; overflow-wrap: anywhere; }
+  table.data td.right { text-align: left; }
+  table.data td:first-child { grid-column: 1 / -1; }
+  table.data td:empty { display: none; }
+  table.data td[data-label]:not(:first-child)::before { content: attr(data-label); display: block; font-size: 11px; color: var(--text-2); margin-bottom: 1px; }
+  .table-wrap { overflow-x: visible; margin: 0; }
+  /* every tab visible: wrap instead of a sideways scroll nobody notices */
+  .tabs { flex-wrap: wrap; overflow-x: visible; }
+  .tabs button { padding: 8px 10px; }
+}
