@@ -6,6 +6,9 @@ import { Card, Delta, Pill, Tile, MiniBar } from '../components/ui.tsx'
 import { actionStatus, riskReason } from '../components/actionStatus.ts'
 import { SignalRows, sortForAttention } from '../components/signals.tsx'
 import { AccountTable } from '../components/AccountTable.tsx'
+import { useLocalState } from '../localState.ts'
+import { usePlays } from '../components/Playbook.tsx'
+import { useState } from 'react'
 import { WorkQueue } from '../components/WorkQueue.tsx'
 
 const missingItems = (h: Handoff) => (h.kind === 'A' ? HANDOFF_A_ITEMS : HANDOFF_B_ITEMS).filter((_, i) => !h.items[i])
@@ -53,7 +56,7 @@ function HeadlineTiles() {
         onClick={() =>
           openList({
             title: 'Net revenue retention',
-            subtitle: `${baseAccounts.length} accounts that were customers 12 months ago, by ARR change`,
+            subtitle: `${baseAccounts.length} accounts that were customers 12 months ago, biggest ARR growth first`, keepOrder: true,
             accounts: [...baseAccounts].sort((a, b) => b.arrHistory[24] - b.arrHistory[12] - (a.arrHistory[24] - a.arrHistory[12])),
             note: changeNote,
           })
@@ -300,7 +303,12 @@ function MyBook() {
   const { accounts, signals, filters } = useAppState()
   const csm = CSMS.find((c) => c.name === filters.csm)!
   const book = M.activeAccounts(accounts)
-  const open = sortForAttention(signals)
+  // Signals the CSM marked done or snoozed in the queue, or closed in the playbook, leave the count too.
+  const [marks] = useLocalState<Record<string, { status: string; until?: number }>>('work-queue', {})
+  const [plays] = usePlays()
+  const [now] = useState(() => Date.now())
+  const cleared = (id: string) => { const m = marks[`sig:${id}`]; return !!plays[id]?.outcome || (!!m && (m.status === 'done' || (m.until ?? 0) > now)) }
+  const open = sortForAttention(signals).filter((s) => !cleared(s.id))
   const overdue = open.filter((s) => s.dueDay < 0)
   const touchLimit = csm.coverage === 'Pooled' ? 60 : 30
   const renewingSoon = book.filter((a) => a.renewalDay !== null && a.renewalDay <= M.RENEWAL_WINDOW)

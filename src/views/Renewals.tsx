@@ -41,7 +41,7 @@ export function RenewalsView() {
             onClick={() =>
               openList({
                 title: 'Renewing in the next 120 days',
-                subtitle: 'Sorted by renewal date',
+                subtitle: 'Sorted by renewal date', keepOrder: true,
                 accounts: [...upcoming].sort((a, b) => a.renewalDay! - b.renewalDay!),
                 note: (a) => `${a.forecast} · ${fmtRelDays(a.renewalDay!)}`,
               })

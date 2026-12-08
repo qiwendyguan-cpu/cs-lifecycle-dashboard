@@ -53,7 +53,6 @@ export function AdoptionView() {
         <Tile
           label="ARR under 40% utilization"
           value={fmtMoney(M.totalArr(under40))}
-          danger={under40.length > 0}
           foot={`${plural(under40.length, 'account')}, ${fmtPct(M.ratio(M.totalArr(under40), M.totalArr(live)))} of live ARR`}
           onClick={() => openList({ title: 'Under 40% license utilization', subtitle: 'Paying for seats they do not use: the strongest early churn signal', accounts: under40, note: adoptionNote })}
         />
@@ -73,11 +72,11 @@ export function AdoptionView() {
 
       {/* Accounts to call first, then the charts (round 2 panel). */}
       <div className="grid grid-2">
-        <Card title="Lowest adoption" sub="The 25 live accounts with the lowest license utilization: the first adoption-recovery calls.">
+        <Card title="Lowest adoption" sub="The 25 live accounts with the lowest license utilization, largest ARR first: the first adoption-recovery calls.">
           <AccountTable
             accounts={[...live].sort((a, b) => M.utilization(a) - M.utilization(b)).slice(0, 25)}
             limit={10}
-            defaultSort="given"
+            defaultSort="arr"
             compact
             noteLabel="Adoption"
             note={adoptionNote}

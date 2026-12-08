@@ -78,7 +78,7 @@ export function WorkQueue({ book, signals, csmName, touchLimit }: { book: Accoun
   return (
     <Card
       title="Today's work"
-      sub="Everything that needs you, ranked by urgency and account size. Done and snoozed items are saved in this browser only."
+      sub="Everything that needs you, highest priority first. Priority = urgency (overdue work starts at 100 and rises the longer it waits; due soon 85; the rest lower) plus up to ±15 for account size. Done and snoozed items are saved in this browser only."
       actions={
         <Segmented<Filter>
           label="Show work of type"
@@ -116,6 +116,7 @@ export function WorkQueue({ book, signals, csmName, touchLimit }: { book: Accoun
                 </button>
                 <span className="queue-side">
                   {due && <span className={`small ${due.overdue ? 'danger' : 'muted'}`}>{due.text}</span>}
+                  <span className="small muted" title={`Urgency ${i.urgency}, account size ${i.score - i.urgency >= 0 ? '+' : '−'}${Math.abs(Math.round(i.score - i.urgency))}`}>Priority {Math.round(i.score)}</span>
                   <span className="queue-actions">
                     <button className="btn" onClick={() => mark(i.id, { status: 'done', at: Date.now() })} aria-label={`Mark done: ${i.title}, ${a.name}`}>Done</button>
                     <button className="btn" onClick={() => mark(i.id, { status: 'snoozed', until: Date.now() + 3 * DAY_MS, at: Date.now() })} aria-label={`Snooze for 3 days: ${i.title}, ${a.name}`}>Snooze 3d</button>

@@ -66,7 +66,7 @@ function writeHash(tab: TabId, f: Filters) {
 }
 
 export type DrawerView =
-  | { kind: 'list'; title: string; subtitle?: string; accounts: Account[]; note?: (a: Account) => ReactNode }
+  | { kind: 'list'; title: string; subtitle?: string; accounts: Account[]; note?: (a: Account) => ReactNode; keepOrder?: boolean /* show in the order given, not by ARR */ }
   | { kind: 'account'; id: string }
 
 interface Ctx {
