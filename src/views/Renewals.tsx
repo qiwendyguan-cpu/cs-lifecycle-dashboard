@@ -6,7 +6,7 @@ import * as M from '../data/metrics.ts'
 import * as D from '../data/drill.ts'
 import { useAppState } from '../state.tsx'
 import { fmtMoney, fmtPct, fmtRelDays, plural } from '../format.ts'
-import { BarList, Card, Delta, Pill, Tile, forecastTone, type Tone } from '../components/ui.tsx'
+import { BarList, Card, Pill, Tile, forecastTone, type Tone } from '../components/ui.tsx'
 import { RetentionChart, StackedBars } from '../components/charts.tsx'
 import { AccountTable } from '../components/AccountTable.tsx'
 import { ForecastCallCard } from '../components/ForecastCall.tsx'
@@ -25,21 +25,18 @@ const CP_SHORT: Record<Checkpoint['status'], string> = { Done: 'Done', 'Done lat
 const CP_NAME: Record<Checkpoint['t'], string> = { 120: 'Value review', 90: 'Exec sponsor', 60: 'Proposal', 30: 'Signature' }
 
 export function RenewalsView() {
-  const { accounts, filters, openList } = useAppState()
-  const now = M.retentionAt(accounts, 24)
-  const back = M.periodMonths(filters.period) // the Period control sets how far back the comparison looks
-  const before = M.retentionAt(accounts, 24 - back)
+  const { accounts, openList } = useAppState()
   const fc = M.renewalForecast(accounts, 120)
   const upcoming = M.activeAccounts(accounts).filter((a) => a.renewalDay !== null && a.renewalDay <= 120 && a.forecast)
   const trend = M.retentionTrend(accounts)
   const byMonth = M.renewalsByMonth(accounts)
+  const due30 = upcoming.filter((a) => a.renewalDay! <= 30)
+  const missed = upcoming.filter((a) => a.checkpoints.some((c) => c.status === 'Missed'))
   const atRiskRenewals = upcoming.filter((a) => a.forecast === 'At risk' || a.forecast === 'Churn expected').sort((a, b) => b.arr - a.arr)
 
   return (
     <div className="stack">
       <div className="tiles">
-        <Tile label="NRR (last 12 months)" value={fmtPct(now.nrr, 1)} foot={<Delta value={(now.nrr - before.nrr) * 100} suffix={M.trendSuffix(filters.period)} />} onClick={() => openList(D.nrrList(accounts))} />
-        <Tile label="GRR (last 12 months)" value={fmtPct(now.grr, 1)} foot={<Delta value={(now.grr - before.grr) * 100} suffix={M.trendSuffix(filters.period)} />} onClick={() => openList(D.grrList(accounts))} />
           <Tile
             label="Renewing, next 120 days"
             value={fmtMoney(fc.renewing)}
@@ -54,6 +51,19 @@ export function RenewalsView() {
             }
           />
         <Tile label="Risk-adjusted renewals" value={fmtMoney(fc.riskAdjusted)} foot={`System forecast · ${fmtPct(M.ratio(fc.riskAdjusted, fc.renewing))} of ${fmtMoney(fc.renewing)}`} onClick={() => openList(D.riskAdjustedList(accounts))} />
+        {/* New to this tab (NRR and GRR head Overview, and sit in the retention chart below). */}
+        <Tile
+          label="Renewing in 30 days"
+          value={fmtMoney(M.totalArr(due30))}
+          foot={`${plural(due30.length, 'account')} · ${due30.filter((a) => a.forecast === 'At risk' || a.forecast === 'Churn expected').length} at risk`}
+          onClick={() => openList({ title: 'Renewing in 30 days', subtitle: 'Soonest first', keepOrder: true, accounts: [...due30].sort((a, b) => a.renewalDay! - b.renewalDay!), note: (a) => `${a.forecast} · ${fmtRelDays(a.renewalDay!)}` })}
+        />
+        <Tile
+          label="Checkpoints missed"
+          value={missed.length}
+          foot={`${fmtMoney(M.totalArr(missed))} ARR renewing in 120 days`}
+          onClick={() => openList({ title: 'Renewals with a missed checkpoint', subtitle: 'Renewing in 120 days; a T-120 to T-30 step was not done', accounts: missed, note: (a) => a.checkpoints.filter((c) => c.status === 'Missed').map((c) => `${CP_NAME[c.t]} (T-${c.t})`).join(', ') })}
+        />
       </div>
 
       {/* Who to act on first, above the charts (round 2 panel): at-risk renewals by size, then checkpoints. */}

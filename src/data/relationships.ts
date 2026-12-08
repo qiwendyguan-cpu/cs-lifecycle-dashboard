@@ -75,11 +75,16 @@ export function contactsFor(a: Account): Contact[] {
       sentiment: band(s + (r() - 0.4) * 24), lastTouchDays: touched ? Math.min(170, a.lastTouchDays + 5 + Math.floor(r() * 60)) : null,
     })
   }
-  // A survey answer in the last 180 days beats the estimate: what someone told us is the better read.
+  // What someone told us beats the estimate. A survey answer in the last 90 days sets their sentiment; an older
+  // one (90–180 days) only keeps the estimate from contradicting it (a detractor never reads Positive, a
+  // promoter never Negative).
   const said = responsesFor(a).filter((x) => x.day >= -180).sort((x, y) => y.day - x.day)
   for (const c of out) {
     const last = said.find((x) => x.who === c.name)
-    if (last) c.sentiment = NPS_SENTIMENT[last.band]
+    if (!last) continue
+    if (last.day >= -90) c.sentiment = NPS_SENTIMENT[last.band]
+    else if (last.band === 'Detractor' && c.sentiment === 'Positive') c.sentiment = 'Neutral'
+    else if (last.band === 'Promoter' && c.sentiment === 'Negative') c.sentiment = 'Neutral'
   }
   return out
 }

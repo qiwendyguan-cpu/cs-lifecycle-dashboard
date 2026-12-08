@@ -222,7 +222,7 @@ function CoverageCard() {
     { label: 'Single-threaded', why: 'One or no contacts reached in 90 days', list: withCov.filter((x) => x.cov.singleThreaded).map((x) => x.a) },
     { label: 'No exec sponsor', why: 'Nobody senior to escalate to or renew with', list: withCov.filter((x) => !x.cov.hasSponsor).map((x) => x.a) },
     { label: 'New champion', why: 'Champion changed in the last 90 days', list: withCov.filter((x) => x.cov.championChanged).map((x) => x.a) },
-    { label: 'Champion unhappy', why: 'Champion sentiment is negative', list: withCov.filter((x) => x.cov.gaps.includes('Champion unhappy')).map((x) => x.a) },
+    { label: 'Champion unhappy', why: 'Champion scored 0–6 on a survey in the last 90 days, or sentiment is low', list: withCov.filter((x) => x.cov.gaps.includes('Champion unhappy')).map((x) => x.a) },
   ]
   return (
     <Card title="Relationship coverage" sub="Gaps that make an account easy to lose. Click a row for its accounts.">

@@ -264,7 +264,7 @@ button.row:hover { background: var(--hover); }
 ul.plain { margin: 0; padding-left: 18px; display: flex; flex-direction: column; gap: 8px; font-size: 14px; line-height: 1.5; max-width: 80ch; }
 .flow { display: grid; grid-template-columns: 1fr auto 1fr auto 1fr auto 1fr; gap: 10px; align-items: center; }
 .flow-col { display: flex; flex-direction: column; gap: 6px; }
-.flow-title { font-size: 11px; text-transform: uppercase; letter-spacing: 0.04em; color: var(--text-3); }
+.flow-title { font-size: 12px; text-transform: uppercase; letter-spacing: 0.04em; color: var(--text-3); }
 .flow-box { border: 0.5px solid var(--border-strong); border-radius: var(--radius); padding: 7px 10px; font-size: 13px; background: var(--surface); }
 .flow-box.accent { background: var(--accent-bg); color: var(--accent-text); border-color: transparent; font-weight: 500; padding: 14px 10px; }
 .flow-arrow { color: var(--text-3); font-size: 18px; }
@@ -353,7 +353,7 @@ details.ref p { font-size: 13px; line-height: 1.6; max-width: 80ch; }
   table.data td.right { text-align: left; }
   table.data td:first-child { grid-column: 1 / -1; }
   table.data td:empty { display: none; }
-  table.data td[data-label]:not(:first-child)::before { content: attr(data-label); display: block; font-size: 11px; color: var(--text-2); margin-bottom: 1px; }
+  table.data td[data-label]:not(:first-child)::before { content: attr(data-label); display: block; font-size: 12px; color: var(--text-2); margin-bottom: 1px; }
   .table-wrap { overflow-x: visible; margin: 0; }
   /* one scrolling row of tabs (the fade on the right says there is more); the header stays short */
   .tabs { flex-wrap: nowrap; overflow-x: auto; -webkit-mask-image: linear-gradient(to right, black 85%, transparent); mask-image: linear-gradient(to right, black 85%, transparent); }
@@ -387,3 +387,4 @@ table.data tr.clickable:focus-visible { outline: 2px solid var(--series-1); outl
 .notice { background: var(--accent-bg); color: var(--text); border-radius: var(--radius); padding: 8px 12px; margin: 0 0 12px; font-size: 13px; }
 .mobile-sort { display: none; margin-bottom: 8px; }
 @media (max-width: 600px) { .mobile-sort { display: block; } }
+.drawer-wide { width: min(780px, 100vw); }

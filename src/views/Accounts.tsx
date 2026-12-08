@@ -81,7 +81,14 @@ export function AccountsView() {
           options={[{ value: 'All', label: 'All stages' }, ...STAGES.map((s) => ({ value: s, label: s }))]}
         />
       </div>
-      <AccountTable accounts={rows} limit={50} defaultSort="arr" noteLabel="Notes" note={note} />
+      {rows.length === 0 && (q || band !== 'All' || stage !== 'All') ? (
+        <div className="empty">
+          No accounts match{q ? ` “${q}”` : ''} with these settings.{' '}
+          <button className="link-btn" onClick={() => { setQ(''); setBand('All'); setStage('All') }}>Clear search and filters</button>
+        </div>
+      ) : (
+        <AccountTable accounts={rows} limit={50} defaultSort="arr" noteLabel="Notes" note={note} />
+      )}
     </Card>
     </div>
   )

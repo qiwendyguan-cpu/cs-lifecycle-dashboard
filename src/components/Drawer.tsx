@@ -58,7 +58,7 @@ export function Drawer() {
   return (
     <>
       <div className="scrim" onClick={closeDrawer} />
-      <div className="drawer" role="dialog" aria-modal="true" aria-label={top.kind === 'list' ? top.title : account?.name} tabIndex={-1} ref={ref}>
+      <div className={`drawer${top.kind === 'list' ? ' drawer-wide' : ''}`} role="dialog" aria-modal="true" aria-label={top.kind === 'list' ? top.title : account?.name} tabIndex={-1} ref={ref}>
         <div className="drawer-head">
           {drawer.length > 1 && (
             <button className="icon-btn" onClick={back} aria-label="Back">
@@ -80,7 +80,7 @@ export function Drawer() {
           </button>
         </div>
         <div className="drawer-body">
-          {top.kind === 'list' ? <AccountTable accounts={top.accounts} note={top.note} limit={50} defaultSort={top.keepOrder ? 'given' : 'arr'} /> : account ? <AccountPanel a={account} /> : null}
+          {top.kind === 'list' ? <AccountTable accounts={top.accounts} note={top.note} limit={50} compact defaultSort={top.keepOrder ? 'given' : 'arr'} /> : account ? <AccountPanel a={account} /> : null}
         </div>
       </div>
     </>

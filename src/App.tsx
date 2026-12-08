@@ -23,9 +23,28 @@ const VIEWS: Record<TabId, ComponentType> = {
   about: view(() => import('./views/About.tsx'), 'AboutView'),
 }
 
-const PERSONA_NOTE: Record<Persona, string> = {
-  manager: `CS manager (${CS_MANAGER}): are we keeping revenue, and who needs help this week?`,
-  csm: 'My book: what needs doing today.',
+/** The one question each tab answers, by view, shown under the tabs (round 7 panel: one subtitle everywhere didn't orient). */
+const TAB_QUESTION: Record<Persona, Record<Exclude<TabId, 'about'>, string>> = {
+  manager: {
+    overview: `CS manager (${CS_MANAGER}): are we keeping revenue, and who needs help this week?`,
+    handoff: 'Are new customers handed off completely and live on time?',
+    adoption: 'Are customers using what they bought?',
+    health: 'Which accounts are getting healthier or worse, and why?',
+    signals: 'Is every risk answered within its deadline, and do saves work?',
+    renewals: 'What renews soon, what is at risk, and does the forecast hold?',
+    expansion: 'Where will growth come from?',
+    accounts: 'Find any account.',
+  },
+  csm: {
+    overview: 'My book: what needs doing today?',
+    handoff: 'My book: which of my new customers are stuck?',
+    adoption: 'My book: who is not using what they bought?',
+    health: 'My book: which accounts are slipping, and why?',
+    signals: 'My book: which risks need an answer, and by when?',
+    renewals: 'My book: what renews soon, and is my call right?',
+    expansion: 'My book: where can I grow ARR?',
+    accounts: 'My book: find any account.',
+  },
 }
 
 /** Says what the numbers are filtered to, with a way to undo each filter (a CSM picked from the Team table is otherwise easy to miss). */
@@ -145,7 +164,7 @@ function Shell() {
       </nav>
       {tab !== 'about' && (
         <p className="persona-note">
-          {PERSONA_NOTE[filters.persona]}{' '}
+          {TAB_QUESTION[filters.persona][tab as Exclude<TabId, 'about'>]}{' '}
           {/* "Today" in the data is the as-of date, not the visitor's clock; say so where dates are read. */}
           <span className="muted">Data as of {AS_OF.toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' })}, which is "today" here.</span>
         </p>

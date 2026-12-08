@@ -111,7 +111,7 @@ export function WorkQueue({ csmName }: { csmName?: string }) {
   const open = all.filter((i) => !isCleared(i))
   const cleared = all.filter(isCleared)
   const rows = open.filter((i) => filter === 'All' || i.kind === filter)
-  const top = team ? 5 : 10 // the manager sees the five that matter most; the rest is one click away
+  const top = team ? 3 : 10 // the manager sees the three that matter most, above the team table; the rest is one click away
   const shown = showAll ? rows : rows.slice(0, top)
   const count = (k: WorkKind) => open.filter((i) => i.kind === k).length
   const overdue = open.filter((i) => i.dueDay !== null && i.dueDay < 0).length

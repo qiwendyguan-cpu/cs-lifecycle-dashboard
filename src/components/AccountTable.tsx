@@ -89,7 +89,7 @@ export function AccountTable({
               >
                 <td>
                   <div className="acct-name">{a.name}</div>
-                  {!compact && <div className="acct-sub">{a.segment} · {a.csm}</div>}
+                  <div className="acct-sub">{compact ? a.csm : `${a.segment} · ${a.csm}`}</div>
                 </td>
                 <td className="right num">{fmtMoney(a.arr)}</td>
                 <td>
@@ -100,7 +100,13 @@ export function AccountTable({
                   )}
                 </td>
                 {!compact && <td className="small">{a.stage}</td>}
-                {showRenewal && <td className="small">{a.renewalDay === null ? '—' : fmtRelDays(a.renewalDay)}</td>}
+                {showRenewal && (
+                  <td className="small">
+                    {a.renewalDay === null ? '—' : fmtRelDays(a.renewalDay)}
+                    {/* Multi-year contracts renew more than a year out; say so, or the date looks wrong. */}
+                    {a.renewalDay !== null && a.termMonths > 12 && <div className="acct-sub">{a.termMonths / 12}-year term</div>}
+                  </td>
+                )}
                 {note && <td className="small">{note(a)}</td>}
               </tr>
             ))}

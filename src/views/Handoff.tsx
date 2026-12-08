@@ -35,7 +35,7 @@ export function HandoffView() {
     <div className="stack">
       <div className="tiles">
         <Tile
-          label="Complete handoffs"
+          label="Complete handoffs, A and B together"
           value={now.n ? fmtPct(now.rate) : '—'}
           foot={prev.n ? <Delta value={(now.rate - prev.rate) * 100} suffix={`vs prior ${p} days`} /> : `${plural(now.n, 'handoff')}, A and B counted separately`}
           onClick={() =>

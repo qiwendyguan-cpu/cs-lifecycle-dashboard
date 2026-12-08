@@ -39,12 +39,12 @@ const STATS = [
   },
 ]
 
-const SOURCES = ['CRM', 'Product analytics', 'Help desk', 'Billing', 'Call recorder']
+const SOURCES = DATA_SOURCES.map((s) => s.name) // the same six as the freshness table
 const ENGINE = ['Handoff records (A and B)', 'Health score', 'Risk signals with owners']
 const OUTPUTS = ['CS manager view', 'My book (each CSM)']
 
 const BUILD: { n: number; name: string; what: string; tab: TabId }[] = [
-  { n: 1, name: 'Unified data model', what: 'One record per account from five sources', tab: 'accounts' },
+  { n: 1, name: 'Unified data model', what: 'One record per account from six sources', tab: 'accounts' },
   { n: 2, name: 'Transparent health score', what: 'Six weighted parts, always shown, back-tested', tab: 'health' },
   { n: 3, name: 'Risk signals with owners and deadlines', what: '11 rules, each with an owner, deadline and action', tab: 'signals' },
   { n: 4, name: 'Champion-change detection', what: 'Champion or sponsor left raises a 24-hour signal', tab: 'signals' },
@@ -150,7 +150,7 @@ export function AboutView() {
         </ul>
       </Card>
 
-      <Card title="How it works" sub="Five sources feed one record per account. Three engines turn that record into the views each role acts on.">
+      <Card title="How it works" sub="Six sources feed one record per account. Three engines turn that record into the views each role acts on.">
         <div className="flow" role="img" aria-label={`Data flow: ${SOURCES.join(', ')} feed one account record, which drives ${ENGINE.join(', ')}, which feed the ${OUTPUTS.join(', ')}.`}>
           <FlowCol title="Sources" items={SOURCES} />
           <FlowArrow />

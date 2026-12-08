@@ -125,7 +125,7 @@ function Journey() {
       >
         <span>Handoff {kind}</span>
         <strong className="num">{rate === null ? '—' : fmtPct(rate)}</strong>
-        <span>complete{pending.length ? ` · ${pending.length} pending` : ''}</span>
+        <span>complete, last {p} days{pending.length ? ` · ${pending.length} pending` : ''}</span>
       </button>
     )
   }
@@ -190,7 +190,8 @@ function ManagerBody() {
 
   return (
     <>
-      {/* Who needs help this week: the team (overdue work per CSM), then the five most urgent items, then the largest at-risk accounts. */}
+      {/* Who needs help this week: the three most urgent items, then the team (overdue work per CSM), then the largest at-risk accounts. */}
+      <WorkQueue />
       <Card title="Team: who needs help this week" sub="Most overdue signals first, with book load and health. Click a CSM to filter the whole dashboard to their book.">
         <div className="table-wrap">
           <table className="data">
@@ -239,7 +240,6 @@ function ManagerBody() {
           Benchmarks: about 22 accounts per high-touch CSM, 49 mid-touch, 144 pooled (industry ratio research). Orange bars marked “near limit” are above 90% of benchmark.
         </div>
       </Card>
-      <WorkQueue />
       <TopAtRisk />
       <Journey />
     </>
