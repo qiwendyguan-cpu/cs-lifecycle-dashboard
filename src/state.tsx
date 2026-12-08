@@ -92,6 +92,8 @@ function replaceHash(tab: TabId, f: Filters) {
 export type DrawerView =
   | { kind: 'list'; title: string; subtitle?: string; accounts: Account[]; note?: (a: Account) => ReactNode; keepOrder?: boolean /* show in the order given, not by ARR */ }
   | { kind: 'account'; id: string }
+  /** Any other panel (a handoff, QBR prep, a feature request): its own step in Back history. */
+  | { kind: 'view'; title: string; subtitle?: string; wide?: boolean; body: () => ReactNode }
 
 interface Ctx {
   tab: TabId
@@ -105,6 +107,7 @@ interface Ctx {
   drawer: DrawerView[]
   openList: (v: Omit<Extract<DrawerView, { kind: 'list' }>, 'kind'>) => void
   openAccount: (id: string) => void
+  openView: (v: Omit<Extract<DrawerView, { kind: 'view' }>, 'kind'>) => void
   back: () => void
   closeDrawer: () => void
   /** A hash route that matched no tab (say #/risk); Overview shows with a note. Cleared on the next tab change. */
@@ -221,6 +224,7 @@ export function StateProvider({ children }: { children: ReactNode }) {
     drawer,
     openList: (v) => pushPanel({ kind: 'list', ...v }),
     openAccount: (id) => pushPanel({ kind: 'account', id }),
+    openView: (v) => pushPanel({ kind: 'view', ...v }),
     back: () => (depth.current > 0 ? window.history.back() : setDrawer([])),
     closeDrawer: () => closeThen(),
     notFound,

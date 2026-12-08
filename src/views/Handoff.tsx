@@ -8,6 +8,7 @@ import { useState } from 'react'
 import { BarList, Card, Delta, MiniBar, Pill, SimpleTable, Tile, type Tone } from '../components/ui.tsx'
 import { TrendLine } from '../components/charts.tsx'
 import { AccountTable } from '../components/AccountTable.tsx'
+import { HandoffProcess, PendingHandoffs } from '../components/HandoffFlow.tsx'
 
 const missing = (h: Handoff) => (h.kind === 'A' ? HANDOFF_A_ITEMS : HANDOFF_B_ITEMS).filter((_, i) => !h.items[i])
 const isComplete = (a: Account) => a.handoffA.completeness === 1 && (!a.handoffB || a.handoffB.completeness === 1)
@@ -33,6 +34,9 @@ export function HandoffView() {
 
   return (
     <div className="stack">
+      {/* Work first (who is waiting on a handoff), then the process, then the reporting. */}
+      <PendingHandoffs />
+      <HandoffProcess />
       <div className="tiles">
         <Tile
           label="Complete handoffs, A and B together"

@@ -59,7 +59,7 @@ export function Drawer() {
   return (
     <>
       <div className="scrim" onClick={closeDrawer} />
-      <div className={`drawer${top.kind === 'list' ? ' drawer-wide' : ''}`} role="dialog" aria-modal="true" aria-label={top.kind === 'list' ? top.title : account?.name} tabIndex={-1} ref={ref}>
+      <div className={`drawer${top.kind === 'list' || (top.kind === 'view' && top.wide) ? ' drawer-wide' : ''}`} role="dialog" aria-modal="true" aria-label={top.kind === 'account' ? account?.name : top.title} tabIndex={-1} ref={ref}>
         <div className="drawer-head">
           {drawer.length > 1 && (
             <button className="icon-btn" onClick={back} aria-label="Back">
@@ -67,10 +67,10 @@ export function Drawer() {
             </button>
           )}
           <div style={{ flex: 1, minWidth: 0 }}>
-            {top.kind === 'list' ? (
+            {top.kind === 'list' || top.kind === 'view' ? (
               <>
                 <h2>{top.title}</h2>
-                <div className="card-sub">{top.subtitle ?? `${top.accounts.length} accounts`}</div>
+                <div className="card-sub">{top.subtitle ?? (top.kind === 'list' ? `${top.accounts.length} accounts` : null)}</div>
               </>
             ) : account ? (
               <AccountHeader a={account} />
@@ -81,7 +81,7 @@ export function Drawer() {
           </button>
         </div>
         <div className="drawer-body">
-          {top.kind === 'list' ? <AccountTable accounts={top.accounts} note={top.note} limit={50} compact defaultSort={top.keepOrder ? 'given' : 'arr'} /> : account ? <AccountPanel a={account} /> : null}
+          {top.kind === 'view' ? top.body() : top.kind === 'list' ? <AccountTable accounts={top.accounts} note={top.note} limit={50} compact defaultSort={top.keepOrder ? 'given' : 'arr'} /> : account ? <AccountPanel a={account} /> : null}
         </div>
       </div>
     </>
