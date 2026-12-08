@@ -139,7 +139,7 @@ export function WorkQueue({ csmName }: { csmName?: string }) {
   const mark = (item: TeamItem, m: Mark) => {
     setMark(item.id, m)
     // Say what happened and offer Undo right there, since the row disappears from the list.
-    setToast({ undo: () => setMark(item.id, null), text: `${m.status === 'done' ? 'Marked done' : `Snoozed until ${new Date(m.until!).toLocaleDateString('en-US', { month: 'short', day: 'numeric' })}`}: ${label(item)}` })
+    setToast({ undo: () => setMark(item.id, null), text: `${m.status === 'done' ? 'Marked done' : `Snoozed for ${plural(Math.max(1, Math.round((m.until! - m.at) / DAY_MS)), 'day')}`}: ${label(item)}` })
   }
   // A risk item closes with an outcome when its playbook isn't finished, so the save rate stays true.
   function markDone(i: TeamItem, now: number) {

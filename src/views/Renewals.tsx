@@ -21,10 +21,11 @@ function NoticeCard() {
     .filter((a) => { const n = contractFor(a).noticeDay; return n !== null && n >= 0 && n <= 90 })
     .sort((a, b) => contractFor(a).noticeDay! - contractFor(b).noticeDay!)
   const risky = xs.filter((a) => a.forecast === 'At risk' || a.forecast === 'Churn expected')
+  const beyond = xs.filter((a) => a.renewalDay! > M.RENEWAL_WINDOW)
   return (
     <Card
       title="Notice deadlines in the next 90 days"
-      sub={`The last day the customer can give notice is ${NOTICE_DAYS} days before renewal, so it comes before the renewal date. ${plural(xs.length, 'account')}, ${fmtMoney(M.totalArr(xs))}; ${risky.length} of them at risk or expected to churn. Soonest first.`}
+      sub={`Customers can give notice up to ${NOTICE_DAYS} days before renewal, so this list covers renewals 60–150 days out, a different window from the ${M.RENEWAL_WINDOW}-day renewal tiles. ${plural(xs.length, 'account')}, ${fmtMoney(M.totalArr(xs))}; ${beyond.length} renew after the ${M.RENEWAL_WINDOW}-day window, and ${risky.length} are at risk or expected to churn. Soonest first.`}
     >
       <AccountTable
         accounts={xs}

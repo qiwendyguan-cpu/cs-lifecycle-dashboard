@@ -10,11 +10,11 @@ import { AccountTable } from '../components/AccountTable.tsx'
 import { DigitalProgramsCard } from '../components/ScaledCs.tsx'
 
 const BUCKETS: [string, number, number][] = [['Under 40%', 0, 0.4], ['40–60%', 0.4, 0.6], ['60–80%', 0.6, 0.8], ['80–95%', 0.8, 0.95], ['95%+', 0.95, 9]]
-/** Change in active seats over the last 4 weeks, as a share of seats bought. */
+/** Change in active seats over the last 4 weeks, in points of seats bought (utilization points, not a % change). */
 const seatTrend = (a: Account) => (a.activeSeatsWeekly[12] - a.activeSeatsWeekly[8]) / a.seats
 const adoptionNote = (a: Account) => {
   const t = seatTrend(a)
-  const trend = Math.abs(t) < 0.02 ? 'flat' : `${t > 0 ? '+' : '−'}${fmtPct(Math.abs(t))} in 4 weeks`
+  const trend = Math.abs(t) < 0.02 ? 'flat' : `${t > 0 ? '+' : '−'}${Math.round(Math.abs(t) * 100)} pts in 4 weeks, ${a.activeSeatsWeekly[8]} → ${a.activeSeatsWeekly[12]} seats`
   return `${fmtPct(M.utilization(a))} of seats active (${trend}) · ${M.featureBreadth(a)} of ${FEATURES.length} features`
 }
 
@@ -75,9 +75,10 @@ export function AdoptionView() {
 
       {/* Accounts to call first, then the charts (round 2 panel). */}
       <div className="grid grid-2">
-        <Card title="Lowest adoption" sub="The 25 live accounts with the lowest license utilization, largest ARR first: the first adoption-recovery calls.">
+        {/* The same accounts as the "under 40%" tile and band (topped up to 25 if fewer), so the counts agree. */}
+        <Card title="Lowest adoption" sub={`${under40.length >= 25 ? `All ${under40.length} live accounts under 40% license utilization` : `The 25 live accounts with the lowest license utilization (${under40.length} under 40%)`}, largest ARR first: the first adoption-recovery calls.`}>
           <AccountTable
-            accounts={[...live].sort((a, b) => M.utilization(a) - M.utilization(b)).slice(0, 25)}
+            accounts={[...live].sort((a, b) => M.utilization(a) - M.utilization(b)).slice(0, Math.max(25, under40.length))}
             limit={10}
             defaultSort="arr"
             compact

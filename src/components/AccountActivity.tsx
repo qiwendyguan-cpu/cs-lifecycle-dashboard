@@ -43,7 +43,8 @@ export function ActivityTimeline({ a, signals }: { a: Account; signals: Signal[]
   const [filter, setFilter] = useState<Filter>('All')
   const [showAll, setShowAll] = useState(false)
 
-  const mine: Activity[] = notes.map((n, i) => ({ id: `note:${i}`, day: 0, kind: n.kind ?? 'Note', group: 'Conversations', title: n.text, who: 'You', detail: new Date(n.at).toLocaleString('en-US', { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' }) }))
+  const mine: Activity[] = notes.map((n, i) => ({ id: `note:${i}`, day: 0, kind: n.kind ?? 'Note', group: 'Conversations', title: n.text, who: 'You', // The data has one "today" (the as-of date), so a note logged now reads as today; only the time comes from the clock.
+    detail: `logged at ${new Date(n.at).toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit' })}` }))
   const all = [...mine.reverse(), ...activityFor(a, signals)]
   const rows = all.filter((x) => filter === 'All' || x.group === filter)
   const shown = showAll ? rows : rows.slice(0, 8)
