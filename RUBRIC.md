@@ -232,6 +232,19 @@ Most urgent this week moved up on Overview; short tile labels; panel forecast la
 
 Keep rule: the Head of CS fixes landed (5 fails to 0) and usability and the CSM held. CS Ops fell 7, beyond the ±4 spread; most deductions cite data contradictions inside the account panel, which the round 13 layout changes did not touch, so a re-check is needed before reading it as a regression.
 
+## 3m. Round 14: data contradictions fixed (8 Dec 2026, commit 043f0b2)
+
+Onboarding touches by the onboarding specialist (last touch matches the timeline); no health, sentiment or seat history from before signing; pilot seats before go-live; health part changes capped at 30 points in 4 weeks; price-lock wording follows the promise; Renewals 30-day card matches its tile; Billing tiles in dollars; handoff and journey labels name the step; All accounts shows active vs churned; Churned tile in ARR (12 months); one name for expansion pipeline; Feedback blockers explained; overdue split by type; unique invoice numbers.
+
+| Judge | Round 13 | Round 14 | Notes (round 14) |
+|---|---|---|---|
+| CS Ops lead | 87.3 | 95.5 | All at 4 except C7 (3) and C10 (2). "Everything else I cross-checked agreed." Flags: Billing tiles both $520K/16 (true, reads as a bug); "81 with no plan" vs "Show all 54"; Overdue signals $3.2M near ARR at risk $3.1M |
+| UX designer | 71 | 75 | All six at 3 (U2 up). Flags: panel opened from an invoice row loses the invoice context; colour-only red NRR/GRR in the team table; no aria-live for Done/Snooze/filters; tiles fill the phone screen; Renewals "Band and renewal" column and "Whole team" picker duplicate other controls |
+| Front-line CSM | Yes, with some gaps (4, 5, 4, 4) | Yes for triage and call prep (4, 5, 4, 4) | Wants: notice deadlines weighted higher in the queue, one row per account, next step with a due date, actions in the signal feed, QBR brief with success plan and NPS verbatim; NPS blank in the panel header when a verbatim exists |
+| Head of CS | 4/5, 0 fail | 4/5, 1 soft fail | Expansion soft fail (charts above the near-cap list, which the user moved to the bottom). Mismatches: churn $901K (Accounts) vs $722K (bridge); two meanings of "at risk" on Renewals; "81 with no plan" vs 54. Wants a quarter forecast vs plan on Overview |
+
+Keep rule: met. CS Ops up 8.2 (best so far), usability up 4, the CSM held, and the Head of CS held at 4/5; its one soft fail is the user's own placement choice.
+
 ## 4. Usability scorecard
 
 Graded by the UX designer judge. Each item is scored 0–4; **usability score = average × 25** (out of 100). It works as a floor: no step may lower it.
@@ -312,6 +325,7 @@ Each step:
 | 23 | C5, C6, C9, U1, U3, U4 | Round 11 (user-requested): 3 tabs + sub-tabs, Back fixed, per-CSM retention, renewals by person, search; handoff workflow; seat and usage adoption; inline edits; Feedback, Billing, QBR prep, forecast drill | User request (§3j) | 91.5 (usability 75) | Kept (user's call); Head of CS 2 fails to fix |
 | 24 | C4, C5, C8, U1, U2 | Round 12 (user-requested): journey on Overview, All accounts tiles restored, Health & risk merged, coverage and digital programs removed, Handoff trimmed, Adoption time range, Feedback summaries editable, shorter lists | User request (§3k) | 94.3 (usability 71) | Kept (user's call); usability and Head of CS down |
 | 25 | U1, U2, C9, C11 | Round 13: urgent work up on Overview, short tile labels, system forecast labelled, lists before charts, Renewals chips, Adoption 4 numbers, About updated | Head of CS and UX flags (§3k) | 87.3 (usability 71) | Kept: Head of CS 5 fails to 0; CS Ops down 7 on panel data contradictions |
+| 26 | C1, C5, C11, U2 | Round 14: data contradictions and cross-tab label mismatches fixed (see §3m) | CS Ops and Head of CS flags (§3l) | 95.5 (usability 75) | Kept: all judges up or level |
 
 ## Sources
 
