@@ -4,7 +4,7 @@ import { useAppState } from '../state.tsx'
 import { fmtMoney, fmtPct, fmtRelDays, plural } from '../format.ts'
 import { Card, Delta, Pill, Tile, MiniBar } from '../components/ui.tsx'
 import { actionStatus, riskReason } from '../components/actionStatus.ts'
-import { SignalRows, sortForAttention } from '../components/signals.tsx'
+import { sortForAttention } from '../components/signals.tsx'
 import { AccountTable } from '../components/AccountTable.tsx'
 import { useLocalState } from '../localState.ts'
 import { usePlays } from '../components/Playbook.tsx'
@@ -31,15 +31,14 @@ export function Overview() {
 // Manager: four headline numbers first (the Head of CS read), then who needs help, then detail
 
 function HeadlineTiles() {
-  const { accounts, filters, openList } = useAppState()
-  const p = filters.period
+  const { accounts, filters, openList, setTab } = useAppState()
   const active = M.activeAccounts(accounts)
 
   const now = M.retentionAt(accounts, 24)
-  const before = M.retentionAt(accounts, 21)
+  const back = M.periodMonths(filters.period) // the Period control sets how far back the comparison looks
+  const before = M.retentionAt(accounts, 24 - back)
   const atRisk = active.filter(M.isAtRisk)
-  const ttvNow = M.medianTtvBetween(accounts, -p, 1)
-  const ttvPrev = M.medianTtvBetween(accounts, -2 * p, -p)
+  const fc = M.renewalForecast(accounts)
 
   const baseAccounts = accounts.filter((a) => a.arrHistory[12] > 0)
   const changeNote = (a: Account) => {
@@ -52,7 +51,7 @@ function HeadlineTiles() {
       <Tile
         label="NRR (last 12 months)"
         value={fmtPct(now.nrr, 1)}
-        foot={<Delta value={(now.nrr - before.nrr) * 100} suffix="vs 3 months ago" />}
+        foot={<Delta value={(now.nrr - before.nrr) * 100} suffix={`vs ${plural(back, 'month')} ago`} />}
         onClick={() =>
           openList({
             title: 'Net revenue retention',
@@ -65,7 +64,7 @@ function HeadlineTiles() {
       <Tile
         label="GRR (last 12 months)"
         value={fmtPct(now.grr, 1)}
-        foot={<Delta value={(now.grr - before.grr) * 100} suffix="vs 3 months ago" />}
+        foot={<Delta value={(now.grr - before.grr) * 100} suffix={`vs ${plural(back, 'month')} ago`} />}
         onClick={() =>
           openList({
             title: 'Gross revenue lost',
@@ -89,17 +88,11 @@ function HeadlineTiles() {
         }
       />
       <Tile
-        label="Median time to value"
-        value={ttvNow.n ? `${Math.round(ttvNow.days)}d` : '—'}
-        foot={ttvPrev.n && ttvNow.n ? <Delta value={ttvNow.days - ttvPrev.days} unit="days" goodWhen="down" suffix={`vs prior ${p} days`} /> : `${plural(ttvNow.n, 'go-live')} in the last ${p} days`}
-        onClick={() =>
-          openList({
-            title: 'Time to value',
-            subtitle: `Accounts that went live in the last ${p} days (signature to go-live)`,
-            accounts: accounts.filter((a) => a.onboarding.goLiveDay !== null && a.closeDay + a.onboarding.goLiveDay >= -p),
-            note: (a) => `Day ${a.onboarding.goLiveDay} (planned ${a.onboarding.plannedGoLiveDay})`,
-          })
-        }
+        label="Risk-adjusted renewals"
+        value={fmtMoney(fc.riskAdjusted)}
+        foot={`${fmtPct(M.ratio(fc.riskAdjusted, fc.renewing))} of ${fmtMoney(fc.renewing)} renewing in ${M.RENEWAL_WINDOW} days`}
+        onClick={() => setTab('renewals')}
+        hint="Open Renewals"
       />
     </div>
   )
@@ -197,21 +190,6 @@ function Journey() {
   )
 }
 
-function NeedsAttention({ overdueOnly = false }: { overdueOnly?: boolean }) {
-  const { signals, setTab } = useAppState()
-  const list = sortForAttention(signals).filter((s) => !overdueOnly || s.dueDay < 0)
-  const overdue = list.filter((s) => s.dueDay < 0).length
-  return (
-    <Card
-      title="Needs attention"
-      sub={`${plural(list.length, overdueOnly ? 'overdue signal' : 'open risk signal')}${!overdueOnly && overdue ? `, ${overdue} past deadline` : ''} · overdue first, then by ARR`}
-      actions={<button className="btn" onClick={() => setTab('signals')}>All signals</button>}
-    >
-      <SignalRows signals={list} limit={6} />
-    </Card>
-  )
-}
-
 /** The five largest at-risk accounts and whether someone is acting on each. */
 function TopAtRisk() {
   const { accounts, signals, setTab } = useAppState()
@@ -236,11 +214,9 @@ function ManagerBody() {
 
   return (
     <>
-      {/* Overdue work and at-risk accounts first, then the team view (round 2 panel). */}
-      <div className="grid grid-2">
-        <NeedsAttention overdueOnly />
-        <TopAtRisk />
-      </div>
+      {/* The team's ranked work first (who needs help this week), then the largest at-risk accounts and the team. */}
+      <WorkQueue />
+      <TopAtRisk />
 
       <Card title="Team" sub="Book size against the coverage benchmark, health, and follow-through. Click a CSM to filter the whole dashboard to their book.">
         <div className="table-wrap">
@@ -310,7 +286,6 @@ function MyBook() {
   const cleared = (id: string) => { const m = marks[`sig:${id}`]; return !!plays[id]?.outcome || (!!m && (m.status === 'done' || (m.until ?? 0) > now)) }
   const open = sortForAttention(signals).filter((s) => !cleared(s.id))
   const overdue = open.filter((s) => s.dueDay < 0)
-  const touchLimit = csm.coverage === 'Pooled' ? 60 : 30
   const renewingSoon = book.filter((a) => a.renewalDay !== null && a.renewalDay <= M.RENEWAL_WINDOW)
   const avgHealth = book.length ? Math.round(M.sum(book.map((a) => a.health)) / book.length) : 0
 
@@ -323,7 +298,7 @@ function MyBook() {
         <Tile label="Renewing in 120 days" value={fmtMoney(M.totalArr(renewingSoon))} foot={plural(renewingSoon.length, 'account')} />
       </div>
 
-      <WorkQueue book={book} signals={signals} csmName={csm.name} touchLimit={touchLimit} />
+      <WorkQueue csmName={csm.name} />
     </>
   )
 }

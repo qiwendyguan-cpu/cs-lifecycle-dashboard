@@ -5,7 +5,7 @@ import { healthBand, type Account, type HealthBand, type Stage } from '../data/g
 import * as M from '../data/metrics.ts'
 import { useAppState } from '../state.tsx'
 import { fmtMoney, plural } from '../format.ts'
-import { Card, Segmented, Select } from '../components/ui.tsx'
+import { Card, Segmented, Select, Tile } from '../components/ui.tsx'
 import { AccountTable } from '../components/AccountTable.tsx'
 
 type Band = HealthBand | 'All' | 'Churned' | 'Flagged'
@@ -42,7 +42,18 @@ export function AccountsView() {
     return [a.industry, a.forecast ? `forecast ${a.forecast.toLowerCase()}` : null, n ? plural(n, 'open signal') : null].filter(Boolean).join(' · ')
   }
 
+  const live = M.activeAccounts(accounts)
+  const atRisk = live.filter(M.isAtRisk)
+  const renewing = live.filter((a) => a.renewalDay !== null && a.renewalDay <= M.RENEWAL_WINDOW)
   return (
+    <div className="stack">
+      {/* The same headline numbers, with the same names, as elsewhere; each one sets the table filter. */}
+      <div className="tiles">
+        <Tile label="Live accounts" value={live.length} foot={`${fmtMoney(M.totalArr(live))} ARR`} />
+        <Tile label="ARR at risk" value={fmtMoney(M.totalArr(atRisk))} foot={`${plural(atRisk.length, 'account')} · health under 50 or forecast at risk`} onClick={() => { setBand('Flagged'); setStage('All') }} hint="Filter the table to these accounts" />
+        <Tile label="Renewing in 120 days" value={fmtMoney(M.totalArr(renewing))} foot={plural(renewing.length, 'account')} onClick={() => { setBand('All'); setStage('Renewal window') }} hint="Filter the table to these accounts" />
+        <Tile label="Churned (all time)" value={accounts.filter((a) => a.stage === 'Churned').length} foot="Kept here for retention math" onClick={() => { setBand('Churned'); setStage('All') }} hint="Filter the table to these accounts" />
+      </div>
     <Card
       title="All accounts"
       sub={`${plural(rows.length, 'account')}, ${fmtMoney(M.totalArr(rows.filter((a) => a.stage !== 'Churned')))} ARR. Search by account, CSM, industry or champion. Click a column to sort, a row to open the account.`}
@@ -71,5 +82,6 @@ export function AccountsView() {
       </div>
       <AccountTable accounts={rows} limit={50} defaultSort="arr" noteLabel="Notes" note={note} />
     </Card>
+    </div>
   )
 }

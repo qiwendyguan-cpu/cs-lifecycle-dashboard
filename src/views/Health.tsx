@@ -9,17 +9,19 @@ import { HealthTrendChart, Legend, TrendLine } from '../components/charts.tsx'
 import { AccountTable } from '../components/AccountTable.tsx'
 import { coverageOf } from '../data/relationships.ts'
 import { npsByQuarter, responsesFor } from '../data/voc.ts'
+import { PlanCoverageCard } from '../components/SuccessPlan.tsx'
+import { whyHealthMoved } from '../data/healthWhy.ts'
 
 const weakestPart = (a: Account) => {
   const [k] = (Object.entries(a.healthParts) as [keyof HealthParts, number][]).sort((x, y) => x[1] - y[1])[0]
   return HEALTH_PART_LABELS[k].toLowerCase()
 }
-const SHORT_PART: Record<keyof HealthParts, string> = { usage: 'usage', stakeholders: 'stakeholders', support: 'support', commercial: 'commercial', sentiment: 'sentiment', promises: 'promises' }
-const weakestKey = (a: Account) => (Object.entries(a.healthParts) as [keyof HealthParts, number][]).sort((x, y) => x[1] - y[1])[0][0]
-/** Short enough for a half-width table: "−16 (79→63), weakest usage". */
+/** Short enough for a half-width table: "−16 (79→63), mostly product usage −9". */
 const moveNote = (a: Account) => {
   const d = M.healthChange4w(a)
-  return `${d > 0 ? '+' : '−'}${Math.abs(d)} (${a.healthWeekly[8]}→${a.health}), weakest ${SHORT_PART[weakestKey(a)]}`
+  // Name the part that moved most, the same reading as "why it moved" in the account panel.
+  const top = whyHealthMoved(a)[0]
+  return `${d > 0 ? '+' : '−'}${Math.abs(d)} (${a.healthWeekly[8]}→${a.health})${top ? `, mostly ${HEALTH_PART_LABELS[top.part].toLowerCase()} ${top.change > 0 ? '+' : '−'}${Math.abs(top.change)}` : ''}`
 }
 
 export function HealthView() {
@@ -98,13 +100,15 @@ export function HealthView() {
 
       <div className="grid grid-2">
         <VocCard />
-        <CoverageCard />
+        <PlanCoverageCard />
       </div>
 
       <div className="grid grid-2">
+        <CoverageCard />
         <PartsCard />
-        <BacktestCard />
       </div>
+
+      <BacktestCard />
     </div>
   )
 }
@@ -255,6 +259,9 @@ function VocCard() {
   const [prev, cur] = [byQ[2], byQ[3]]
   const det = signals.filter((s) => s.type === 'Detractor' && (s.respondedDay !== null || s.dueDay < 0))
   const onTime = M.ratio(det.filter((s) => s.respondedDay !== null && s.respondedDay <= s.dueDay).length, det.length)
+  // Survey sent at go-live: how the onboarding felt, from the customer side.
+  const golives = live.filter((a) => a.onboarding.csat !== null && a.closeDay + a.onboarding.goLiveDay! >= -180)
+  const csat = { n: golives.length, avg: M.ratio(M.sum(golives.map((a) => a.onboarding.csat!)), golives.length) }
   const latest = live
     .flatMap(responsesFor)
     .filter((v) => v.quarter === 3 && v.band === 'Detractor')
@@ -279,6 +286,7 @@ function VocCard() {
       <div className="voc-stats">
         <div><div className="tile-label">NPS this quarter</div><div className="voc-big num">{cur.nps > 0 ? '+' : ''}{cur.nps}</div><Delta value={cur.nps - prev.nps} suffix=" vs last quarter" /></div>
         <div><div className="tile-label">Detractors followed up on time</div><div className="voc-big num">{fmtPct(onTime)}</div><div className="small muted">within the 72-hour deadline</div></div>
+        <div><div className="tile-label">Onboarding CSAT</div><div className="voc-big num">{csat.n ? csat.avg.toFixed(1) : '—'}<span className="small muted"> / 5</span></div><div className="small muted">{plural(csat.n, 'go-live')} in the last 180 days</div></div>
       </div>
       <TrendLine data={byQ} x="quarter" y="nps" label="NPS" format={(v) => `${v > 0 ? '+' : ''}${Math.round(v)}`} height={150} />
       <h3 className="voc-h">Latest detractor comments, largest accounts first</h3>

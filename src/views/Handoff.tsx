@@ -4,6 +4,7 @@ import { HANDOFF_A_ITEMS, HANDOFF_B_ITEMS, MONTH_LABELS, REQUIRED_FIELDS_DAY, mo
 import * as M from '../data/metrics.ts'
 import { useAppState } from '../state.tsx'
 import { fmtDate, fmtMoney, fmtPct, fmtRelDays, plural } from '../format.ts'
+import { useState } from 'react'
 import { BarList, Card, Delta, MiniBar, Pill, SimpleTable, Tile, type Tone } from '../components/ui.tsx'
 import { TrendLine } from '../components/charts.tsx'
 import { AccountTable } from '../components/AccountTable.tsx'
@@ -220,13 +221,17 @@ function OnboardingProjects() {
     .filter((a) => a.stage === 'Onboarding' || a.stage === 'Contract signed')
     .sort((a, b) => order[a.onboarding.status] - order[b.onboarding.status] || b.arr - a.arr)
   const stalled = live.filter((a) => a.onboarding.status === 'Stalled').length
+  // Problems first: on-track projects stay one click away.
+  const [showAll, setShowAll] = useState(false)
+  const problems = live.filter((a) => a.onboarding.status === 'Stalled' || a.onboarding.status === 'At risk')
+  const rows = showAll ? live : problems
   return (
     <Card
       title="Onboarding projects in flight"
-      sub={`${plural(live.length, 'project')} (${live.filter((a) => a.stage === 'Contract signed').length} signed, not yet kicked off), ${stalled} stalled. Stalled: no integration live 30 days after kickoff (Enterprise) or 14 days (others), or a milestone 14+ days late. At risk: behind plan, not yet stalled.`}
+      sub={`${plural(live.length, 'project')} (${live.filter((a) => a.stage === 'Contract signed').length} signed, not yet kicked off): ${stalled} stalled, ${problems.length - stalled} at risk${showAll ? '' : ', shown below'}. Stalled: no integration live 30 days after kickoff (Enterprise) or 14 days (others), or a milestone 14+ days late. At risk: behind plan, not yet stalled.`}
     >
-      {live.length === 0 ? (
-        <div className="empty">No onboarding projects for this filter.</div>
+      {rows.length === 0 ? (
+        <div className="empty">{live.length ? 'No stalled or at-risk projects.' : 'No onboarding projects for this filter.'}</div>
       ) : (
         <div className="table-wrap">
           <table className="data">
@@ -234,7 +239,7 @@ function OnboardingProjects() {
               <tr><th>Account</th><th className="right">ARR</th><th>Specialist</th><th>Progress</th><th>Status</th><th>Next milestone</th></tr>
             </thead>
             <tbody>
-              {live.map((a) => {
+              {rows.map((a) => {
                 const ms = a.onboarding.milestones
                 const done = ms.filter((m) => m.status === 'Done').length
                 const next = ms.find((m) => m.status !== 'Done')
@@ -265,6 +270,11 @@ function OnboardingProjects() {
             </tbody>
           </table>
         </div>
+      )}
+      {live.length > problems.length && (
+        <button className="link-btn" style={{ marginTop: 8 }} onClick={() => setShowAll((x) => !x)} aria-expanded={showAll}>
+          {showAll ? 'Show only stalled and at risk' : `Show all ${live.length}, including ${live.length - problems.length} on track`}
+        </button>
       )}
     </Card>
   )

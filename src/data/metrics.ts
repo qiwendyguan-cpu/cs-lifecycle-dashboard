@@ -20,6 +20,8 @@ export const utilization = (a: Account) => ratio(a.activeSeats, a.seats)
 
 // ---------- retention ----------
 /** NRR and GRR over the 12 months ending at history month m (24 = now). */
+/** The Period control in whole months (30 → 1, 90 → 3, 180 → 6, 365 → 12), for month-based comparisons. */
+export const periodMonths = (days: number) => Math.max(1, Math.round(days / 30.4))
 export function retentionAt(accts: Account[], m = 24) {
   const base = accts.filter((a) => a.arrHistory[m - 12] > 0)
   const start = sum(base.map((a) => a.arrHistory[m - 12]))

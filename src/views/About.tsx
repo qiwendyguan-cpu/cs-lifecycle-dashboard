@@ -66,7 +66,7 @@ const METRICS: [string, string][] = [
   ['License utilization', 'Seats active in the last 30 days ÷ seats purchased.'],
   ['Answered on time', 'Share of risk signals answered within their deadline.'],
   ['Save rate', 'Closed save actions where the account was still active and healthy 60 days later ÷ all closed save actions.'],
-  ['Risk-adjusted forecast', 'Renewing ARR × forecast weight: Committed 95%, Likely 80%, At risk 50%, Churn expected 10%.'],
+  ['Risk-adjusted renewals', 'ARR renewing in the next 120 days × forecast weight: Committed 95%, Likely 80%, At risk 50%, Churn expected 10%.'],
   ['Expansion pipeline', 'Open expansion opportunities on active accounts, by stage and by who found them.'],
 ]
 

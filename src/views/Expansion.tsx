@@ -22,6 +22,7 @@ export function ExpansionView() {
   const withOpps = live.filter((a) => a.opportunities.length)
   const nearCap = M.nearLicenseCap(accounts)
   const capNoOpp = nearCap.filter((a) => !a.opportunities.length)
+  const closing = withOpps.flatMap((a) => a.opportunities).filter((o) => o.closeDay >= 0 && o.closeDay <= 90)
   const csmSourced = pipe.bySource.find((s) => s.source === 'CSM-sourced')?.amount ?? 0
 
   return (
@@ -35,12 +36,12 @@ export function ExpansionView() {
           onClick={() => openList({ title: 'Accounts with open expansion', accounts: withOpps, note: oppNote })}
         />
         <Tile label="CSM-sourced" value={fmtPct(M.ratio(csmSourced, pipe.total))} foot={`${fmtMoney(csmSourced)} of pipeline`} />
-          <Tile
-            label="Near cap, no opportunity"
-            value={capNoOpp.length}
-            foot="90%+ seats active, nothing open"
-            onClick={() => openList({ title: 'Near license cap with no opportunity', subtitle: 'Expansion conversations nobody has started', accounts: capNoOpp, note: (a) => `${fmtPct(M.utilization(a))} of ${a.seats} seats active` })}
-          />
+        <Tile
+          label="Closing in 90 days"
+          value={fmtMoney(M.sum(closing.map((o) => o.amount)))}
+          foot={`${plural(closing.length, 'opportunity', 'opportunities')} expected to close; ${capNoOpp.length} near-cap accounts have none open`}
+          onClick={() => openList({ title: 'Expansion closing in 90 days', subtitle: 'Open opportunities by expected close date', accounts: [...new Set(closing.map((o) => o.accountId))].map((id) => live.find((a) => a.id === id)!).filter(Boolean), note: oppNote })}
+        />
       </div>
 
       <Card title="Near license cap" sub={`${plural(nearCap.length, 'account')} with 90% or more of purchased seats active: the most natural expansion conversations`}>

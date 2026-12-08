@@ -1,4 +1,4 @@
-import { lazy, Suspense, useEffect, type ComponentType, type KeyboardEvent } from 'react'
+import { lazy, Suspense, useEffect, useState, type ComponentType, type KeyboardEvent } from 'react'
 import { watchTableLabels } from './tableLabels.ts'
 import { StateProvider, useAppState, TABS, PERIODS, type Persona, type TabId } from './state.tsx'
 import { AS_OF, CSMS, CS_MANAGER } from './data/generate.ts'
@@ -55,6 +55,13 @@ function FilterChips() {
 function Shell() {
   const { tab, setTab, filters, setFilters } = useAppState()
   const View = VIEWS[tab]
+  // On phones the filters fold behind one button so the first screen shows content, not controls.
+  const [filtersOpen, setFiltersOpen] = useState(false)
+  const active = [filters.segment, filters.region, filters.persona === 'csm' ? 'All' : filters.csm].filter((x) => x !== 'All').length
+  // Keep the selected tab in view in the one-row phone tab bar.
+  useEffect(() => {
+    document.getElementById(`tab-${tab}`)?.scrollIntoView({ block: 'nearest', inline: 'nearest' })
+  }, [tab])
   // Standard tab-list keys: arrows move between tabs, Home and End jump to the ends.
   const onTabKey = (e: KeyboardEvent) => {
     const i = TABS.findIndex((t) => t.id === tab)
@@ -67,6 +74,7 @@ function Shell() {
   }
   return (
     <div className="app">
+      <a className="skip-link" href="#tabpanel" onClick={(e) => { e.preventDefault(); document.getElementById('tabpanel')?.focus() }}>Skip to content</a>
       <header className="topbar">
         <h1>Customer lifecycle</h1>
         <Segmented<Persona>
@@ -78,7 +86,10 @@ function Shell() {
             { value: 'csm', label: 'My book' },
           ]}
         />
-        <div className="filters">
+        <button type="button" className="btn filters-toggle" aria-expanded={filtersOpen} aria-controls="filters" onClick={() => setFiltersOpen((x) => !x)}>
+          Filters{active ? ` (${active})` : ''}
+        </button>
+        <div id="filters" className={`filters${filtersOpen ? ' filters-open' : ''}`}>
           {filters.persona === 'csm' ? (
             <Select label="CSM" value={filters.csm} onChange={(csm) => setFilters({ csm })} options={CSMS.map((c) => ({ value: c.name, label: c.name }))} />
           ) : (
@@ -140,8 +151,8 @@ function Shell() {
       )}
       {tab !== 'about' && <FilterChips />}
 
-      <main id="tabpanel" role="tabpanel" aria-labelledby={`tab-${tab}`}>
-        <Suspense fallback={<div className="card"><div className="empty">Loading…</div></div>}>
+      <main id="tabpanel" role="tabpanel" tabIndex={-1} aria-labelledby={`tab-${tab}`}>
+        <Suspense fallback={<div className="card" aria-busy="true"><span className="sr-only">Loading…</span><div className="skeleton" style={{ width: '40%' }} /><div className="skeleton" /><div className="skeleton" style={{ width: '80%' }} /></div>}>
           <View />
         </Suspense>
       </main>

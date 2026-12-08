@@ -6,6 +6,7 @@ import { fmtMoney, fmtPct, plural } from '../format.ts'
 import { BarList, Card, Delta, Tile } from '../components/ui.tsx'
 import { TrendLine } from '../components/charts.tsx'
 import { AccountTable } from '../components/AccountTable.tsx'
+import { DigitalProgramsCard } from '../components/ScaledCs.tsx'
 
 const BUCKETS: [string, number, number][] = [['Under 40%', 0, 0.4], ['40–60%', 0.4, 0.6], ['60–80%', 0.6, 0.8], ['80–95%', 0.8, 0.95], ['95%+', 0.95, 9]]
 /** Change in active seats over the last 4 weeks, as a share of seats bought. */
@@ -59,13 +60,13 @@ export function AdoptionView() {
         <Tile
           label="Seats falling fast"
           value={falling.length}
-          foot="Active seats down 10+ pts in 4 weeks"
+          foot={`${fmtMoney(M.totalArr(falling))} ARR · active seats down 10+ pts in 4 weeks`}
           onClick={() => openList({ title: 'Active seats falling', subtitle: 'Down 10 or more points of purchased seats in 4 weeks', accounts: falling, note: adoptionNote })}
         />
         <Tile
           label="Near license cap"
           value={nearCap.length}
-          foot="90%+ of seats active: expansion lead"
+          foot={`${fmtMoney(M.totalArr(nearCap))} ARR · 90%+ of seats active`}
           onClick={() => openList({ title: 'Near license cap', subtitle: '90% or more of purchased seats active', accounts: nearCap, note: adoptionNote })}
         />
       </div>
@@ -112,6 +113,8 @@ export function AdoptionView() {
           <BarList rows={features.map((f) => ({ label: f.feature, value: f.pct }))} format={(v) => fmtPct(v)} color="var(--series-1)" />
         </Card>
       </div>
+
+      <DigitalProgramsCard />
     </div>
   )
 }

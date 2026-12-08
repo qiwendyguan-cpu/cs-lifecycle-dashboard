@@ -47,7 +47,10 @@ export function Tile({
 }: { label: string; value: ReactNode; foot?: ReactNode; onClick?: () => void; danger?: boolean; hint?: string }) {
   const body = (
     <>
-      <span className="tile-label">{label}</span>
+      <span className="tile-label">
+        {label}
+        {onClick && <span className="tile-more" aria-hidden="true">{hint ? 'Open ›' : 'Accounts ›'}</span>}
+      </span>
       <span className={`tile-value num${danger ? ' danger' : ''}`}>{value}</span>
       {foot && <span className="tile-foot">{foot}</span>}
     </>

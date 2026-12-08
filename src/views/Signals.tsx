@@ -25,7 +25,7 @@ export function SignalsView() {
     <div className="stack">
       <div className="tiles">
         <Tile
-          label="ARR with an overdue signal"
+          label="ARR waiting on a late follow-up"
           value={fmtMoney(M.totalArr(overdueAccts))}
           danger={overdue.length > 0}
           foot={`${plural(overdue.length, 'signal')} on ${plural(overdueAccts.length, 'account')}, past the response deadline`}

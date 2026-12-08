@@ -1,5 +1,6 @@
 // Renewals (SPEC §9, §11): are we keeping revenue, what is coming up, are the renewal
 // checkpoints happening on time, and why do customers leave?
+import { useState } from 'react'
 import { monthStartDay, type Checkpoint, type Forecast } from '../data/generate.ts'
 import * as M from '../data/metrics.ts'
 import { useAppState } from '../state.tsx'
@@ -7,6 +8,8 @@ import { fmtMoney, fmtPct, fmtRelDays, plural } from '../format.ts'
 import { BarList, Card, Delta, Pill, Tile, forecastTone, type Tone } from '../components/ui.tsx'
 import { RetentionChart, StackedBars } from '../components/charts.tsx'
 import { AccountTable } from '../components/AccountTable.tsx'
+import { ForecastCallCard } from '../components/ForecastCall.tsx'
+import { CoverageModelCard } from '../components/ScaledCs.tsx'
 
 /** Median for private B2B SaaS companies (SaaS Capital, 2025). Sources are listed on the About tab. */
 const BENCHMARK = { NRR: 101, GRR: 91, source: 'SaaS Capital 2025' }
@@ -17,12 +20,14 @@ const FORECASTS: { key: Forecast; color: string }[] = [
   { key: 'Churn expected', color: 'var(--critical)' },
 ]
 const CP_TONE: Record<Checkpoint['status'], Tone> = { Done: 'good', 'Done late': 'warning', Missed: 'critical', 'Due soon': 'accent', Upcoming: 'neutral' }
+const CP_SHORT: Record<Checkpoint['status'], string> = { Done: 'Done', 'Done late': 'Late', Missed: 'Missed', 'Due soon': 'Due', Upcoming: 'Later' }
 const CP_NAME: Record<Checkpoint['t'], string> = { 120: 'Value review', 90: 'Exec sponsor', 60: 'Proposal', 30: 'Signature' }
 
 export function RenewalsView() {
-  const { accounts, openList } = useAppState()
+  const { accounts, filters, openList } = useAppState()
   const now = M.retentionAt(accounts, 24)
-  const before = M.retentionAt(accounts, 21)
+  const back = M.periodMonths(filters.period) // the Period control sets how far back the comparison looks
+  const before = M.retentionAt(accounts, 24 - back)
   const fc = M.renewalForecast(accounts, 120)
   const upcoming = M.activeAccounts(accounts).filter((a) => a.renewalDay !== null && a.renewalDay <= 120 && a.forecast)
   const trend = M.retentionTrend(accounts)
@@ -32,8 +37,8 @@ export function RenewalsView() {
   return (
     <div className="stack">
       <div className="tiles">
-        <Tile label="NRR (last 12 months)" value={fmtPct(now.nrr, 1)} foot={<Delta value={(now.nrr - before.nrr) * 100} suffix="vs 3 months ago" />} />
-        <Tile label="GRR (last 12 months)" value={fmtPct(now.grr, 1)} foot={<Delta value={(now.grr - before.grr) * 100} suffix="vs 3 months ago" />} />
+        <Tile label="NRR (last 12 months)" value={fmtPct(now.nrr, 1)} foot={<Delta value={(now.nrr - before.nrr) * 100} suffix={`vs ${plural(back, 'month')} ago`} />} />
+        <Tile label="GRR (last 12 months)" value={fmtPct(now.grr, 1)} foot={<Delta value={(now.grr - before.grr) * 100} suffix={`vs ${plural(back, 'month')} ago`} />} />
           <Tile
             label="Renewing, next 120 days"
             value={fmtMoney(fc.renewing)}
@@ -47,7 +52,7 @@ export function RenewalsView() {
               })
             }
           />
-        <Tile label="Risk-adjusted forecast" value={fmtMoney(fc.riskAdjusted)} foot={`${fmtPct(M.ratio(fc.riskAdjusted, fc.renewing))} of ${fmtMoney(fc.renewing)} renewing in 120 days`} />
+        <Tile label="Risk-adjusted renewals" value={fmtMoney(fc.riskAdjusted)} foot={`${fmtPct(M.ratio(fc.riskAdjusted, fc.renewing))} of ${fmtMoney(fc.renewing)} renewing in 120 days`} />
       </div>
 
       {/* Who to act on first, above the charts (round 2 panel): at-risk renewals by size, then checkpoints. */}
@@ -67,6 +72,8 @@ export function RenewalsView() {
         </Card>
         <CheckpointCard />
       </div>
+
+      <ForecastCallCard />
 
       <Card
         title="Retention over time"
@@ -97,7 +104,10 @@ export function RenewalsView() {
         />
       </Card>
 
-      <ChurnCard />
+      <div className="grid grid-2">
+        <ChurnCard />
+        <CoverageModelCard />
+      </div>
     </div>
   )
 }
@@ -107,10 +117,14 @@ function CheckpointCard() {
   const rows = M.activeAccounts(accounts)
     .filter((a) => a.renewalDay !== null && a.renewalDay >= 0 && a.renewalDay <= 120 && a.checkpoints.length)
     .sort((a, b) => a.renewalDay! - b.renewalDay!)
+  // Renewals with a missed or due-soon checkpoint first; the rest one click away.
+  const [showAll, setShowAll] = useState(false)
+  const needs = rows.filter((a) => a.checkpoints.some((c) => c.status === 'Missed' || c.status === 'Due soon'))
+  const shown = showAll ? rows : needs
   return (
-    <Card title="Renewal checkpoints" sub={`${plural(rows.length, 'renewal')} in the next 120 days, soonest first; ${fmtPct(M.checkpointOnTime(accounts))} of past checkpoints done on time. Value review at 120 days out, exec sponsor at 90, proposal at 60, signature at 30.`}>
-      {rows.length === 0 ? (
-        <div className="empty">No renewals in the next 120 days for this filter.</div>
+    <Card title="Renewal checkpoints" sub={`${plural(rows.length, 'renewal')} in the next 120 days, ${needs.length} with a checkpoint missed or due soon${showAll ? '' : ' (shown)'}, soonest first; ${fmtPct(M.checkpointOnTime(accounts))} of past checkpoints done on time. Value review at 120 days out, exec sponsor at 90, proposal at 60, signature at 30.`}>
+      {shown.length === 0 ? (
+        <div className="empty">{rows.length ? 'No checkpoint missed or due soon.' : 'No renewals in the next 120 days for this filter.'}</div>
       ) : (
         <div className="table-wrap" style={{ maxHeight: 420, overflowY: 'auto' }}>
           <table className="data">
@@ -121,7 +135,7 @@ function CheckpointCard() {
               </tr>
             </thead>
             <tbody>
-              {rows.map((a) => (
+              {shown.map((a) => (
                 <tr
                   key={a.id}
                   className="clickable"
@@ -138,7 +152,7 @@ function CheckpointCard() {
                     const c = a.checkpoints.find((x) => x.t === t)
                     return (
                       <td key={t} title={c ? `${CP_NAME[t]}: ${c.status}` : undefined}>
-                        {c ? <Pill tone={CP_TONE[c.status]} dot={false}>{c.status}</Pill> : <span className="muted">—</span>}
+                        {c ? <Pill tone={CP_TONE[c.status]} dot={false}>{CP_SHORT[c.status]}</Pill> : <span className="muted">—</span>}
                       </td>
                     )
                   })}
@@ -148,6 +162,12 @@ function CheckpointCard() {
           </table>
         </div>
       )}
+      {rows.length > needs.length && (
+        <button className="link-btn" style={{ marginTop: 8 }} onClick={() => setShowAll((x) => !x)} aria-expanded={showAll}>
+          {showAll ? 'Show only missed and due soon' : `Show all ${rows.length} renewals`}
+        </button>
+      )}
+      <div className="small muted" style={{ marginTop: 6 }}>Late = done after its date · Due = due within 14 days · Later = not due yet.</div>
     </Card>
   )
 }

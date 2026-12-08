@@ -13,6 +13,8 @@ import { SignalPlaybook } from './Playbook.tsx'
 import { Relationships } from './Relationships.tsx'
 import { HealthWhy } from './HealthWhy.tsx'
 import { BarList, HealthPill, Pill, forecastTone, healthTone } from './ui.tsx'
+import { ForecastCallSection } from './ForecastCall.tsx'
+import { SuccessPlanSection } from './SuccessPlan.tsx'
 
 export function Drawer() {
   const { drawer, back, closeDrawer } = useAppState()
@@ -285,7 +287,11 @@ export function AccountPanel({ a }: { a: Account }) {
         </div>
       )}
 
+      <SuccessPlanSection a={a} />
+
       <Relationships a={a} />
+
+      <ForecastCallSection a={a} />
 
       {a.checkpoints.length > 0 && (
         <div className="section">

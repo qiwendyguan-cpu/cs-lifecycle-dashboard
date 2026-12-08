@@ -2,7 +2,7 @@
 // renewal checkpoints, accounts gone quiet) becomes a WorkItem with an urgency from 0 to 100.
 // Rank = urgency (0–100) plus a small ARR adjustment, so account size breaks ties and nudges the
 // order without overriding urgency.
-import type { Account, Signal } from './generate.ts'
+import { CSMS, type Account, type Csm, type Signal } from './generate.ts'
 import { healthChange4w, median } from './metrics.ts'
 
 export type WorkKind = 'Risk signal' | 'Handoff' | 'Renewal' | 'Health drop' | 'Outreach'
@@ -93,4 +93,20 @@ export function buildWorkQueue(book: Account[], signals: Signal[], csmName: stri
   return items
     .map((i) => ({ ...i, score: i.urgency + arrBoost(byId.get(i.accountId)!) }))
     .sort((x, y) => y.score - x.score)
+}
+
+/** Days without CSM contact before a check-in is due, by coverage model. */
+export const touchLimitFor = (coverage: Csm['coverage']) => (coverage === 'Pooled' ? 60 : 30)
+
+export type TeamItem = WorkItem & { owner: string; assignedFrom: string | null }
+
+/** Every CSM's queue in one ranked list (the manager's "This week"), with owner. `reassigned` maps an item id
+ *  to the CSM it was handed to; the item then shows in that CSM's queue instead of the account owner's. */
+export function teamQueue(accounts: Account[], signals: Signal[], contacted: Set<string>, reassigned: Record<string, string>): TeamItem[] {
+  return CSMS.flatMap((c) =>
+    buildWorkQueue(accounts.filter((a) => a.csm === c.name && a.stage !== 'Churned'), signals, c.name, touchLimitFor(c.coverage), contacted).map((i) => {
+      const to = reassigned[i.id]
+      return { ...i, owner: to ?? c.name, assignedFrom: to && to !== c.name ? c.name : null }
+    }),
+  ).sort((x, y) => y.score - x.score)
 }
