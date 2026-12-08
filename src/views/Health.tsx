@@ -2,6 +2,7 @@
 // and does the score actually predict renewals (the back-test)?
 import { HEALTH_PART_LABELS, HEALTH_WEIGHTS, healthBand, type Account, type HealthParts } from '../data/generate.ts'
 import * as M from '../data/metrics.ts'
+import * as D from '../data/drill.ts'
 import { useAppState } from '../state.tsx'
 import { fmtMoney, fmtPct, plural } from '../format.ts'
 import { Card, Delta, MiniBar, Pill, Tile } from '../components/ui.tsx'
@@ -25,11 +26,12 @@ const moveNote = (a: Account) => {
 }
 
 export function HealthView() {
-  const { accounts, openList } = useAppState()
+  const { accounts, openList, filters } = useAppState()
   const live = M.activeAccounts(accounts)
   const trend = M.healthTrend(accounts)
   const avg = Math.round(M.ratio(M.sum(live.map((a) => a.health)), live.length))
-  const avg4w = Math.round(M.ratio(M.sum(live.map((a) => a.healthWeekly[8])), live.length))
+  const wk = 12 - M.weeksBack(filters.period) // the weekly reading the Period control points back to
+  const avgThen = Math.round(M.ratio(M.sum(live.map((a) => a.healthWeekly[wk])), live.length))
   const healthy = live.filter((a) => healthBand(a.health) === 'Healthy')
   const atRisk = live.filter((a) => healthBand(a.health) === 'Poor')
   const newlyRed = live.filter((a) => healthBand(a.health) === 'Poor' && healthBand(a.healthWeekly[8]) !== 'Poor')
@@ -65,7 +67,7 @@ export function HealthView() {
   return (
     <div className="stack">
       <div className="tiles">
-        <Tile label="Average health" value={avg} foot={<Delta value={avg - avg4w} suffix="vs 4 weeks ago" />} />
+        <Tile label="Average health" value={avg} foot={<Delta value={avg - avgThen} suffix={M.weeklyTrendSuffix(filters.period)} />} onClick={() => openList(D.healthList(accounts))} />
         <Tile
           label="Healthy (70+), share of ARR"
           value={fmtPct(M.ratio(M.totalArr(healthy), M.totalArr(live)))}

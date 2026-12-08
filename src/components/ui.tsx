@@ -86,9 +86,12 @@ export function Card({
         <div className="card-actions">
           {actions}
           {table && (
-            <button className="btn" onClick={() => setShowTable((s) => !s)} aria-pressed={showTable} aria-label={`Show ${title} as a table`}>
-              {showTable ? 'Chart' : 'Table'}
-            </button>
+            <Segmented<'chart' | 'table'>
+              label={`Show ${title} as`}
+              value={showTable ? 'table' : 'chart'}
+              onChange={(v) => setShowTable(v === 'table')}
+              options={[{ value: 'chart', label: 'Chart' }, { value: 'table', label: 'Table' }]}
+            />
           )}
         </div>
       </div>

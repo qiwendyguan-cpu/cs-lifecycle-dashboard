@@ -24,7 +24,7 @@ const VIEWS: Record<TabId, ComponentType> = {
 }
 
 const PERSONA_NOTE: Record<Persona, string> = {
-  manager: `CS manager view (${CS_MANAGER}): are we keeping revenue, and which CSMs and accounts need help this week?`,
+  manager: `CS manager (${CS_MANAGER}): are we keeping revenue, and who needs help this week?`,
   csm: 'My book: what needs doing today.',
 }
 
@@ -147,7 +147,7 @@ function Shell() {
         <p className="persona-note">
           {PERSONA_NOTE[filters.persona]}{' '}
           {/* "Today" in the data is the as-of date, not the visitor's clock; say so where dates are read. */}
-          <span className="muted">Data as of {AS_OF.toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' })}; "today" and "in N days" count from then.</span>
+          <span className="muted">Data as of {AS_OF.toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' })}, which is "today" here.</span>
         </p>
       )}
       <UnknownPage />

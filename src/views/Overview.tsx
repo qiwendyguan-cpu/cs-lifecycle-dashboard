@@ -1,5 +1,6 @@
 import { CSMS, HANDOFF_A_ITEMS, HANDOFF_B_ITEMS, type Account, type Handoff, type Stage } from '../data/generate.ts'
 import * as M from '../data/metrics.ts'
+import * as D from '../data/drill.ts'
 import { useAppState } from '../state.tsx'
 import { fmtMoney, fmtPct, fmtRelDays, plural } from '../format.ts'
 import { Card, Delta, Pill, Tile, MiniBar } from '../components/ui.tsx'
@@ -31,7 +32,7 @@ export function Overview() {
 // Manager: four headline numbers first (the Head of CS read), then who needs help, then detail
 
 function HeadlineTiles() {
-  const { accounts, filters, openList, setTab } = useAppState()
+  const { accounts, filters, openList } = useAppState()
   const active = M.activeAccounts(accounts)
 
   const now = M.retentionAt(accounts, 24)
@@ -40,59 +41,33 @@ function HeadlineTiles() {
   const atRisk = active.filter(M.isAtRisk)
   const fc = M.renewalForecast(accounts)
 
-  const baseAccounts = accounts.filter((a) => a.arrHistory[12] > 0)
-  const changeNote = (a: Account) => {
-    const d = a.arrHistory[24] - a.arrHistory[12]
-    return d === 0 ? 'No change' : `${d > 0 ? '+' : '−'}${fmtMoney(Math.abs(d))} (${fmtMoney(a.arrHistory[12])} → ${fmtMoney(a.arrHistory[24])})`
-  }
 
   return (
     <div className="tiles">
       <Tile
         label="NRR (last 12 months)"
         value={fmtPct(now.nrr, 1)}
-        foot={<Delta value={(now.nrr - before.nrr) * 100} suffix={`vs ${plural(back, 'month')} ago`} />}
-        onClick={() =>
-          openList({
-            title: 'Net revenue retention',
-            subtitle: `${baseAccounts.length} accounts that were customers 12 months ago, biggest ARR growth first`, keepOrder: true,
-            accounts: [...baseAccounts].sort((a, b) => b.arrHistory[24] - b.arrHistory[12] - (a.arrHistory[24] - a.arrHistory[12])),
-            note: changeNote,
-          })
-        }
+        foot={<Delta value={(now.nrr - before.nrr) * 100} suffix={M.trendSuffix(filters.period)} />}
+        onClick={() => openList(D.nrrList(accounts))}
       />
       <Tile
         label="GRR (last 12 months)"
         value={fmtPct(now.grr, 1)}
-        foot={<Delta value={(now.grr - before.grr) * 100} suffix={`vs ${plural(back, 'month')} ago`} />}
-        onClick={() =>
-          openList({
-            title: 'Gross revenue lost',
-            subtitle: 'Accounts that churned or downsized in the last 12 months',
-            accounts: baseAccounts.filter((a) => a.arrHistory[24] < a.arrHistory[12]),
-            note: (a) => (a.arrHistory[24] === 0 ? `Churned · ${a.churnReason}` : changeNote(a)),
-          })
-        }
+        foot={<Delta value={(now.grr - before.grr) * 100} suffix={M.trendSuffix(filters.period)} />}
+        onClick={() => openList(D.grrList(accounts))}
       />
       <Tile
         label="ARR at risk"
         value={fmtMoney(M.totalArr(atRisk))}
-        foot={`${plural(atRisk.length, 'account')} · ${fmtPct(M.totalArr(atRisk) / Math.max(1, M.totalArr(active)))} of ARR · health under 50 or forecast at risk`}
-        onClick={() =>
-          openList({
-            title: 'ARR at risk',
-            subtitle: 'Health under 50, or renewal forecast At risk / Churn expected',
-            accounts: atRisk,
-            note: (a) => [a.health < 50 ? `Health ${a.health}` : null, a.forecast && a.forecast !== 'Committed' && a.forecast !== 'Likely' ? `Forecast: ${a.forecast}` : null].filter(Boolean).join(' · '),
-          })
-        }
+        foot={`${plural(atRisk.length, 'account')} · ${fmtPct(M.totalArr(atRisk) / Math.max(1, M.totalArr(active)))} of ARR`}
+        hint="Poor health, or a renewal forecast at risk or churn expected"
+        onClick={() => openList(D.atRiskList(accounts))}
       />
       <Tile
         label="Risk-adjusted renewals"
         value={fmtMoney(fc.riskAdjusted)}
-        foot={`System forecast: ${fmtPct(M.ratio(fc.riskAdjusted, fc.renewing))} of ${fmtMoney(fc.renewing)} renewing in ${M.RENEWAL_WINDOW} days`}
-        onClick={() => setTab('renewals')}
-        hint="Open Renewals"
+        foot={`System forecast · ${fmtPct(M.ratio(fc.riskAdjusted, fc.renewing))} of ${fmtMoney(fc.renewing)}`}
+        onClick={() => openList(D.riskAdjustedList(accounts))}
       />
     </div>
   )
@@ -210,13 +185,13 @@ function TopAtRisk() {
 
 function ManagerBody() {
   const { accounts, signals, filters, setFilters } = useAppState()
-  const books = M.csmBooks(accounts, signals).filter((b) => filters.csm === 'All' || b.csm === filters.csm)
+  // Most overdue first: the CSM who needs help is the top row.
+  const books = M.csmBooks(accounts, signals).filter((b) => filters.csm === 'All' || b.csm === filters.csm).sort((x, y) => y.overdueSignals - x.overdueSignals || y.atRisk - x.atRisk)
 
   return (
     <>
-      {/* Who needs help this week: the five most urgent items across the team, then the team, then the largest at-risk accounts. */}
-      <WorkQueue />
-      <Card title="Team" sub="Book size against the coverage benchmark, health, and follow-through. Click a CSM to filter the whole dashboard to their book.">
+      {/* Who needs help this week: the team (overdue work per CSM), then the five most urgent items, then the largest at-risk accounts. */}
+      <Card title="Team: who needs help this week" sub="Most overdue signals first, with book load and health. Click a CSM to filter the whole dashboard to their book.">
         <div className="table-wrap">
           <table className="data">
             <thead>
@@ -264,6 +239,7 @@ function ManagerBody() {
           Benchmarks: about 22 accounts per high-touch CSM, 49 mid-touch, 144 pooled (industry ratio research). Orange bars marked “near limit” are above 90% of benchmark.
         </div>
       </Card>
+      <WorkQueue />
       <TopAtRisk />
       <Journey />
     </>
@@ -291,7 +267,7 @@ function MyBook() {
     <>
       <div className="tiles">
         <Tile label="Book ARR" value={fmtMoney(M.totalArr(book))} foot={`${plural(book.length, 'account')} · ${csm.coverage}`} onClick={() => openList({ title: 'My book', subtitle: `${csm.name}'s active accounts, largest first`, accounts: book })} />
-        <Tile label="Average health" value={avgHealth} foot={`${book.filter((a) => a.health < 50).length} in Poor health (under 50)`} onClick={() => openList({ title: 'Lowest health in my book', subtitle: 'Lowest score first', keepOrder: true, accounts: [...book].sort((x, y) => x.health - y.health) })} />
+        <Tile label="Average health" value={avgHealth} foot={`${book.filter((a) => a.health < 50).length} in Poor health`} onClick={() => openList({ title: 'Lowest health in my book', subtitle: 'Lowest score first', keepOrder: true, accounts: [...book].sort((x, y) => x.health - y.health) })} />
         <Tile label="Open signals" value={open.length} danger={overdue.length > 0} foot={overdue.length ? `${overdue.length} past deadline` : 'None past deadline'} onClick={() => setTab('signals')} hint="Open Risk signals" />
         <Tile label="Renewing in 120 days" value={fmtMoney(M.totalArr(renewingSoon))} foot={plural(renewingSoon.length, 'account')} onClick={() => openList({ title: 'Renewing in 120 days', subtitle: 'Soonest first', keepOrder: true, accounts: [...renewingSoon].sort((x, y) => x.renewalDay! - y.renewalDay!) })} />
       </div>

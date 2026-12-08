@@ -364,3 +364,9 @@ export const liveAccounts = (accts: Account[]) => activeAccounts(accts).filter((
 /** Live accounts using 90%+ of purchased seats, fullest first: one definition for Adoption and Expansion. */
 export const nearLicenseCap = (accts: Account[]) =>
   liveAccounts(accts).filter((a) => utilization(a) >= 0.9).sort((a, b) => utilization(b) - utilization(a))
+
+/** Headline deltas follow the Period (Trends) control. Weekly series hold 13 readings, so they look back the
+ *  nearest whole number of weeks, at most 12. */
+export const weeksBack = (days: number) => Math.min(12, Math.max(1, Math.round(days / 7)))
+export const trendSuffix = (days: number) => `vs ${days} days ago`
+export const weeklyTrendSuffix = (days: number) => (weeksBack(days) * 7 >= days - 7 ? trendSuffix(days) : 'vs 12 weeks ago (earliest weekly score)')

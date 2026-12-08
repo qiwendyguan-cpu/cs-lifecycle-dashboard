@@ -2,6 +2,7 @@
 // pipeline, and which accounts are about to outgrow their license?
 import type { Account } from '../data/generate.ts'
 import * as M from '../data/metrics.ts'
+import * as D from '../data/drill.ts'
 import { useAppState } from '../state.tsx'
 import { fmtMoney, fmtPct, plural } from '../format.ts'
 import { BarList, Card, Tile } from '../components/ui.tsx'
@@ -28,23 +29,23 @@ export function ExpansionView() {
   return (
     <div className="stack">
       <div className="tiles">
-        <Tile label="Expansion ARR (12 months)" value={fmtMoney(bridge.expansion)} foot={`${fmtPct(M.ratio(bridge.expansion, bridge.start), 1)} of starting ARR`} />
+        <Tile label="Expansion ARR (12 months)" value={fmtMoney(bridge.expansion)} foot={`${fmtPct(M.ratio(bridge.expansion, bridge.start), 1)} of starting ARR`} onClick={() => openList(D.expansionList(accounts))} />
         <Tile
           label="Open pipeline"
           value={fmtMoney(pipe.total)}
           foot={`${plural(pipe.count, 'opportunity', 'opportunities')} on ${plural(withOpps.length, 'account')}`}
           onClick={() => openList({ title: 'Accounts with open expansion', accounts: withOpps, note: oppNote })}
         />
-        <Tile label="CSM-sourced" value={fmtPct(M.ratio(csmSourced, pipe.total))} foot={`${fmtMoney(csmSourced)} of pipeline`} />
+        <Tile label="CSM-sourced" value={fmtPct(M.ratio(csmSourced, pipe.total))} foot={`${fmtMoney(csmSourced)} of pipeline`} onClick={() => openList({ title: 'CSM-sourced expansion', subtitle: 'Accounts with an open opportunity the CSM found', accounts: withOpps.filter((a) => a.opportunities.some((o) => o.source === 'CSM-sourced')), note: oppNote })} />
         <Tile
           label="Closing in 90 days"
           value={fmtMoney(M.sum(closing.map((o) => o.amount)))}
-          foot={`${plural(closing.length, 'opportunity', 'opportunities')} expected to close; ${capNoOpp.length ? `${plural(capNoOpp.length, 'near-cap account')} with no opportunity yet` : 'every near-cap account has one'}`}
+          foot={plural(closing.length, 'opportunity', 'opportunities')}
           onClick={() => openList({ title: 'Expansion closing in 90 days', subtitle: 'Open opportunities by expected close date', accounts: [...new Set(closing.map((o) => o.accountId))].map((id) => live.find((a) => a.id === id)!).filter(Boolean), note: oppNote })}
         />
       </div>
 
-      <Card title="Near license cap" sub={`${plural(nearCap.length, 'account')} with 90% or more of purchased seats active: the most natural expansion conversations`}>
+      <Card title="Near license cap" sub={`${plural(nearCap.length, 'account')} with 90% or more of purchased seats active: the most natural expansion conversations. ${capNoOpp.length ? `${plural(capNoOpp.length, 'has', 'have')} no opportunity yet.` : 'Every one has an opportunity open.'}`}>
         <AccountTable
           accounts={nearCap}
           defaultSort="given"

@@ -1,6 +1,7 @@
 // Adoption (SPEC §11): are live customers using what they bought?
 import { FEATURES, WEEK_LABELS, type Account } from '../data/generate.ts'
 import * as M from '../data/metrics.ts'
+import * as D from '../data/drill.ts'
 import { useAppState } from '../state.tsx'
 import { fmtMoney, fmtPct, plural } from '../format.ts'
 import { BarList, Card, Delta, Tile } from '../components/ui.tsx'
@@ -18,7 +19,7 @@ const adoptionNote = (a: Account) => {
 }
 
 export function AdoptionView() {
-  const { accounts, openList } = useAppState()
+  const { accounts, openList, filters } = useAppState()
   const live = M.liveAccounts(accounts)
   const utils = live.map(M.utilization)
   const under40 = live.filter((a) => M.utilization(a) < 0.4)
@@ -49,7 +50,8 @@ export function AdoptionView() {
         <Tile
           label="License utilization"
           value={fmtPct(M.median(utils))}
-          foot={<Delta value={(trend[12].utilization - trend[8].utilization) * 100} suffix="vs 4 weeks ago" />}
+          foot={<Delta value={(trend[12].utilization - trend[12 - M.weeksBack(filters.period)].utilization) * 100} suffix={M.weeklyTrendSuffix(filters.period)} />}
+          onClick={() => openList(D.utilizationList(accounts))}
         />
         <Tile
           label="ARR under 40% utilization"

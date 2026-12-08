@@ -26,9 +26,10 @@ export function HandoffView() {
   const ttvPrev = M.medianTtvBetween(accounts, -2 * p, -p)
   const acceptA = M.medianTimeToAcceptByKind(accounts, 'A', p)
   const acceptB = M.medianTimeToAcceptByKind(accounts, 'B', p)
-  const kickoff = M.medianTimeToKickoff(accounts, p)
   const onTime = M.onTimeGoLive(accounts, p)
   const recentIncomplete = M.handoffsInWindow(accounts, p).filter((x) => x.handoff.completeness < 1)
+  const goLives = accounts.filter((a) => a.onboarding.goLiveDay !== null && a.closeDay + a.onboarding.goLiveDay >= -p)
+  const accepted = M.handoffsInWindow(accounts, p).map((x) => ({ account: x.account, kind: x.handoff.kind, days: x.handoff.acceptedDay! - x.handoff.sentDay }))
 
   return (
     <div className="stack">
@@ -36,7 +37,7 @@ export function HandoffView() {
         <Tile
           label="Complete handoffs"
           value={now.n ? fmtPct(now.rate) : '—'}
-          foot={prev.n ? <Delta value={(now.rate - prev.rate) * 100} suffix={`vs prior ${p} days · each handoff counted`} /> : `${plural(now.n, 'handoff')}, A and B counted separately`}
+          foot={prev.n ? <Delta value={(now.rate - prev.rate) * 100} suffix={`vs prior ${p} days`} /> : `${plural(now.n, 'handoff')}, A and B counted separately`}
           onClick={() =>
             openList({
               title: 'Incomplete handoffs',
@@ -50,12 +51,19 @@ export function HandoffView() {
           label="Time to value"
           value={ttv.n ? `${Math.round(ttv.days)} days` : '—'}
           foot={ttvPrev.n && ttv.n ? <Delta value={ttv.days - ttvPrev.days} unit="days" goodWhen="down" suffix={`vs prior ${p} days`} /> : 'Signature → go-live, median'}
+          onClick={() => openList({ title: 'Time to value', subtitle: `Went live in the last ${p} days, slowest first`, keepOrder: true, accounts: [...goLives].sort((a, b) => b.onboarding.goLiveDay! - a.onboarding.goLiveDay!), note: (a) => `${a.onboarding.goLiveDay} days from signature to go-live` })}
         />
-        <Tile label="On-time go-live" value={fmtPct(onTime)} foot={`Go-lives in the last ${p} days`} />
+        <Tile
+          label="On-time go-live"
+          value={fmtPct(onTime)}
+          foot={`Go-lives in the last ${p} days`}
+          onClick={() => openList({ title: 'Late go-lives', subtitle: `Went live in the last ${p} days, after the planned date`, accounts: goLives.filter((a) => a.onboarding.goLiveDay! > a.onboarding.plannedGoLiveDay), note: (a) => `${a.onboarding.goLiveDay! - a.onboarding.plannedGoLiveDay} days late` })}
+        />
         <Tile
           label="Time to accept"
-          value={Number.isFinite(acceptA) && Number.isFinite(acceptB) ? `${acceptA.toFixed(1)} / ${acceptB.toFixed(1)} d` : '—'}
-          foot={`Handoff A / Handoff B, median${Number.isFinite(kickoff) ? ` · kickoff ${Math.round(kickoff)} d after signature` : ''}`}
+          value={Number.isFinite(acceptA) ? `${acceptA.toFixed(1)} days` : '—'}
+          foot={`Sales handoff, median${Number.isFinite(acceptB) ? `; onboarding handoff ${acceptB.toFixed(1)} days` : ''}`}
+          onClick={() => openList({ title: 'Slowest handoff acceptance', subtitle: `Handoffs sent in the last ${p} days, slowest first`, keepOrder: true, accounts: [...new Set(accepted.sort((x, y) => y.days - x.days).map((x) => x.account))], note: (a) => accepted.filter((x) => x.account === a).map((x) => `${x.kind}: ${x.days} days`).join(' · ') })}
         />
       </div>
 

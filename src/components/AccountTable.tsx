@@ -51,6 +51,21 @@ export function AccountTable({
   }
   return (
     <>
+      {/* Phones hide the column headers (rows become cards), so sorting moves to a menu there. */}
+      <div className="mobile-sort">
+        <select
+          className="select select-sm"
+          aria-label="Sort accounts"
+          value={`${sort.key}:${sort.dir}`}
+          onChange={(e) => { const [key, dir] = e.target.value.split(':'); setSort({ key: key as DefaultSort, dir: Number(dir) as 1 | -1 }) }}
+        >
+          {defaultSort === 'given' && <option value="given:-1">Sort: as listed</option>}
+          <option value="arr:-1">Sort: ARR, largest first</option>
+          <option value="health:1">Sort: health, lowest first</option>
+          {showRenewal && <option value="renewal:1">Sort: renewal, soonest first</option>}
+          <option value="name:1">Sort: name, A to Z</option>
+        </select>
+      </div>
       <div className="table-wrap">
         <table className="data">
           <thead>

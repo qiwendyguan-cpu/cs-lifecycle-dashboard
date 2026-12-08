@@ -154,8 +154,8 @@ export function WorkQueue({ csmName }: { csmName?: string }) {
 
   return (
     <Card
-      title={team ? 'This week: team work queue' : "Today's work"}
-      sub={`${team ? "Every CSM's open work in one list" : 'Everything that needs you'}, highest priority first: ${plural(overdue, 'item')} overdue.`}
+      title={team ? 'Most urgent this week' : "Today's work"}
+      sub={team ? `The ${Math.min(top, rows.length)} most urgent of ${plural(open.length, 'open item')} across the team; ${overdue} overdue, of every type (signals, renewals, handoffs, check-ins).` : `Everything that needs you, highest priority first: ${plural(overdue, 'item')} overdue.`}
       actions={
         <Segmented<Filter>
           label="Show work of type"
@@ -191,7 +191,7 @@ export function WorkQueue({ csmName }: { csmName?: string }) {
                 <span className="queue-rank num" aria-hidden="true">{n + 1}</span>
                 <button className="queue-main" onClick={() => openAccount(a.id)} aria-label={`${i.title}, ${a.name}. Open the account.`}>
                   <span className="queue-line">
-                    <Pill tone={i.tone} dot={false}>{i.pill}</Pill>
+                    <Pill tone={i.tone}>{i.pill}</Pill>
                     <span className="acct-name">{a.name}</span>
                     <span className="acct-sub">{fmtMoney(a.arr)} · health {a.health}</span>
                   </span>

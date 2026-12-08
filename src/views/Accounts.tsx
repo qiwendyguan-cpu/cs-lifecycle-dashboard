@@ -3,8 +3,9 @@
 import { useMemo, useState } from 'react'
 import { healthBand, type Account, type HealthBand, type Stage } from '../data/generate.ts'
 import * as M from '../data/metrics.ts'
+import * as D from '../data/drill.ts'
 import { useAppState } from '../state.tsx'
-import { fmtMoney, plural } from '../format.ts'
+import { fmtMoney, fmtPct, plural } from '../format.ts'
 import { Card, Segmented, Select, Tile } from '../components/ui.tsx'
 import { AccountTable } from '../components/AccountTable.tsx'
 
@@ -13,7 +14,7 @@ const BAND_LABEL: Record<Band, string> = { All: 'All', Healthy: 'Healthy 70+', W
 const STAGES: Stage[] = ['Contract signed', 'Onboarding', 'Adopting', 'Mature', 'Renewal window', 'Churned']
 
 export function AccountsView() {
-  const { accounts, signals } = useAppState()
+  const { accounts, signals, openList } = useAppState()
   const [q, setQ] = useState('')
   const [band, setBand] = useState<Band>('All')
   const [stage, setStage] = useState<Stage | 'All'>('All')
@@ -47,16 +48,16 @@ export function AccountsView() {
   const renewing = live.filter((a) => a.renewalDay !== null && a.renewalDay <= M.RENEWAL_WINDOW)
   return (
     <div className="stack">
-      {/* The same headline numbers, with the same names, as elsewhere; each one sets the table filter. */}
+      {/* The same headline numbers, with the same names and drill-downs, as elsewhere. */}
       <div className="tiles">
-        <Tile label="Active ARR" value={fmtMoney(M.totalArr(live))} foot={`${plural(live.length, 'customer')}: ${M.liveAccounts(accounts).length} live, ${live.length - M.liveAccounts(accounts).length} onboarding`} />
-        <Tile label="ARR at risk" value={fmtMoney(M.totalArr(atRisk))} foot={`${plural(atRisk.length, 'account')} · health under 50 or forecast at risk`} onClick={() => { setBand('Flagged'); setStage('All') }} hint="Filter the table to these accounts" />
-        <Tile label="Renewing in 120 days" value={fmtMoney(M.totalArr(renewing))} foot={plural(renewing.length, 'account')} onClick={() => { setBand('All'); setStage('Renewal window') }} hint="Filter the table to these accounts" />
-        <Tile label="Churned (all time)" value={accounts.filter((a) => a.stage === 'Churned').length} foot="Kept here for retention math" onClick={() => { setBand('Churned'); setStage('All') }} hint="Filter the table to these accounts" />
+        <Tile label="Active ARR" value={fmtMoney(M.totalArr(live))} foot={`${plural(live.length, 'customer')}: ${M.liveAccounts(accounts).length} live, ${live.length - M.liveAccounts(accounts).length} onboarding`} onClick={() => openList(D.activeList(accounts))} />
+        <Tile label="ARR at risk" value={fmtMoney(M.totalArr(atRisk))} foot={`${plural(atRisk.length, 'account')} · ${fmtPct(M.ratio(M.totalArr(atRisk), M.totalArr(live)))} of ARR`} hint="Poor health, or a renewal forecast at risk or churn expected" onClick={() => openList(D.atRiskList(accounts))} />
+        <Tile label="Renewing in 120 days" value={fmtMoney(M.totalArr(renewing))} foot={plural(renewing.length, 'account')} onClick={() => openList(D.renewingList(accounts))} />
+        <Tile label="Churned (all time)" value={accounts.filter((a) => a.stage === 'Churned').length} foot="Kept here for retention math" onClick={() => openList(D.churnedList(accounts))} />
       </div>
     <Card
       title="All accounts"
-      sub={`${plural(rows.length, 'account')}, ${fmtMoney(M.totalArr(rows.filter((a) => a.stage !== 'Churned')))} ARR. Search by account, CSM, industry or champion. Click a column to sort, a row to open the account.`}
+      sub={`${plural(rows.length, 'account')}, ${fmtMoney(M.totalArr(rows.filter((a) => a.stage !== 'Churned')))} ARR. Search by account, CSM, industry or champion. Sort by any column (or the sort menu on phones); click a row to open the account.`}
     >
       <div className="filters" style={{ marginBottom: 12 }}>
         <input

@@ -3,6 +3,7 @@
 import { useState } from 'react'
 import { monthStartDay, type Checkpoint, type Forecast } from '../data/generate.ts'
 import * as M from '../data/metrics.ts'
+import * as D from '../data/drill.ts'
 import { useAppState } from '../state.tsx'
 import { fmtMoney, fmtPct, fmtRelDays, plural } from '../format.ts'
 import { BarList, Card, Delta, Pill, Tile, forecastTone, type Tone } from '../components/ui.tsx'
@@ -37,8 +38,8 @@ export function RenewalsView() {
   return (
     <div className="stack">
       <div className="tiles">
-        <Tile label="NRR (last 12 months)" value={fmtPct(now.nrr, 1)} foot={<Delta value={(now.nrr - before.nrr) * 100} suffix={`vs ${plural(back, 'month')} ago`} />} />
-        <Tile label="GRR (last 12 months)" value={fmtPct(now.grr, 1)} foot={<Delta value={(now.grr - before.grr) * 100} suffix={`vs ${plural(back, 'month')} ago`} />} />
+        <Tile label="NRR (last 12 months)" value={fmtPct(now.nrr, 1)} foot={<Delta value={(now.nrr - before.nrr) * 100} suffix={M.trendSuffix(filters.period)} />} onClick={() => openList(D.nrrList(accounts))} />
+        <Tile label="GRR (last 12 months)" value={fmtPct(now.grr, 1)} foot={<Delta value={(now.grr - before.grr) * 100} suffix={M.trendSuffix(filters.period)} />} onClick={() => openList(D.grrList(accounts))} />
           <Tile
             label="Renewing, next 120 days"
             value={fmtMoney(fc.renewing)}
@@ -52,7 +53,7 @@ export function RenewalsView() {
               })
             }
           />
-        <Tile label="Risk-adjusted renewals" value={fmtMoney(fc.riskAdjusted)} foot={`System forecast: ${fmtPct(M.ratio(fc.riskAdjusted, fc.renewing))} of ${fmtMoney(fc.renewing)} renewing in 120 days; CSM call below`} />
+        <Tile label="Risk-adjusted renewals" value={fmtMoney(fc.riskAdjusted)} foot={`System forecast · ${fmtPct(M.ratio(fc.riskAdjusted, fc.renewing))} of ${fmtMoney(fc.renewing)}`} onClick={() => openList(D.riskAdjustedList(accounts))} />
       </div>
 
       {/* Who to act on first, above the charts (round 2 panel): at-risk renewals by size, then checkpoints. */}

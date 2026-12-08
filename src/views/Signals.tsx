@@ -37,8 +37,24 @@ export function SignalsView() {
           foot={`On ${plural(new Set(open.map((s) => s.accountId)).size, 'account')}`}
           onClick={() => openList({ title: 'Accounts with open signals', subtitle: 'Not yet answered', accounts: accountsOf(open), note: (a) => noteFor(a.id, open) })}
         />
-        <Tile label="Answered on time" value={fmtPct(winStats.onTime)} foot={`Signals raised in the last ${p} days (the chart below covers 12 months)`} />
-        <Tile label="Save rate" value={fmtPct(stats.saveRate)} foot="Save actions closed in 12 months" />
+        <Tile
+          label="Answered on time"
+          value={fmtPct(winStats.onTime)}
+          foot={`Signals raised in the last ${p} days`}
+          onClick={() => {
+            const late = windowed.filter((s) => (s.respondedDay !== null && s.respondedDay > s.dueDay) || (s.respondedDay === null && s.dueDay < 0))
+            openList({ title: 'Answered late or not yet', subtitle: `Signals raised in the last ${p} days that missed their deadline`, accounts: accountsOf(late), note: (a) => noteFor(a.id, late) })
+          }}
+        />
+        <Tile
+          label="Save rate"
+          value={fmtPct(stats.saveRate)}
+          foot="Save actions closed in 12 months"
+          onClick={() => {
+            const closed = signals.filter((s) => s.status === 'Saved' || s.status === 'Lost')
+            openList({ title: 'Save actions closed', subtitle: 'Saved or lost, last 12 months', accounts: accountsOf(closed), note: (a) => closed.filter((s) => s.accountId === a.id).map((s) => `${s.type}: ${s.status}`).join('; ') })
+          }}
+        />
       </div>
 
       <Feed />
