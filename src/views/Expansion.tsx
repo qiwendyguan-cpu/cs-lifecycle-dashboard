@@ -11,7 +11,7 @@ import { AccountTable } from '../components/AccountTable.tsx'
 
 const oppNote = (a: Account) =>
   a.opportunities.length
-    ? a.opportunities.map((o) => `${o.type}, ${fmtMoney(o.amount)} (${o.stage.toLowerCase()})`).join('; ')
+    ? a.opportunities.map((o) => `${o.type}, ${fmtMoney(o.amount)} (${o.stage.toLowerCase()})`).join('; ') + (a.forecast === 'Churn expected' ? ' · on hold: renewal expected to churn' : '')
     : 'No open opportunity'
 
 export function ExpansionView() {

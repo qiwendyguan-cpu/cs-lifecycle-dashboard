@@ -10,7 +10,7 @@ import { BarList, Card, Pill, Tile, forecastTone, type Tone } from '../component
 import { RetentionChart, StackedBars } from '../components/charts.tsx'
 import { AccountTable } from '../components/AccountTable.tsx'
 import { ForecastCallCard } from '../components/ForecastCall.tsx'
-import { CoverageModelCard } from '../components/ScaledCs.tsx'
+import { CoverageModelCard, RetentionCutsCard } from '../components/ScaledCs.tsx'
 
 /** Median for private B2B SaaS companies (SaaS Capital, 2025). Sources are listed on the About tab. */
 const BENCHMARK = { NRR: 101, GRR: 91, source: 'SaaS Capital 2025' }
@@ -25,7 +25,7 @@ const CP_SHORT: Record<Checkpoint['status'], string> = { Done: 'Done', 'Done lat
 const CP_NAME: Record<Checkpoint['t'], string> = { 120: 'Value review', 90: 'Exec sponsor', 60: 'Proposal', 30: 'Signature' }
 
 export function RenewalsView() {
-  const { accounts, openList } = useAppState()
+  const { accounts, openList, filters } = useAppState()
   const fc = M.renewalForecast(accounts, 120)
   const upcoming = M.activeAccounts(accounts).filter((a) => a.renewalDay !== null && a.renewalDay <= 120 && a.forecast)
   const trend = M.retentionTrend(accounts)
@@ -87,14 +87,6 @@ export function RenewalsView() {
       <ForecastCallCard />
 
       <Card
-        title="Retention over time"
-        sub={`Trailing 12-month NRR and GRR, against the ${BENCHMARK.source} median for private B2B SaaS`}
-        table={{ head: ['Month', 'NRR', 'GRR'], rows: trend.map((t) => [t.month, `${t.NRR}%`, `${t.GRR}%`]) }}
-      >
-        <RetentionChart data={trend} benchmarks={BENCHMARK} />
-      </Card>
-
-      <Card
         title="Renewals by month"
         sub="ARR up for renewal in the next 120 days (the renewal window used everywhere), by month and forecast. Click a month to see the accounts."
         table={{ head: ['Month', 'Accounts', ...FORECASTS.map((f) => f.key)], rows: byMonth.map((r) => [r.month, r.accounts, ...FORECASTS.map((f) => fmtMoney(r[f.key]))]) }}
@@ -115,10 +107,25 @@ export function RenewalsView() {
         />
       </Card>
 
-      <div className="grid grid-2">
-        <ChurnCard />
-        <CoverageModelCard />
-      </div>
+      {/* Team retention analytics: for the manager. A CSM's own renewals are covered above. */}
+      {filters.persona !== 'csm' && (
+        <>
+          <Card
+            title="Retention over time"
+            sub={`Trailing 12-month NRR and GRR, against the ${BENCHMARK.source} median for private B2B SaaS`}
+            table={{ head: ['Month', 'NRR', 'GRR'], rows: trend.map((t) => [t.month, `${t.NRR}%`, `${t.GRR}%`]) }}
+          >
+            <RetentionChart data={trend} benchmarks={BENCHMARK} />
+          </Card>
+
+          <RetentionCutsCard benchmark={BENCHMARK} />
+
+          <div className="grid grid-2">
+            <ChurnCard />
+            <CoverageModelCard />
+          </div>
+        </>
+      )}
     </div>
   )
 }

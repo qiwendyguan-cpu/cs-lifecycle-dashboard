@@ -81,6 +81,8 @@ function Shell() {
   // Keep the selected tab in view in the one-row phone tab bar.
   useEffect(() => {
     document.getElementById(`tab-${tab}`)?.scrollIntoView({ block: 'nearest', inline: 'nearest' })
+    // A new tab opens at the top, so its headline numbers are the first thing seen (links and Back included).
+    window.scrollTo({ top: 0 })
   }, [tab])
   // Standard tab-list keys: arrows move between tabs, Home and End jump to the ends.
   const onTabKey = (e: KeyboardEvent) => {
@@ -162,6 +164,10 @@ function Shell() {
           </button>
         ))}
       </nav>
+      {/* Phones: the tab row scrolls sideways, so say where you are and that there is more. */}
+      <div className="tabs-hint small muted" aria-hidden="true">
+        Tab {TABS.findIndex((t) => t.id === tab) + 1} of {TABS.length} · swipe the tabs for more ›
+      </div>
       {tab !== 'about' && (
         <p className="persona-note">
           {TAB_QUESTION[filters.persona][tab as Exclude<TabId, 'about'>]}{' '}

@@ -1,6 +1,6 @@
 import { useEffect, useRef } from 'react'
 import {
-  SIGNALS, HANDOFF_A_ITEMS, HANDOFF_B_ITEMS, HEALTH_PART_LABELS, HEALTH_WEIGHTS, WEEK_LABELS,
+  SIGNALS, HANDOFF_A_ITEMS, HANDOFF_B_ITEMS, HEALTH_PART_LABELS, WEEK_LABELS,
   type Account, type Handoff, type HealthParts,
 } from '../data/generate.ts'
 import { utilization } from '../data/metrics.ts'
@@ -15,6 +15,7 @@ import { HealthWhy } from './HealthWhy.tsx'
 import { BarList, HealthPill, Pill, forecastTone, healthTone } from './ui.tsx'
 import { ForecastCallSection } from './ForecastCall.tsx'
 import { SuccessPlanSection } from './SuccessPlan.tsx'
+import { ContractSection } from './ContractSection.tsx'
 
 export function Drawer() {
   const { drawer, back, closeDrawer } = useAppState()
@@ -202,6 +203,8 @@ export function AccountPanel({ a }: { a: Account }) {
 
       <RecentChanges a={a} signals={signals} />
 
+      {a.stage !== 'Churned' && <ContractSection a={a} />}
+
       <div className="section">
         <h3>Risk signals in progress</h3>
         {open.length ? (
@@ -266,10 +269,13 @@ export function AccountPanel({ a }: { a: Account }) {
           <div style={{ display: 'flex', gap: 24, flexWrap: 'wrap', alignItems: 'flex-start' }}>
             <div style={{ flex: '1 1 260px' }}>
               <BarList
-                rows={parts.map((k) => ({ label: `${HEALTH_PART_LABELS[k]} (${Math.round(HEALTH_WEIGHTS[k] * 100)}%)`, value: a.healthParts[k] }))}
+                rows={parts.map((k) => ({ label: `${HEALTH_PART_LABELS[k]} (${Math.round(a.healthWeights[k] * 100)}%)`, value: a.healthParts[k] }))}
                 max={100}
                 format={(v) => String(v)}
               />
+              <div className="small muted" style={{ marginTop: 6 }}>
+                {a.segment} weights{a.onboarding.status !== 'Live' ? ', adjusted for onboarding (usage counts less, promises more)' : ''}. Older events count for less.
+              </div>
             </div>
             <div>
               <div className="small muted">Last 13 weeks</div>
@@ -319,6 +325,7 @@ export function AccountPanel({ a }: { a: Account }) {
                 <div className="row-main">
                   <div>{o.type}</div>
                   <div className="row-meta">{o.source} · {o.stage}</div>
+                  {a.forecast === 'Churn expected' && <div style={{ marginTop: 4 }}><Pill tone="serious" dot={false}>On hold: save the renewal first</Pill></div>}
                 </div>
                 <span className="num">{fmtMoney(o.amount)}</span>
               </div>

@@ -1,6 +1,6 @@
 // About (SPEC §11): the story in under a minute up top; the full reference (metrics, score,
 // signal rules, glossary) folded away below for anyone who wants to check a number.
-import { ACCOUNTS, AS_OF, CSMS, HEALTH_PART_LABELS, HEALTH_WEIGHTS, SIGNAL_RULES, type HealthParts } from '../data/generate.ts'
+import { ACCOUNTS, AS_OF, CSMS, HALF_LIFE_DAYS, HEALTH_PART_LABELS, HEALTH_WEIGHTS, ONBOARDING_SHIFT, SEGMENT_WEIGHTS, SIGNAL_RULES, type HealthParts } from '../data/generate.ts'
 import * as M from '../data/metrics.ts'
 import { useAppState, type TabId } from '../state.tsx'
 import { fmtMoney } from '../format.ts'
@@ -208,9 +208,12 @@ export function AboutView() {
           </Ref>
           <Ref title="Health score">
             <SimpleTable
-              head={['Part', 'Weight', 'Based on']}
-              rows={(Object.keys(HEALTH_WEIGHTS) as (keyof HealthParts)[]).map((k) => [HEALTH_PART_LABELS[k], `${Math.round(HEALTH_WEIGHTS[k] * 100)}%`, PART_SIGNALS[k]])}
+              head={['Part', 'Enterprise', 'Mid-Market', 'SMB', 'Based on']}
+              rows={(Object.keys(HEALTH_WEIGHTS) as (keyof HealthParts)[]).map((k) => [HEALTH_PART_LABELS[k], ...(['Enterprise', 'Mid-Market', 'SMB'] as const).map((s) => `${Math.round(SEGMENT_WEIGHTS[s][k] * 100)}%`), PART_SIGNALS[k]])}
             />
+            <p className="small muted" style={{ marginTop: 8 }}>
+              Weights differ by segment: Enterprise renewals turn on people, so stakeholders weigh more; pooled SMB accounts have little contact, so usage weighs more. Before go-live, {Math.round(ONBOARDING_SHIFT * 100)} points move from usage to promises kept. Older events fade: a champion who left {HALF_LIFE_DAYS} days ago counts half as much as one who left this week.
+            </p>
             <p className="small muted" style={{ marginTop: 8 }}>Bands: Healthy 70+, Watch 50–69, Poor under 50. An account is "at risk" when its health is Poor or its renewal forecast is at risk or churn expected. Weights would be revisited each quarter using the back-test on the Health tab.</p>
           </Ref>
           <Ref title="Risk signal rules">

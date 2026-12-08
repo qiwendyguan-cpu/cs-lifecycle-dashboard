@@ -1,0 +1,79 @@
+// What the customer bought (RUBRIC C1): contract line items that add up to ARR, the terms that matter
+// at renewal, modules paid for but not used, and what they haven't bought yet (whitespace).
+// A separate seed per account keeps every existing number unchanged.
+import { DAYS_PER_MONTH, FEATURES, type Account } from './generate.ts'
+
+export interface LineItem { name: string; amount: number; used: boolean | null } // used: null = not a usage-tracked module
+export interface Contract {
+  items: LineItem[]
+  startDay: number // current term's start
+  endDay: number | null
+  autoRenew: boolean
+  billing: 'Annual, upfront' | 'Quarterly'
+  uplift: string
+  noticeDay: number | null // last day to give notice of non-renewal
+  unused: string[] // paid add-ons nobody uses
+  whitespace: { name: string; listPrice: number }[]
+}
+
+/** Paid add-ons and their price as a share of ARR; `feature` links to usage (FEATURES index). */
+const ADDONS: { name: string; share: number; feature: number | null }[] = [
+  { name: 'Integrations pack', share: 0.08, feature: FEATURES.indexOf('Integrations') },
+  { name: 'Advanced analytics', share: 0.1, feature: FEATURES.indexOf('Analytics') },
+  { name: 'AI assistant', share: 0.12, feature: FEATURES.indexOf('AI assistant') },
+  { name: 'SSO / SCIM', share: 0.06, feature: FEATURES.indexOf('SSO / SCIM') },
+  { name: 'Public API', share: 0.07, feature: FEATURES.indexOf('Public API') },
+  { name: 'Premium support', share: 0.1, feature: null },
+]
+export const NOTICE_DAYS = 60
+
+function seeded(id: string) {
+  let h = 2166136261
+  for (const c of id + ':contract') h = Math.imul(h ^ c.charCodeAt(0), 16777619)
+  let a = h >>> 0
+  return () => {
+    a = (a + 0x6d2b79f5) | 0
+    let t = Math.imul(a ^ (a >>> 15), 1 | a)
+    t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296
+  }
+}
+
+const round100 = (x: number) => Math.round(x / 100) * 100
+const cache = new Map<string, Contract>()
+
+export function contractFor(a: Account): Contract {
+  const hit = cache.get(a.id)
+  if (hit) return hit
+  const r = seeded(a.id)
+  const big = a.segment === 'Enterprise' ? 0.35 : a.segment === 'Mid-Market' ? 0.15 : 0
+  // Bought = in use, or bought and left idle (a renewal risk worth seeing).
+  const bought = ADDONS.filter((m) => (m.feature !== null && a.features[m.feature]) || r() < 0.12 + big * 0.5)
+  let shares = bought.map((m) => m.share)
+  const total = shares.reduce((s, x) => s + x, 0)
+  if (total > 0.55) shares = shares.map((x) => (x * 0.55) / total) // the platform licence is always the bulk
+  const addonItems: LineItem[] = bought.map((m, i) => ({
+    name: m.name,
+    amount: round100(a.arr * shares[i]),
+    used: m.feature === null ? null : a.features[m.feature],
+  }))
+  const platform = a.arr - addonItems.reduce((s, x) => s + x.amount, 0)
+  const items: LineItem[] = [{ name: `Platform licence, ${a.seats} seats`, amount: platform, used: null }, ...addonItems]
+
+  const termDays = Math.round(a.termMonths * DAYS_PER_MONTH)
+  const endDay = a.renewalDay
+  const startDay = endDay !== null ? endDay - termDays : a.churnDay !== null ? a.churnDay - termDays : a.closeDay
+  const out: Contract = {
+    items,
+    startDay: Math.max(a.closeDay, startDay),
+    endDay,
+    autoRenew: r() < (a.segment === 'SMB' ? 0.85 : 0.45),
+    billing: r() < 0.7 ? 'Annual, upfront' : 'Quarterly',
+    uplift: a.promises.some((p) => p.text.startsWith('Pricing locked')) ? 'Price locked (promised at sale)' : `Up to ${r() < 0.5 ? 5 : 7}% a year`,
+    noticeDay: endDay !== null ? endDay - NOTICE_DAYS : null,
+    unused: addonItems.filter((x) => x.used === false).map((x) => x.name),
+    whitespace: ADDONS.filter((m) => !bought.includes(m)).map((m) => ({ name: m.name, listPrice: round100(a.arr * m.share) })),
+  }
+  cache.set(a.id, out)
+  return out
+}

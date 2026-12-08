@@ -367,7 +367,11 @@ details.ref p { font-size: 13px; line-height: 1.6; max-width: 80ch; }
   .tile-more { order: 2; }
   .topbar h1 { font-size: 18px; }
   .tabs button { padding: 8px 10px; }
+  .tabs { margin-bottom: 4px; }
+  .tabs-hint { display: block; margin-bottom: 14px; }
+  .pill { white-space: normal; max-width: 100%; }
 }
+@media (min-width: 601px) { .tabs-hint { display: none; } }
 
 .evidence { margin: 4px 0 6px; padding: 6px 10px; border-left: 2px solid var(--border-strong); color: var(--text-2); }
 
@@ -388,3 +392,12 @@ table.data tr.clickable:focus-visible { outline: 2px solid var(--series-1); outl
 .mobile-sort { display: none; margin-bottom: 8px; }
 @media (max-width: 600px) { .mobile-sort { display: block; } }
 .drawer-wide { width: min(780px, 100vw); }
+.play-step-main { display: flex; flex-direction: column; gap: 4px; min-width: 0; }
+.play-step-edit { display: flex; gap: 6px; flex-wrap: wrap; }
+.why-rank { text-align: right; max-width: 220px; }
+.why-rank summary { cursor: pointer; min-height: 24px; display: inline-flex; align-items: center; }
+.why-rank[open] span { display: block; color: var(--text-2); }
+.how-ranked { margin-top: 8px; }
+.how-ranked summary { cursor: pointer; min-height: 24px; display: inline-flex; align-items: center; }
+.outcome-ask { grid-column: 2 / -1; display: flex; flex-wrap: wrap; gap: 6px; align-items: center; padding: 8px 10px; background: var(--surface-2, rgba(0,0,0,0.04)); border-radius: 6px; }
+@media (max-width: 600px) { .outcome-ask { grid-column: 1 / -1; } .why-rank { text-align: left; } }

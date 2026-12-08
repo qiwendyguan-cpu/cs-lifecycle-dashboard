@@ -1,6 +1,6 @@
 // Health (SPEC §11): how healthy is the base, who moved this month, what drives the score,
 // and does the score actually predict renewals (the back-test)?
-import { HEALTH_PART_LABELS, HEALTH_WEIGHTS, healthBand, type Account, type HealthParts } from '../data/generate.ts'
+import { HEALTH_PART_LABELS, SEGMENT_WEIGHTS, healthBand, type Account, type HealthParts } from '../data/generate.ts'
 import * as M from '../data/metrics.ts'
 import * as D from '../data/drill.ts'
 import { useAppState } from '../state.tsx'
@@ -12,6 +12,8 @@ import { coverageOf } from '../data/relationships.ts'
 import { npsByQuarter, responsesFor } from '../data/voc.ts'
 import { PlanCoverageCard } from '../components/SuccessPlan.tsx'
 import { whyHealthMoved } from '../data/healthWhy.ts'
+
+const SEGMENTS = ['Enterprise', 'Mid-Market', 'SMB'] as const
 
 const weakestPart = (a: Account) => {
   const [k] = (Object.entries(a.healthParts) as [keyof HealthParts, number][]).sort((x, y) => x[1] - y[1])[0]
@@ -122,13 +124,13 @@ function PartsCard() {
   return (
     <Card
       title="What drives the score"
-      sub="Each part is scored 0–100; the weights add to 100%. Red means that part is under 50."
-      table={{ head: ['Part', 'Weight', 'Average', 'Accounts red'], rows: parts.map((p) => [HEALTH_PART_LABELS[p.part], fmtPct(HEALTH_WEIGHTS[p.part]), p.avg, fmtPct(p.redShare)]) }}
+      sub="Each part is scored 0–100. Weights differ by segment (Enterprise · Mid-Market · SMB) because different things predict churn; before go-live, 10 points move from usage to promises. Older events count for less (half weight after 60 days). Red means that part is under 50."
+      table={{ head: ['Part', 'Weight: Enterprise', 'Mid-Market', 'SMB', 'Average', 'Accounts red'], rows: parts.map((p) => [HEALTH_PART_LABELS[p.part], ...SEGMENTS.map((s) => fmtPct(SEGMENT_WEIGHTS[s][p.part])), p.avg, fmtPct(p.redShare)]) }}
     >
       <div className="table-wrap">
         <table className="data">
           <thead>
-            <tr><th>Part</th><th className="right">Weight</th><th className="right">Average</th><th>Accounts red</th></tr>
+            <tr><th>Part</th><th className="right">Weight<span className="sr-only"> (Enterprise, Mid-Market, SMB)</span><div className="small muted" aria-hidden="true">Ent · MM · SMB</div></th><th className="right">Average</th><th>Accounts red</th></tr>
           </thead>
           <tbody>
             {parts.map((p) => (
@@ -140,7 +142,7 @@ function PartsCard() {
                 onKeyDown={(e) => (e.key === 'Enter' || e.key === ' ') && (e.preventDefault(), openPart(p.part))}
               >
                 <td>{HEALTH_PART_LABELS[p.part]}</td>
-                <td className="right num">{fmtPct(HEALTH_WEIGHTS[p.part])}</td>
+                <td className="right num">{SEGMENTS.map((s) => Math.round(SEGMENT_WEIGHTS[s][p.part] * 100)).join(' · ')}%</td>
                 <td className="right num">{p.avg}</td>
                 <td><MiniBar value={p.redShare} max={0.5} label={fmtPct(p.redShare)} color="var(--critical)" width={90} /></td>
               </tr>

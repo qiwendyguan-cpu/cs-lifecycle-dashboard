@@ -2,14 +2,21 @@
 // ticked off, and an outcome that can be recorded. Visitor changes are saved in this browser only.
 import { useState } from 'react'
 import type { Account, Signal } from '../data/generate.ts'
-import { PLAYBOOKS, isSavePlay, ownerName, recordedSteps } from '../data/playbooks.ts'
+import { PLAYBOOKS, isSavePlay, ownerName, recordedSteps, type Role } from '../data/playbooks.ts'
+import { AS_OF, dateOf } from '../data/generate.ts'
 import { responsesFor } from '../data/voc.ts'
 import { useLocalState } from '../localState.ts'
 import { fmtDate, signalDeadline } from '../format.ts'
 import { Pill } from './ui.tsx'
 
 export type Outcome = 'Saved' | 'Lost' | 'Resolved'
-export type PlayState = { steps?: boolean[]; outcome?: Outcome }
+/** owners / due: per-step overrides (step index → person name / day offset), set by the visitor. */
+export type PlayState = { steps?: boolean[]; outcome?: Outcome; owners?: Record<number, string>; due?: Record<number, number> }
+type Note = { text: string; at: number; kind?: string }
+const ROLES: Role[] = ['CSM', 'AE', 'Onboarding', 'CS manager', 'Support lead', 'Finance']
+const DAY_MS = 86400000
+const toInput = (day: number) => dateOf(day).toISOString().slice(0, 10)
+const fromInput = (v: string) => Math.round((new Date(v + 'T00:00:00').getTime() - AS_OF.getTime()) / DAY_MS)
 export const PLAYS_KEY = 'playbooks'
 
 export function usePlays() {
@@ -35,12 +42,23 @@ function DetractorComment({ a }: { a: Account }) {
 export function SignalPlaybook({ s, a }: { s: Signal; a: Account }) {
   const [plays, setPlays] = usePlays()
   const [open, setOpen] = useState(s.status === 'Open')
+  const [editing, setEditing] = useState(false)
+  const [, setNotes] = useLocalState<Note[]>(`notes:${a.id}`, [])
   const { done, total, steps, outcome } = playProgress(s, plays)
   const d = signalDeadline(s)
   const save = isSavePlay(s.type)
 
   const update = (next: PlayState) => setPlays((prev) => ({ ...prev, [s.id]: { ...prev[s.id], ...next } }))
-  const toggle = (i: number) => update({ steps: steps.map((v, j) => (j === i ? !v : v)) })
+  const ownerOf = (i: number) => plays[s.id]?.owners?.[i] ?? ownerName(PLAYBOOKS[s.type][i].owner, a)
+  const toggle = (i: number) => {
+    const doing = !steps[i]
+    update({ steps: steps.map((v, j) => (j === i ? !v : v)) })
+    // A finished step goes on the account's activity timeline, so the record shows what was done and by whom.
+    if (doing) setNotes((prev) => [...prev, { text: `${s.type} playbook: ${PLAYBOOKS[s.type][i].text} (${ownerOf(i)})`, at: Date.now(), kind: 'Note' }])
+  }
+  const setOwner = (i: number, name: string) => update({ owners: { ...plays[s.id]?.owners, [i]: name } })
+  const setDue = (i: number, day: number) => update({ due: { ...plays[s.id]?.due, [i]: day } })
+  const people = [...new Set(ROLES.map((r) => ownerName(r, a)))]
   const clearOutcome = () =>
     setPlays((prev) => {
       const rest = { ...prev[s.id] }
@@ -65,19 +83,30 @@ export function SignalPlaybook({ s, a }: { s: Signal; a: Account }) {
         <div className="play-body">
           <ol className="play-steps">
             {PLAYBOOKS[s.type].map((p, i) => {
-              const due = s.createdDay + p.hours / 24
+              const due = plays[s.id]?.due?.[i] ?? s.createdDay + p.hours / 24
+              const owner = ownerOf(i)
               const late = !steps[i] && due < 0
               const id = `step-${s.id}-${i}`
               return (
                 <li key={p.text} className={steps[i] ? 'is-done' : ''}>
                   <input type="checkbox" id={id} checked={steps[i]} onChange={() => toggle(i)} />
-                  <label htmlFor={id}>
-                    <span className="play-step-text">{p.text}</span>
-                    <span className="small muted">
-                      {ownerName(p.owner, a)} ({p.owner}) · due {fmtDate(Math.floor(due))}
-                      {late && <span className="danger-text"> · late</span>}
-                    </span>
-                  </label>
+                  <div className="play-step-main">
+                    <label htmlFor={id}>
+                      <span className="play-step-text">{p.text}</span>
+                      <span className="small muted">
+                        {owner}{owner === ownerName(p.owner, a) ? ` (${p.owner})` : ''} · due {fmtDate(Math.floor(due))}
+                        {late && <span className="danger-text"> · late</span>}
+                      </span>
+                    </label>
+                    {editing && (
+                      <div className="play-step-edit">
+                        <select className="select select-sm" aria-label={`Owner of step ${i + 1}`} value={owner} onChange={(e) => setOwner(i, e.target.value)}>
+                          {[...new Set([owner, ...people])].map((n) => <option key={n} value={n}>{n}</option>)}
+                        </select>
+                        <input type="date" className="input input-sm" aria-label={`Due date of step ${i + 1}`} value={toInput(Math.floor(due))} onChange={(e) => e.target.value && setDue(i, fromInput(e.target.value))} />
+                      </div>
+                    )}
+                  </div>
                 </li>
               )
             })}
@@ -102,7 +131,10 @@ export function SignalPlaybook({ s, a }: { s: Signal; a: Account }) {
               </>
             )}
           </div>
-          <div className="small muted">Ticks and outcomes are saved in this browser only.</div>
+          <div className="small muted">
+            <button className="link-btn" onClick={() => setEditing((v) => !v)} aria-expanded={editing}>{editing ? 'Done editing' : 'Change owners or due dates'}</button>
+            {' · '}Finished steps are added to the activity timeline. Saved in this browser only.
+          </div>
         </div>
       )}
     </div>

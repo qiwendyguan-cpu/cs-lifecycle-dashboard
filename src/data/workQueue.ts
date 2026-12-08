@@ -144,9 +144,17 @@ export function taskItems(tasks: CustomTask[], accounts: Account[], now: number)
  *  median, damped (power 0.4) and held between 0.5× and 2×, so a $300K account's due-soon item can outrank a
  *  $12K account's month-old one, but a tiny account's overdue work never vanishes. Health under 50 adds 8;
  *  a renewal forecast at risk adds 6, churn expected 12. */
+/** The extra points for an account already in trouble: up to 20 for poor health (more the lower it is), and
+ *  12 (churn expected) or 6 (at risk) for the renewal forecast. */
+export function riskBump(a: Account) {
+  const health = a.health < 50 ? Math.min(20, Math.round((50 - a.health) * 0.6)) : 0
+  const renewal = a.forecast === 'Churn expected' ? 12 : a.forecast === 'At risk' ? 6 : 0
+  return { health, renewal }
+}
 export function priority(urgency: number, a: Account, medArr: number) {
   const size = Math.max(0.5, Math.min(2, (a.arr / medArr) ** 0.4))
-  return urgency * size + (a.health < 50 ? 8 : 0) + (a.forecast === 'Churn expected' ? 12 : a.forecast === 'At risk' ? 6 : 0)
+  const b = riskBump(a)
+  return urgency * size + b.health + b.renewal
 }
 
 /** Median ARR of active accounts across the team: one yardstick, so the team list is comparable across books. */

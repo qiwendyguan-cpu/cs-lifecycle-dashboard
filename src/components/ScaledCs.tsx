@@ -1,11 +1,12 @@
 // Coverage model and scaled CS (RUBRIC C10, and retention by segment for C9): how each coverage tier is
 // staffed and how it retains, and the reach and outcome of the digital programs that serve pooled accounts.
-import { CSMS, type Account, type Coverage } from '../data/generate.ts'
+import { useState } from 'react'
+import { CSMS, dateOf, type Account, type Coverage } from '../data/generate.ts'
 import { activityFor } from '../data/activity.ts'
 import * as M from '../data/metrics.ts'
 import { useAppState } from '../state.tsx'
 import { fmtMoney, fmtPct, plural } from '../format.ts'
-import { Card } from './ui.tsx'
+import { Card, Segmented } from './ui.tsx'
 
 const TIERS: Coverage[] = ['High-touch', 'Mid-touch', 'Pooled']
 
@@ -116,6 +117,70 @@ export function DigitalProgramsCard() {
       </div>
       <div className="small muted" style={{ marginTop: 8 }}>
         By program: {programs.map((p) => `${p.title} ${fmtPct(p.opened)} opened`).join(' · ')}. Use the Table toggle for sends and reach.
+      </div>
+    </Card>
+  )
+}
+
+type Cut = 'cohort' | 'segment' | 'region'
+const CUT_LABEL: Record<Cut, string> = { cohort: 'Signup year', segment: 'Segment', region: 'Region' }
+
+/** Retention by signup cohort, segment or region (RUBRIC C9): which customers we keep, over the last 12 months. */
+export function RetentionCutsCard({ benchmark }: { benchmark: { NRR: number; GRR: number } }) {
+  const { accounts, openList } = useAppState()
+  const [cut, setCut] = useState<Cut>('cohort')
+  // Only accounts that were paying 12 months ago can be measured.
+  const base = accounts.filter((a) => a.arrHistory[12] > 0)
+  const keyOf = (a: Account) => (cut === 'cohort' ? String(dateOf(a.closeDay).getFullYear()) : cut === 'segment' ? a.segment : a.region)
+  const groups = [...new Set(base.map(keyOf))].sort()
+  const rows = groups.map((g) => {
+    const xs = base.filter((a) => keyOf(a) === g)
+    const r = M.retentionAt(xs, 24)
+    const lost = xs.filter((a) => a.arrHistory[24] === 0).length
+    return { g, xs, start: M.sum(xs.map((a) => a.arrHistory[12])), grr: r.grr, nrr: r.nrr, logo: M.ratio(lost, xs.length) }
+  })
+  const open = (r: (typeof rows)[number]) =>
+    openList({
+      title: `${CUT_LABEL[cut]}: ${r.g}`,
+      subtitle: 'Accounts paying 12 months ago, with ARR then and now',
+      accounts: r.xs,
+      note: (a) => `${fmtMoney(a.arrHistory[12])} → ${a.arrHistory[24] ? fmtMoney(a.arrHistory[24]) : 'churned'}`,
+    })
+  const tone = (v: number, b: number) => (v * 100 < b ? 'danger-text' : '')
+  return (
+    <Card
+      title="Retention by cohort, segment and region"
+      sub={`Last 12 months, accounts that were paying a year ago. Red is below the median (GRR ${benchmark.GRR}%, NRR ${benchmark.NRR}%). Click a row for its accounts.`}
+      table={{ head: [CUT_LABEL[cut], 'Accounts', 'ARR a year ago', 'GRR', 'NRR', 'Logos lost'], rows: rows.map((r) => [r.g, r.xs.length, fmtMoney(r.start), fmtPct(r.grr, 1), fmtPct(r.nrr, 1), fmtPct(r.logo)]) }}
+    >
+      <div style={{ marginBottom: 8 }}>
+        <Segmented<Cut> label="Split retention by" value={cut} onChange={setCut} options={(Object.keys(CUT_LABEL) as Cut[]).map((c) => ({ value: c, label: CUT_LABEL[c] }))} />
+      </div>
+      <div className="table-wrap">
+        <table className="data">
+          <thead>
+            <tr>
+              <th>{CUT_LABEL[cut]}</th>
+              <th className="right">Accounts</th>
+              <th className="right">ARR a year ago</th>
+              <th className="right">GRR</th>
+              <th className="right">NRR</th>
+              <th className="right">Logos lost</th>
+            </tr>
+          </thead>
+          <tbody>
+            {rows.map((r) => (
+              <tr key={r.g} className="clickable" tabIndex={0} onClick={() => open(r)} onKeyDown={(e) => (e.key === 'Enter' || e.key === ' ') && (e.preventDefault(), open(r))}>
+                <td className="acct-name">{r.g}{r.xs.length < 10 && <div className="acct-sub">Too few accounts to read</div>}</td>
+                <td className="right num">{r.xs.length}</td>
+                <td className="right num">{fmtMoney(r.start)}</td>
+                <td className={`right num ${tone(r.grr, benchmark.GRR)}`}>{fmtPct(r.grr, 1)}{r.grr * 100 < benchmark.GRR && <span className="sr-only"> (below median)</span>}</td>
+                <td className={`right num ${tone(r.nrr, benchmark.NRR)}`}>{fmtPct(r.nrr, 1)}{r.nrr * 100 < benchmark.NRR && <span className="sr-only"> (below median)</span>}</td>
+                <td className="right num">{fmtPct(r.logo)}</td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
       </div>
     </Card>
   )

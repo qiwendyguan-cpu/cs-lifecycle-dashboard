@@ -3,12 +3,13 @@
 // done, snoozed or reassigned to another CSM. Those choices live in this browser only (see localState.ts).
 import { useEffect, useState } from 'react'
 import { ACCOUNTS, CSMS, SIGNALS } from '../data/generate.ts'
-import { taskItems, teamQueue, type CustomTask, type TeamItem, type WorkKind } from '../data/workQueue.ts'
+import { riskBump, taskItems, teamQueue, type CustomTask, type TeamItem, type WorkKind } from '../data/workQueue.ts'
 import { ACCOUNT_BY_ID, useAppState } from '../state.tsx'
 import { useLocalState } from '../localState.ts'
 import { fmtMoney, fmtRelDays, plural } from '../format.ts'
 import { Card, Pill, Segmented, type Tone } from './ui.tsx'
-import { playProgress, usePlays } from './Playbook.tsx'
+import { playProgress, usePlays, type Outcome } from './Playbook.tsx'
+import { isSavePlay } from '../data/playbooks.ts'
 import { TOUCHES_KEY, type Touches } from './AccountActivity.tsx'
 import { SIGNAL_TONE } from './signals.tsx'
 
@@ -80,7 +81,8 @@ export function WorkQueue({ csmName }: { csmName?: string }) {
   const [showCleared, setShowCleared] = useState(false)
   const [now] = useState(() => Date.now())
 
-  const [plays] = usePlays()
+  const [plays, setPlays] = usePlays()
+  const [asking, setAsking] = useState<string | null>(null) // risk item whose Done is asking for an outcome
   const signalById = new Map(SIGNALS.map((s) => [s.id, s]))
   // Risk-signal items show their playbook progress, and leave the queue once an outcome is recorded.
   const outcomeOf = (i: TeamItem) => (i.kind === 'Risk signal' ? plays[i.id.slice(4)]?.outcome : undefined)
@@ -138,6 +140,42 @@ export function WorkQueue({ csmName }: { csmName?: string }) {
     setMark(item.id, m)
     // Say what happened and offer Undo right there, since the row disappears from the list.
     setToast({ undo: () => setMark(item.id, null), text: `${m.status === 'done' ? 'Marked done' : `Snoozed until ${new Date(m.until!).toLocaleDateString('en-US', { month: 'short', day: 'numeric' })}`}: ${label(item)}` })
+  }
+  // A risk item closes with an outcome when its playbook isn't finished, so the save rate stays true.
+  function markDone(i: TeamItem, now: number) {
+    const s = i.kind === 'Risk signal' ? signalById.get(i.id.slice(4)) : undefined
+    if (s && playProgress(s, plays).done < playProgress(s, plays).total) setAsking(i.id)
+    else mark(i, { status: "done", at: now })
+  }
+  const record = (i: TeamItem, o: Outcome) => {
+    const sid = i.id.slice(4)
+    setPlays((prev) => ({ ...prev, [sid]: { ...prev[sid], outcome: o } }))
+    setAsking(null)
+    setToast({ undo: () => setPlays((prev) => { const rest = { ...prev[sid] }; delete rest.outcome; return { ...prev, [sid]: rest } }), text: `Recorded ${o.toLowerCase()}: ${label(i)}` })
+  }
+  function stillWorking(i: TeamItem) {
+    setAsking(null)
+    const now = Date.now()
+    mark(i, { status: 'snoozed', until: now + 3 * DAY_MS, at: now })
+  }
+  const outcomeAsk = (i: TeamItem) => {
+    const s = signalById.get(i.id.slice(4))!
+    const p = playProgress(s, plays)
+    return (
+      <div className="outcome-ask" role="group" aria-label={`How did it end: ${label(i)}`}>
+        <span className="small">Playbook is {p.done} of {p.total} steps. How did it end?</span>
+        {isSavePlay(s.type) ? (
+          <>
+            <button className="btn" onClick={() => record(i, 'Saved')}>Saved</button>
+            <button className="btn" onClick={() => record(i, 'Lost')}>Lost</button>
+          </>
+        ) : (
+          <button className="btn" onClick={() => record(i, 'Resolved')}>Resolved</button>
+        )}
+        <button className="btn" onClick={() => stillWorking(i)}>Still working: snooze 3 days</button>
+        <button className="link-btn" onClick={() => setAsking(null)}>Cancel</button>
+      </div>
+    )
   }
   const setOwner = (item: TeamItem, to: string) =>
     setReassigned((prev) => {
@@ -204,9 +242,9 @@ export function WorkQueue({ csmName }: { csmName?: string }) {
                 </button>
                 <span className="queue-side">
                   {due && <span className={`small ${due.overdue ? 'danger' : 'muted'}`}>{due.text}</span>}
-                  <span className="small muted">Priority {Math.round(i.score)}</span>
+                  <WhyRanked i={i} />
                   <span className="queue-actions">
-                    <button className="btn" onClick={() => mark(i, { status: 'done', at: Date.now() })} aria-label={`Mark done: ${label(i)}`}>Done</button>
+                    <button className="btn" onClick={() => markDone(i, Date.now())} aria-label={`Mark done: ${label(i)}`}>Done</button>
                     {/* One compact menu for the less common actions: snooze for a chosen time, or hand to another CSM. */}
                     <select
                       className="select select-sm"
@@ -230,14 +268,16 @@ export function WorkQueue({ csmName }: { csmName?: string }) {
                     </select>
                   </span>
                 </span>
+                {asking === i.id && outcomeAsk(i)}
               </li>
             )
           })}
         </ol>
       )}
-      <div className="small muted" style={{ marginTop: 8 }}>
-        Priority = urgency (overdue work starts at 100 and rises the longer it waits; due soon 85; the rest lower) × account size (ARR against the team median, held between 0.5× and 2×), plus up to 20 when health is under 50 or the renewal is at risk. Tasks you add, and done, snoozed and reassigned items, are saved in this browser only.
-      </div>
+      <details className="small muted how-ranked">
+        <summary>How is this ranked?</summary>
+        Priority = urgency (overdue work starts at 100 and rises the longer it waits; due soon 85; the rest lower) × account size (ARR against the team median, held between 0.5× and 2×), plus up to 20 for health under 50 (more the lower it is) and 12 when churn is expected (6 when at risk). Click an item's priority to see its numbers. Tasks you add, and done, snoozed and reassigned items, are saved in this browser only.
+      </details>
       <div className="queue-foot">
         <button className="link-btn" onClick={() => setAdding((x) => !x)} aria-expanded={adding}>{adding ? 'Close the task form' : '+ Add a task'}</button>
         {rows.length > top && (
@@ -288,5 +328,22 @@ export function WorkQueue({ csmName }: { csmName?: string }) {
         )}
       </div>
     </Card>
+  )
+}
+
+/** "Why is this ranked here?": the priority split into its parts, on demand. */
+function WhyRanked({ i }: { i: TeamItem }) {
+  const a = ACCOUNT_BY_ID.get(i.accountId)!
+  const b = riskBump(a)
+  const size = i.urgency ? (i.score - b.health - b.renewal) / i.urgency : 1
+  return (
+    <details className="why-rank small muted">
+      <summary>Priority {Math.round(i.score)}</summary>
+      <span>
+        Urgency {Math.round(i.urgency)} × size {size.toFixed(1)}
+        {b.health > 0 && ` + ${b.health} poor health`}
+        {b.renewal > 0 && ` + ${b.renewal} ${a.forecast === 'Churn expected' ? 'churn expected' : 'renewal at risk'}`}
+      </span>
+    </details>
   )
 }

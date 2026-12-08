@@ -2,7 +2,7 @@
 // change is split across the six parts: drops land mostly on the weakest parts and gains on the
 // strongest, and the weighted part changes always add up to the real overall change.
 // Also: what the score would be if the CSM's own read replaced the survey-based sentiment part.
-import { HEALTH_WEIGHTS, type Account, type HealthParts } from './generate.ts'
+import { type Account, type HealthParts } from './generate.ts'
 import { healthChange4w } from './metrics.ts'
 
 type Part = keyof HealthParts
@@ -24,7 +24,7 @@ export function whyHealthMoved(a: Account): PartMove[] {
   const d = healthChange4w(a)
   if (d === 0) return []
   const r = seeded(a.id)
-  const parts = Object.keys(HEALTH_WEIGHTS) as Part[]
+  const parts = Object.keys(a.healthWeights) as Part[]
   const pull = parts.map((p) => {
     const v = a.healthParts[p]
     return (d < 0 ? 100 - v : v) ** 2 * (0.4 + r())
@@ -33,7 +33,7 @@ export function whyHealthMoved(a: Account): PartMove[] {
   return parts
     .map((p, i) => {
       const effect = (d * pull[i]) / total
-      return { part: p, effect, change: Math.round(effect / HEALTH_WEIGHTS[p]) }
+      return { part: p, effect, change: Math.round(effect / a.healthWeights[p]) }
     })
     .filter((m) => Math.abs(m.effect) >= 0.5)
     .sort((x, y) => Math.abs(y.effect) - Math.abs(x.effect))
@@ -45,5 +45,5 @@ export const READ_VALUE: Record<CsmRead, number> = { Healthy: 85, Concerned: 55,
 /** Score with the CSM's read in place of the sentiment part (null when the score uses partial data). */
 export function scoreWithRead(a: Account, read: CsmRead): number | null {
   if (a.partialData) return null
-  return Math.round(a.health + HEALTH_WEIGHTS.sentiment * (READ_VALUE[read] - a.healthParts.sentiment))
+  return Math.round(a.health + a.healthWeights.sentiment * (READ_VALUE[read] - a.healthParts.sentiment))
 }

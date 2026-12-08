@@ -111,6 +111,8 @@ export interface HealthParts {
   sentiment: number
   promises: number
 }
+/** The default (Mid-Market) weights. Each account's own weights come from healthWeights(): what predicts
+ *  churn differs by segment and stage, so the weights do too. */
 export const HEALTH_WEIGHTS: Record<keyof HealthParts, number> = {
   usage: 0.3,
   stakeholders: 0.2,
@@ -119,6 +121,22 @@ export const HEALTH_WEIGHTS: Record<keyof HealthParts, number> = {
   sentiment: 0.1,
   promises: 0.1,
 }
+export const SEGMENT_WEIGHTS: Record<Segment, Record<keyof HealthParts, number>> = {
+  // Enterprise renewals are decided by people: a lost champion or no sponsor matters more than a usage dip.
+  Enterprise: { usage: 0.25, stakeholders: 0.25, support: 0.15, commercial: 0.15, sentiment: 0.1, promises: 0.1 },
+  'Mid-Market': HEALTH_WEIGHTS,
+  // Pooled SMB accounts have little human contact, so usage is the best early signal.
+  SMB: { usage: 0.4, stakeholders: 0.1, support: 0.15, commercial: 0.15, sentiment: 0.1, promises: 0.1 },
+}
+/** Before go-live, usage is still ramping and says little; whether onboarding keeps its promises says more. */
+export const ONBOARDING_SHIFT = 0.1
+export function healthWeights(segment: Segment, live: boolean): Record<keyof HealthParts, number> {
+  const w = SEGMENT_WEIGHTS[segment]
+  return live ? w : { ...w, usage: +(w.usage - ONBOARDING_SHIFT).toFixed(2), promises: +(w.promises + ONBOARDING_SHIFT).toFixed(2) }
+}
+/** Older events count for less: the effect halves every HALF_LIFE_DAYS days. */
+export const HALF_LIFE_DAYS = 60
+export const fade = (daysAgo: number) => 0.5 ** (daysAgo / HALF_LIFE_DAYS)
 export const HEALTH_PART_LABELS: Record<keyof HealthParts, string> = {
   usage: 'Usage depth and trend',
   stakeholders: 'Stakeholder engagement',
@@ -202,6 +220,7 @@ export interface Account {
   features: boolean[]
   health: number
   healthParts: HealthParts
+  healthWeights: Record<keyof HealthParts, number> // by segment and stage (healthWeights())
   healthWeekly: number[] // 13 weekly points; last = now
   healthAt90: number | null // health 90 days after go-live
   partialData: boolean
@@ -236,7 +255,7 @@ export const AS_OF: Date = (() => {
 })()
 export const dateOf = (day: number) => new Date(AS_OF.getTime() + Math.round(day) * 86400000)
 export const MONTHS = 25
-const DAYS_PER_MONTH = 30.44
+export const DAYS_PER_MONTH = 30.44
 /** Day offset at the start of history month m (m = 24 is the current month). */
 export const monthStartDay = (m: number) => Math.round((m - 24) * DAYS_PER_MONTH)
 export const MONTH_LABELS: string[] = Array.from({ length: MONTHS }, (_, m) =>
@@ -599,14 +618,15 @@ function generate(): { accounts: Account[]; signals: Signal[] } {
       const overdue = promises.filter((p) => p.status === 'Overdue').length
       const parts: HealthParts = {
         usage: score(31 + 55 * util + 13 * qEff + gauss() * 6 - (usageDrop ? 22 : 0) - (live ? 0 : 10)),
-        stakeholders: score(68 + 15 * qEff + gauss() * 8 - (championLeft ? 32 : 0) - (sponsor ? 0 : 18)),
+        stakeholders: score(68 + 15 * qEff + gauss() * 8 - (championLeftDay !== null ? 32 * fade(-championLeftDay) : 0) - (sponsor ? 0 : 18)),
         support: score(82 + 9 * qEff + gauss() * 7 - 30 * openP1 - Math.max(0, tickets30d / ticketBaseline - 1.5) * 15),
         commercial: score(85 + 8 * qEff + gauss() * 6 - (daysPastDue > 30 ? 35 : daysPastDue > 0 ? 8 : 0) - (seatReductionRequested ? 25 : 0)),
         sentiment: score(nps === null ? 66 + 8 * qEff + gauss() * 8 : 18 + nps * 8 + gauss() * 5),
         promises: score(promises.length === 0 ? 88 : 100 - overdue * 38 - promises.filter((p) => p.status === 'Pending').length * 3),
       }
+      const weights = healthWeights(segment, live)
       let health = Math.round(
-        (Object.keys(parts) as (keyof HealthParts)[]).reduce((s, k) => s + parts[k] * HEALTH_WEIGHTS[k], 0),
+        (Object.keys(parts) as (keyof HealthParts)[]).reduce((s, k) => s + parts[k] * weights[k], 0),
       )
       if (churned) health = clamp(health - 22, 5, 55)
       const healthWeekly: number[] = new Array(13)
@@ -692,6 +712,7 @@ function generate(): { accounts: Account[]; signals: Signal[] } {
         features,
         health,
         healthParts: parts,
+        healthWeights: weights,
         healthWeekly,
         healthAt90,
         partialData: chance(0.05),
