@@ -27,6 +27,31 @@ const PERSONA_NOTE: Record<Persona, string> = {
   csm: 'My book: what needs doing today.',
 }
 
+/** Says what the numbers are filtered to, with a way to undo each filter (a CSM picked from the Team table is otherwise easy to miss). */
+function FilterChips() {
+  const { filters, setFilters } = useAppState()
+  const chips: { label: string; clear: () => void }[] = []
+  if (filters.persona !== 'csm' && filters.csm !== 'All') chips.push({ label: `${filters.csm}'s book`, clear: () => setFilters({ csm: 'All' }) })
+  if (filters.segment !== 'All') chips.push({ label: filters.segment, clear: () => setFilters({ segment: 'All' }) })
+  if (filters.region !== 'All') chips.push({ label: filters.region, clear: () => setFilters({ region: 'All' }) })
+  if (!chips.length) return null
+  return (
+    <div className="filter-chips" role="status">
+      <span className="small muted">Showing only:</span>
+      {chips.map((c) => (
+        <button key={c.label} type="button" className="chip" onClick={c.clear} aria-label={`Remove filter: ${c.label}`}>
+          {c.label} <span aria-hidden="true">×</span>
+        </button>
+      ))}
+      {chips.length > 1 && (
+        <button type="button" className="link-btn" onClick={() => setFilters({ csm: filters.persona === 'csm' ? filters.csm : 'All', segment: 'All', region: 'All' })}>
+          Clear all
+        </button>
+      )}
+    </div>
+  )
+}
+
 function Shell() {
   const { tab, setTab, filters, setFilters } = useAppState()
   const View = VIEWS[tab]
@@ -106,6 +131,7 @@ function Shell() {
         ))}
       </nav>
       {tab !== 'about' && <p className="persona-note">{PERSONA_NOTE[filters.persona]}</p>}
+      {tab !== 'about' && <FilterChips />}
 
       <main id="tabpanel" role="tabpanel" aria-labelledby={`tab-${tab}`}>
         <Suspense fallback={<div className="card"><div className="empty">Loading…</div></div>}>

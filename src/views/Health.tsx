@@ -130,6 +130,7 @@ function PartsCard() {
                 key={p.part}
                 className="clickable"
                 tabIndex={0}
+                aria-label={`Accounts weakest on ${HEALTH_PART_LABELS[p.part].toLowerCase()}`}
                 onClick={() => openPart(p.part)}
                 onKeyDown={(e) => (e.key === 'Enter' || e.key === ' ') && (e.preventDefault(), openPart(p.part))}
               >

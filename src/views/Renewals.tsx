@@ -110,6 +110,7 @@ function CheckpointCard() {
                   className="clickable"
                   tabIndex={0}
                   onClick={() => openAccount(a.id)}
+                  aria-label={`Open ${a.name}`}
                   onKeyDown={(e) => (e.key === 'Enter' || e.key === ' ') && (e.preventDefault(), openAccount(a.id))}
                 >
                   <td>

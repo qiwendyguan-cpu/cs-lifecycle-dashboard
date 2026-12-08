@@ -111,6 +111,7 @@ function Feed() {
                       key={s.id}
                       className="clickable"
                       tabIndex={0}
+                      aria-label={`Open ${a.name}: ${s.type}, ${d.text.toLowerCase()}`}
                       onClick={() => openAccount(a.id)}
                       onKeyDown={(e) => (e.key === 'Enter' || e.key === ' ') && (e.preventDefault(), openAccount(a.id))}
                     >

@@ -1,6 +1,6 @@
 // "Today's work" for one CSM (RUBRIC C3): a single list ranked by urgency × ARR, where each item can be
 // marked done or snoozed. Those choices live in this browser only (see localState.ts).
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import type { Account, Signal } from '../data/generate.ts'
 import { buildWorkQueue, type WorkItem, type WorkKind } from '../data/workQueue.ts'
 import { ACCOUNT_BY_ID, useAppState } from '../state.tsx'
@@ -55,13 +55,25 @@ export function WorkQueue({ book, signals, csmName, touchLimit }: { book: Accoun
   const shown = showAll ? rows : rows.slice(0, 10)
   const count = (k: WorkKind) => open.filter((i) => i.kind === k).length
 
-  const mark = (id: string, m: Mark | null) =>
+  const [toast, setToast] = useState<{ id: string; text: string } | null>(null)
+  useEffect(() => {
+    if (!toast) return
+    const t = setTimeout(() => setToast(null), 8000)
+    return () => clearTimeout(t)
+  }, [toast])
+
+  const mark = (id: string, m: Mark | null) => {
     setMarks((prev) => {
       const next = { ...prev }
       if (m) next[id] = m
       else delete next[id]
       return next
     })
+    // Say what happened and offer Undo right there, since the row disappears from the list.
+    const item = all.find((i) => i.id === id)
+    const acct = item && ACCOUNT_BY_ID.get(item.accountId)
+    setToast(m && item ? { id, text: `${m.status === 'done' ? 'Marked done' : 'Snoozed for 3 days'}: ${item.title}${acct ? `, ${acct.name}` : ''}` } : null)
+  }
 
   return (
     <Card
@@ -153,6 +165,15 @@ export function WorkQueue({ book, signals, csmName, touchLimit }: { book: Accoun
           })}
         </ul>
       )}
+      {/* The live region is always present so screen readers announce the message when it appears. */}
+      <div role="status" aria-live="polite">
+        {toast && (
+          <div className="toast">
+            <span>{toast.text}</span>
+            <button type="button" onClick={() => mark(toast.id, null)}>Undo</button>
+          </div>
+        )}
+      </div>
     </Card>
   )
 }

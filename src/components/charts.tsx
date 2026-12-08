@@ -54,7 +54,7 @@ export function HealthTrendChart({ data, height = 220 }: { data: { week: string;
       <Legend items={BANDS.map((b) => ({ label: b.label, color: b.color }))} />
       <div style={{ height }}>
         <ResponsiveContainer width="100%" height="100%">
-          <BarChart data={data} margin={{ top: 4, right: 4, bottom: 0, left: -12 }} barCategoryGap="22%">
+          <BarChart accessibilityLayer={false} data={data} margin={{ top: 4, right: 4, bottom: 0, left: -12 }} barCategoryGap="22%">
             <CartesianGrid vertical={false} stroke="var(--grid)" />
             <XAxis dataKey="week" {...axisProps} interval="preserveStartEnd" minTickGap={24} />
             <YAxis {...axisProps} axisLine={false} allowDecimals={false} />
@@ -95,7 +95,7 @@ export function RetentionChart({ data, benchmarks, height = 240 }: { data: { mon
       />
       <div style={{ height }}>
         <ResponsiveContainer width="100%" height="100%">
-          <LineChart data={data} margin={{ top: 8, right: 104, bottom: 0, left: -12 }}>
+          <LineChart accessibilityLayer={false} data={data} margin={{ top: 8, right: 104, bottom: 0, left: -12 }}>
             <CartesianGrid vertical={false} stroke="var(--grid)" />
             <XAxis dataKey="month" {...axisProps} interval="preserveStartEnd" minTickGap={20} />
             <YAxis {...axisProps} axisLine={false} domain={[lo, hi]} ticks={ticks} tickFormatter={(v) => `${v}%`} />
@@ -121,7 +121,7 @@ export function StackedBars({
       <Legend items={series.map((s) => ({ label: s.label, color: s.color }))} />
       <div style={{ height }}>
         <ResponsiveContainer width="100%" height="100%">
-          <BarChart data={data} margin={{ top: 4, right: 4, bottom: 0, left: 0 }} barCategoryGap="28%">
+          <BarChart accessibilityLayer={false} data={data} margin={{ top: 4, right: 4, bottom: 0, left: 0 }} barCategoryGap="28%">
             <CartesianGrid vertical={false} stroke="var(--grid)" />
             <XAxis dataKey={x} {...axisProps} />
             <YAxis {...axisProps} axisLine={false} tickFormatter={(v) => format(Number(v))} width={56} />
@@ -155,7 +155,7 @@ export function TrendLine({
   return (
     <div style={{ height }}>
       <ResponsiveContainer width="100%" height="100%">
-        <LineChart data={data} margin={{ top: 20, right: 12, bottom: 0, left: -12 }}>
+        <LineChart accessibilityLayer={false} data={data} margin={{ top: 20, right: 12, bottom: 0, left: -12 }}>
           <CartesianGrid vertical={false} stroke="var(--grid)" />
           <XAxis dataKey={x} {...axisProps} interval="preserveStartEnd" minTickGap={20} />
           <YAxis {...axisProps} axisLine={false} domain={domain} tickFormatter={(v) => format(Number(v))} />
@@ -185,7 +185,7 @@ export function Waterfall({ steps, format, height = 240 }: { steps: { label: str
       <Legend items={[{ label: 'ARR', color: color.total }, { label: 'Added', color: color.up }, { label: 'Lost', color: color.down }]} />
       <div style={{ height }}>
         <ResponsiveContainer width="100%" height="100%">
-          <BarChart data={data} margin={{ top: 18, right: 4, bottom: 0, left: 0 }} barCategoryGap="24%">
+          <BarChart accessibilityLayer={false} data={data} margin={{ top: 18, right: 4, bottom: 0, left: 0 }} barCategoryGap="24%">
             <CartesianGrid vertical={false} stroke="var(--grid)" />
             <XAxis dataKey="label" {...axisProps} interval={0} {...(narrow ? { angle: -35, textAnchor: 'end', height: 64 } : {})} />
             <YAxis {...axisProps} axisLine={false} tickFormatter={(v) => format(Number(v))} width={56} />

@@ -252,7 +252,14 @@ function ManagerBody() {
                 const book = M.activeAccounts(accounts).filter((a) => a.csm === b.csm)
                 const hasCheckpoints = book.some((a) => a.checkpoints.some((c) => c.dueDay <= 0))
                 return (
-                  <tr key={b.csm} className="clickable" tabIndex={0} onClick={() => setFilters({ csm: b.csm })} onKeyDown={(e) => e.key === 'Enter' && setFilters({ csm: b.csm })}>
+                  <tr
+                    key={b.csm}
+                    className="clickable"
+                    tabIndex={0}
+                    aria-label={`Filter the dashboard to ${b.csm}'s book`}
+                    onClick={() => setFilters({ csm: b.csm })}
+                    onKeyDown={(e) => (e.key === 'Enter' || e.key === ' ') && (e.preventDefault(), setFilters({ csm: b.csm }))}
+                  >
                     <td>
                       <div className="acct-name">{b.csm}</div>
                       <div className="acct-sub">{b.coverage}</div>

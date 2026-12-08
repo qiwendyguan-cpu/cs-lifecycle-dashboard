@@ -180,6 +180,7 @@ function SenderCard() {
                 className="clickable"
                 tabIndex={0}
                 onClick={() => openSender(r.sender)}
+                aria-label={`Incomplete handoffs from ${r.sender}`}
                 onKeyDown={(e) => (e.key === 'Enter' || e.key === ' ') && (e.preventDefault(), openSender(r.sender))}
               >
                 <td>
@@ -243,6 +244,7 @@ function OnboardingProjects() {
                     className="clickable"
                     tabIndex={0}
                     onClick={() => openAccount(a.id)}
+                    aria-label={`Open ${a.name}`}
                     onKeyDown={(e) => (e.key === 'Enter' || e.key === ' ') && (e.preventDefault(), openAccount(a.id))}
                   >
                     <td>
