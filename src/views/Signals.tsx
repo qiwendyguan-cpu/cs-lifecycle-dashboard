@@ -25,10 +25,10 @@ export function SignalsView() {
     <div className="stack">
       <div className="tiles">
         <Tile
-          label="ARR waiting on a late follow-up"
-          value={fmtMoney(M.totalArr(overdueAccts))}
+          label="Overdue signals"
+          value={overdue.length}
           danger={overdue.length > 0}
-          foot={`${plural(overdue.length, 'signal')} on ${plural(overdueAccts.length, 'account')}, past the response deadline`}
+          foot={`Past the response deadline, on ${plural(overdueAccts.length, 'account')} (${fmtMoney(M.totalArr(overdueAccts))} ARR)`}
           onClick={() => openList({ title: 'Overdue signals', subtitle: 'Past the response deadline with no answer', accounts: overdueAccts, note: (a) => noteFor(a.id, overdue) })}
         />
         <Tile
@@ -111,7 +111,6 @@ function Feed() {
                       key={s.id}
                       className="clickable"
                       tabIndex={0}
-                      aria-label={`Open ${a.name}: ${s.type}, ${d.text.toLowerCase()}`}
                       onClick={() => openAccount(a.id)}
                       onKeyDown={(e) => (e.key === 'Enter' || e.key === ' ') && (e.preventDefault(), openAccount(a.id))}
                     >

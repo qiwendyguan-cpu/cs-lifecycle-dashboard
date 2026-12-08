@@ -1,7 +1,7 @@
 // One ranked work queue per CSM (RUBRIC C3). Every source of work (risk signals, handoffs to accept,
 // renewal checkpoints, accounts gone quiet) becomes a WorkItem with an urgency from 0 to 100.
-// Rank = urgency (0–100) plus a small ARR adjustment, so account size breaks ties and nudges the
-// order without overriding urgency.
+// Priority = urgency × account size (ARR against the team median), plus a bump for accounts already at
+// risk; see priority() below.
 import { CSMS, type Account, type Csm, type Signal } from './generate.ts'
 import { healthChange4w, median } from './metrics.ts'
 
@@ -19,12 +19,8 @@ export interface WorkItem {
 }
 
 /** `contacted`: accounts with a call, email or meeting the CSM logged in this browser, so no check-in is due. */
-export function buildWorkQueue(book: Account[], signals: Signal[], csmName: string, touchLimit: number, contacted: Set<string> = new Set()): WorkItem[] {
-  const medArr = median(book.map((a) => a.arr)) || 1
-  // Value at risk: account size moves an item by up to ±20, and an account that is already at risk
-  // (health under 50, or a renewal forecast at risk or churn expected) adds up to +20, so the worst
-  // accounts rise without lifting a due-soon task above a long-overdue one.
-  const boost = (a: Account) => valueBoost(a, medArr)
+export function buildWorkQueue(book: Account[], signals: Signal[], csmName: string, touchLimit: number, contacted: Set<string> = new Set(), medArr = median(book.map((a) => a.arr)) || 1): WorkItem[] {
+  const score = (urgency: number, a: Account) => priority(urgency, a, medArr)
   const byId = new Map(book.map((a) => [a.id, a]))
   const items: Omit<WorkItem, 'score'>[] = []
 
@@ -98,7 +94,7 @@ export function buildWorkQueue(book: Account[], signals: Signal[], csmName: stri
   }
 
   return items
-    .map((i) => ({ ...i, score: i.urgency + boost(byId.get(i.accountId)!) }))
+    .map((i) => ({ ...i, score: score(i.urgency, byId.get(i.accountId)!) }))
     .sort((x, y) => y.score - x.score)
 }
 
@@ -111,7 +107,7 @@ export type TeamItem = WorkItem & { owner: string; assignedFrom: string | null }
  *  to the CSM it was handed to; the item then shows in that CSM's queue instead of the account owner's. */
 export function teamQueue(accounts: Account[], signals: Signal[], contacted: Set<string>, reassigned: Record<string, string>): TeamItem[] {
   return CSMS.flatMap((c) =>
-    buildWorkQueue(accounts.filter((a) => a.csm === c.name && a.stage !== 'Churned'), signals, c.name, touchLimitFor(c.coverage), contacted).map((i) => {
+    buildWorkQueue(accounts.filter((a) => a.csm === c.name && a.stage !== 'Churned'), signals, c.name, touchLimitFor(c.coverage), contacted, teamMedianArr(accounts)).map((i) => {
       const to = reassigned[i.id]
       return { ...i, owner: to ?? c.name, assignedFrom: to && to !== c.name ? c.name : null }
     }),
@@ -136,18 +132,22 @@ export function taskItems(tasks: CustomTask[], accounts: Account[], now: number)
   return tasks.flatMap((t) => {
     const a = byId.get(t.accountId)
     if (!a) return []
-    const book = accounts.filter((x) => x.csm === a.csm && x.stage !== 'Churned')
-    const medArr = median(book.map((x) => x.arr)) || 1
+    const medArr = teamMedianArr(accounts)
     const dueDay = t.dueInDays - (now - t.createdAt) / DAY_MS
     const urgency = dueDay < 0 ? 100 + Math.min(30, Math.round(-dueDay)) : dueDay <= 1 ? 85 : 60
-    const boost = valueBoost(a, medArr)
-    return [{ id: `task:${t.id}`, accountId: a.id, kind: 'Task' as const, title: t.title, why: 'Added by hand', dueDay, urgency, score: urgency + boost, owner: t.owner, assignedFrom: null }]
+
+    return [{ id: `task:${t.id}`, accountId: a.id, kind: 'Task' as const, title: t.title, why: 'Added by hand', dueDay, urgency, score: priority(urgency, a, medArr), owner: t.owner, assignedFrom: null }]
   })
 }
 
-/** Account size moves an item by up to ±20 (against the median of the CSM's book), and an account already
- *  at risk (health under 50, or a renewal forecast at risk or churn expected) adds up to +20. */
-export function valueBoost(a: Account, medArr: number) {
-  const size = Math.max(-20, Math.min(20, 12 * Math.log2(a.arr / medArr)))
-  return size + (a.health < 50 ? 8 : 0) + (a.forecast === 'Churn expected' ? 12 : a.forecast === 'At risk' ? 6 : 0)
+/** Priority = urgency × account size, plus a bump for accounts already at risk. Size is ARR against the team
+ *  median, damped (power 0.4) and held between 0.5× and 2×, so a $300K account's due-soon item can outrank a
+ *  $12K account's month-old one, but a tiny account's overdue work never vanishes. Health under 50 adds 8;
+ *  a renewal forecast at risk adds 6, churn expected 12. */
+export function priority(urgency: number, a: Account, medArr: number) {
+  const size = Math.max(0.5, Math.min(2, (a.arr / medArr) ** 0.4))
+  return urgency * size + (a.health < 50 ? 8 : 0) + (a.forecast === 'Churn expected' ? 12 : a.forecast === 'At risk' ? 6 : 0)
 }
+
+/** Median ARR of active accounts across the team: one yardstick, so the team list is comparable across books. */
+export const teamMedianArr = (accounts: Account[]) => median(accounts.filter((a) => a.stage !== 'Churned').map((a) => a.arr)) || 1

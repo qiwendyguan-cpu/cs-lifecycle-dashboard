@@ -44,11 +44,11 @@ export function Legend({ items }: { items: { label: string; color: string; shape
 const BANDS = [
   { key: 'Healthy', color: 'var(--good)', label: 'Healthy (70+)' },
   { key: 'Watch', color: 'var(--warning)', label: 'Watch (50–69)' },
-  { key: 'At risk', color: 'var(--critical)', label: 'At risk (under 50)' },
+  { key: 'Poor', color: 'var(--critical)', label: 'Poor (under 50)' },
 ] as const
 
 /** Weekly count of accounts in each health band (stacked). */
-export function HealthTrendChart({ data, height = 220 }: { data: { week: string; Healthy: number; Watch: number; 'At risk': number }[]; height?: number }) {
+export function HealthTrendChart({ data, height = 220 }: { data: { week: string; Healthy: number; Watch: number; Poor: number }[]; height?: number }) {
   return (
     <>
       <Legend items={BANDS.map((b) => ({ label: b.label, color: b.color }))} />

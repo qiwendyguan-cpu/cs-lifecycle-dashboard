@@ -8,7 +8,7 @@ export type Segment = 'Enterprise' | 'Mid-Market' | 'SMB'
 export type Region = 'North America' | 'EMEA' | 'APAC'
 export type Coverage = 'High-touch' | 'Mid-touch' | 'Pooled'
 export type Stage = 'Contract signed' | 'Onboarding' | 'Adopting' | 'Mature' | 'Renewal window' | 'Churned'
-export type HealthBand = 'Healthy' | 'Watch' | 'At risk'
+export type HealthBand = 'Healthy' | 'Watch' | 'Poor'
 export type Forecast = 'Committed' | 'Likely' | 'At risk' | 'Churn expected'
 export type RenewalOutcome = 'Renewed' | 'Expanded' | 'Downsold' | 'Churned'
 
@@ -99,7 +99,7 @@ export interface Onboarding {
   milestones: Milestone[]
   stalled: boolean
   stallReason: string | null
-  status: 'On track' | 'At risk' | 'Stalled' | 'Live'
+  status: 'On track' | 'Slipping' | 'Stalled' | 'Live'
   csat: number | null
 }
 
@@ -254,7 +254,7 @@ export const FEATURES = ['Workflows', 'Approvals', 'Integrations', 'Analytics', 
 export function healthBand(score: number): HealthBand {
   if (score >= 70) return 'Healthy'
   if (score >= 50) return 'Watch'
-  return 'At risk'
+  return 'Poor'
 }
 
 // ---------- Random helpers ----------
@@ -480,7 +480,7 @@ function generate(): { accounts: Account[]; signals: Signal[] } {
         milestones,
         stalled,
         stallReason,
-        status: live ? 'Live' : stalled ? 'Stalled' : slipFrac > 0.15 ? 'At risk' : 'On track',
+        status: live ? 'Live' : stalled ? 'Stalled' : slipFrac > 0.15 ? 'Slipping' : 'On track',
         csat: live ? clamp(Math.round((4.35 + 0.3 * q - slipFrac * 1.5 + gauss() * 0.25) * 10) / 10, 2.4, 5) : null,
       }
       const goLiveAbs = live ? closeDay + actualGoLive : null

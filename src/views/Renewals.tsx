@@ -52,7 +52,7 @@ export function RenewalsView() {
               })
             }
           />
-        <Tile label="Risk-adjusted renewals" value={fmtMoney(fc.riskAdjusted)} foot={`${fmtPct(M.ratio(fc.riskAdjusted, fc.renewing))} of ${fmtMoney(fc.renewing)} renewing in 120 days`} />
+        <Tile label="Risk-adjusted renewals" value={fmtMoney(fc.riskAdjusted)} foot={`System forecast: ${fmtPct(M.ratio(fc.riskAdjusted, fc.renewing))} of ${fmtMoney(fc.renewing)} renewing in 120 days; CSM call below`} />
       </div>
 
       {/* Who to act on first, above the charts (round 2 panel): at-risk renewals by size, then checkpoints. */}
@@ -141,7 +141,6 @@ function CheckpointCard() {
                   className="clickable"
                   tabIndex={0}
                   onClick={() => openAccount(a.id)}
-                  aria-label={`Open ${a.name}`}
                   onKeyDown={(e) => (e.key === 'Enter' || e.key === ' ') && (e.preventDefault(), openAccount(a.id))}
                 >
                   <td>

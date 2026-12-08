@@ -2,7 +2,8 @@ import { useMemo, useState, type ReactNode } from 'react'
 import type { Account } from '../data/generate.ts'
 import { useAppState } from '../state.tsx'
 import { fmtMoney, fmtRelDays } from '../format.ts'
-import { HealthPill, Pill, forecastTone } from './ui.tsx'
+import { HealthPill, Pill } from './ui.tsx'
+import * as M from '../data/metrics.ts'
 
 type SortKey = 'name' | 'arr' | 'health' | 'renewal'
 /** "given" keeps the order the caller passed in until a column header is clicked. */
@@ -69,7 +70,6 @@ export function AccountTable({
                 className="clickable"
                 tabIndex={0}
                 onClick={() => openAccount(a.id)}
-                aria-label={`Open ${a.name}`}
                 onKeyDown={(e) => (e.key === 'Enter' || e.key === ' ') && (e.preventDefault(), openAccount(a.id))}
               >
                 <td>
@@ -79,9 +79,9 @@ export function AccountTable({
                 <td className="right num">{fmtMoney(a.arr)}</td>
                 <td>
                   {a.stage === 'Churned' ? <Pill>Churned</Pill> : <HealthPill score={a.health} />}
-                  {/* A risky forecast shows beside health, so an account listed as at risk never reads as only "Watch". */}
-                  {(a.forecast === 'At risk' || a.forecast === 'Churn expected') && a.stage !== 'Churned' && (
-                    <div style={{ marginTop: 4 }}><Pill tone={forecastTone(a.forecast)} dot={false}>Forecast: {a.forecast.toLowerCase()}</Pill></div>
+                  {/* The same "at risk" rule as the ARR at risk tile, with the reason, so a "Watch" account counted there says why. */}
+                  {M.isAtRisk(a) && (
+                    <div style={{ marginTop: 4 }}><Pill tone={a.forecast === 'Churn expected' || a.health < 50 ? 'critical' : 'serious'} dot={false}>{M.riskReason(a)}</Pill></div>
                   )}
                 </td>
                 {!compact && <td className="small">{a.stage}</td>}

@@ -31,8 +31,8 @@ export function HealthView() {
   const avg = Math.round(M.ratio(M.sum(live.map((a) => a.health)), live.length))
   const avg4w = Math.round(M.ratio(M.sum(live.map((a) => a.healthWeekly[8])), live.length))
   const healthy = live.filter((a) => healthBand(a.health) === 'Healthy')
-  const atRisk = live.filter((a) => healthBand(a.health) === 'At risk')
-  const newlyRed = live.filter((a) => healthBand(a.health) === 'At risk' && healthBand(a.healthWeekly[8]) !== 'At risk')
+  const atRisk = live.filter((a) => healthBand(a.health) === 'Poor')
+  const newlyRed = live.filter((a) => healthBand(a.health) === 'Poor' && healthBand(a.healthWeekly[8]) !== 'Poor')
   const partial = live.filter((a) => a.partialData)
 
   const drops = live.filter((a) => M.healthChange4w(a) <= -5).sort((a, b) => M.healthChange4w(a) - M.healthChange4w(b))
@@ -42,7 +42,7 @@ export function HealthView() {
     <Card
       title="Health over time"
       sub="Active accounts in each health band, weekly"
-      table={{ head: ['Week', 'Healthy', 'Watch', 'At risk'], rows: trend.map((t) => [t.week, t.Healthy, t.Watch, t['At risk']]) }}
+      table={{ head: ['Week', 'Healthy', 'Watch', 'Poor'], rows: trend.map((t) => [t.week, t.Healthy, t.Watch, t.Poor]) }}
     >
       <HealthTrendChart data={trend} />
       <ScoreCheck />
@@ -73,16 +73,16 @@ export function HealthView() {
           onClick={() => openList({ title: 'Healthy accounts', subtitle: 'Health score 70 or above', accounts: healthy })}
         />
         <Tile
-          label="ARR with health under 50"
+          label="ARR in Poor health"
           value={fmtMoney(M.totalArr(atRisk))}
           foot={plural(atRisk.length, 'account')}
-          onClick={() => openList({ title: 'Health under 50', subtitle: 'Health score under 50', accounts: atRisk, note: (a) => `Weakest: ${weakestPart(a)}` })}
+          onClick={() => openList({ title: 'Poor health', subtitle: 'Health score under 50', accounts: atRisk, note: (a) => `Weakest: ${weakestPart(a)}` })}
         />
         <Tile
-          label="Newly under 50"
+          label="Newly Poor"
           value={fmtMoney(M.totalArr(newlyRed))}
           foot={`${plural(newlyRed.length, 'account')} crossed under 50 in 4 weeks`}
-          onClick={() => openList({ title: 'Newly under 50', subtitle: 'Were 50 or above 4 weeks ago, under 50 now', accounts: newlyRed, note: moveNote })}
+          onClick={() => openList({ title: 'Newly Poor', subtitle: 'Were 50 or above 4 weeks ago, under 50 now', accounts: newlyRed, note: moveNote })}
         />
       </div>
 
@@ -134,7 +134,6 @@ function PartsCard() {
                 key={p.part}
                 className="clickable"
                 tabIndex={0}
-                aria-label={`Accounts weakest on ${HEALTH_PART_LABELS[p.part].toLowerCase()}`}
                 onClick={() => openPart(p.part)}
                 onKeyDown={(e) => (e.key === 'Enter' || e.key === ' ') && (e.preventDefault(), openPart(p.part))}
               >

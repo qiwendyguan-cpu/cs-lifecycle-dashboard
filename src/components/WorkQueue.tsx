@@ -18,6 +18,11 @@ const DAY_MS = 86_400_000
 const KIND_TONE: Record<WorkKind, Tone> = { 'Risk signal': 'critical', Handoff: 'accent', Renewal: 'warning', 'Health drop': 'serious', Outreach: 'neutral', Task: 'accent' }
 const REASSIGN_KEY = 'reassigned'
 export const TASKS_KEY = 'my-tasks'
+const SNOOZE_OPTIONS = [
+  { days: 1, label: 'Snooze 1 day' },
+  { days: 3, label: 'Snooze 3 days' },
+  { days: 7, label: 'Snooze 1 week' },
+]
 const DUE_OPTIONS = [
   { days: 0, label: 'Today' },
   { days: 3, label: 'In 3 days' },
@@ -106,7 +111,8 @@ export function WorkQueue({ csmName }: { csmName?: string }) {
   const open = all.filter((i) => !isCleared(i))
   const cleared = all.filter(isCleared)
   const rows = open.filter((i) => filter === 'All' || i.kind === filter)
-  const shown = showAll ? rows : rows.slice(0, 10)
+  const top = team ? 5 : 10 // the manager sees the five that matter most; the rest is one click away
+  const shown = showAll ? rows : rows.slice(0, top)
   const count = (k: WorkKind) => open.filter((i) => i.kind === k).length
   const overdue = open.filter((i) => i.dueDay !== null && i.dueDay < 0).length
 
@@ -131,7 +137,7 @@ export function WorkQueue({ csmName }: { csmName?: string }) {
   const mark = (item: TeamItem, m: Mark) => {
     setMark(item.id, m)
     // Say what happened and offer Undo right there, since the row disappears from the list.
-    setToast({ undo: () => setMark(item.id, null), text: `${m.status === 'done' ? 'Marked done' : 'Snoozed for 3 days'}: ${label(item)}` })
+    setToast({ undo: () => setMark(item.id, null), text: `${m.status === 'done' ? 'Marked done' : `Snoozed until ${new Date(m.until!).toLocaleDateString('en-US', { month: 'short', day: 'numeric' })}`}: ${label(item)}` })
   }
   const setOwner = (item: TeamItem, to: string) =>
     setReassigned((prev) => {
@@ -201,12 +207,26 @@ export function WorkQueue({ csmName }: { csmName?: string }) {
                   <span className="small muted">Priority {Math.round(i.score)}</span>
                   <span className="queue-actions">
                     <button className="btn" onClick={() => mark(i, { status: 'done', at: Date.now() })} aria-label={`Mark done: ${label(i)}`}>Done</button>
-                    <button className="btn" onClick={() => mark(i, { status: 'snoozed', until: Date.now() + 3 * DAY_MS, at: Date.now() })} aria-label={`Snooze for 3 days: ${label(i)}`}>Snooze 3d</button>
-                    <select className="select select-sm" aria-label={`Reassign to another CSM: ${label(i)}`} value="" onChange={(e) => e.target.value && reassign(i, e.target.value)}>
-                      <option value="">Reassign…</option>
-                      {CSMS.filter((c) => c.name !== i.owner).map((c) => (
-                        <option key={c.name} value={c.name}>{c.name}</option>
-                      ))}
+                    {/* One compact menu for the less common actions: snooze for a chosen time, or hand to another CSM. */}
+                    <select
+                      className="select select-sm"
+                      aria-label={`Snooze or reassign: ${label(i)}`}
+                      value=""
+                      onChange={(e) => {
+                        const v = e.target.value
+                        if (v.startsWith('snooze:')) mark(i, { status: 'snoozed', until: Date.now() + Number(v.slice(7)) * DAY_MS, at: Date.now() })
+                        else if (v) reassign(i, v)
+                      }}
+                    >
+                      <option value="">More…</option>
+                      <optgroup label="Snooze">
+                        {SNOOZE_OPTIONS.map((o) => <option key={o.days} value={`snooze:${o.days}`}>{o.label}</option>)}
+                      </optgroup>
+                      <optgroup label="Reassign to">
+                        {CSMS.filter((c) => c.name !== i.owner).map((c) => (
+                          <option key={c.name} value={c.name}>{c.name}</option>
+                        ))}
+                      </optgroup>
                     </select>
                   </span>
                 </span>
@@ -216,12 +236,12 @@ export function WorkQueue({ csmName }: { csmName?: string }) {
         </ol>
       )}
       <div className="small muted" style={{ marginTop: 8 }}>
-        Priority = urgency (overdue work starts at 100 and rises the longer it waits; due soon 85; the rest lower) plus account value (up to ±20 for size against the book median, up to +20 when health is under 50 or the renewal is at risk). Tasks you add, and done, snoozed and reassigned items, are saved in this browser only.
+        Priority = urgency (overdue work starts at 100 and rises the longer it waits; due soon 85; the rest lower) × account size (ARR against the team median, held between 0.5× and 2×), plus up to 20 when health is under 50 or the renewal is at risk. Tasks you add, and done, snoozed and reassigned items, are saved in this browser only.
       </div>
       <div className="queue-foot">
         <button className="link-btn" onClick={() => setAdding((x) => !x)} aria-expanded={adding}>{adding ? 'Close the task form' : '+ Add a task'}</button>
-        {rows.length > 10 && (
-          <button className="link-btn" onClick={() => setShowAll((x) => !x)}>{showAll ? 'Show top 10' : `Show all ${rows.length}`}</button>
+        {rows.length > top && (
+          <button className="link-btn" onClick={() => setShowAll((x) => !x)}>{showAll ? `Show top ${top}` : `Show all ${rows.length}`}</button>
         )}
         {cleared.length > 0 && (
           <button className="link-btn" onClick={() => setShowCleared((x) => !x)} aria-expanded={showCleared}>

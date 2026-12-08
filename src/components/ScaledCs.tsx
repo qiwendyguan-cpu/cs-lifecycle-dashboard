@@ -43,7 +43,6 @@ export function CoverageModelCard() {
                 key={r.t}
                 className="clickable"
                 tabIndex={0}
-                aria-label={`Show the ${r.t.toLowerCase()} accounts`}
                 onClick={() => openList({ title: `${r.t} accounts`, accounts: r.live })}
                 onKeyDown={(e) => (e.key === 'Enter' || e.key === ' ') && (e.preventDefault(), openList({ title: `${r.t} accounts`, accounts: r.live }))}
               >
@@ -66,7 +65,8 @@ export function CoverageModelCard() {
 /** Digital programs for pooled accounts: sends and opens in the last 90 days, and whether engaged accounts do better. */
 export function DigitalProgramsCard() {
   const { accounts, signals, openList } = useAppState()
-  const pooled = M.activeAccounts(accounts).filter((a) => a.coverage === 'Pooled' && a.stage !== 'Contract signed')
+  const allPooled = M.activeAccounts(accounts).filter((a) => a.coverage === 'Pooled')
+  const pooled = allPooled.filter((a) => a.stage !== 'Contract signed') // programs start at kickoff
   const sends = pooled.flatMap((a) => activityFor(a, signals).filter((x) => x.kind === 'Automated email' && x.day >= -90).map((x) => ({ a, x })))
   const programs = [...new Set(sends.map((s) => s.x.title))].sort().map((title) => {
     const xs = sends.filter((s) => s.x.title === title)
@@ -80,7 +80,7 @@ export function DigitalProgramsCard() {
   return (
     <Card
       title="Digital programs (pooled accounts)"
-      sub={`Last 90 days: ${plural(sends.length, 'email')} reached ${reached} of ${plural(pooled.length, 'pooled account')} (${fmtPct(M.ratio(reached, pooled.length))}). Below: accounts that opened at least one, against those that opened none.`}
+      sub={`Last 90 days: ${plural(sends.length, 'email')} reached ${reached} of ${plural(pooled.length, 'pooled account')} past kickoff (${fmtPct(M.ratio(reached, pooled.length))})${allPooled.length > pooled.length ? `; ${allPooled.length - pooled.length} more signed, not yet kicked off` : ''}. Below: accounts that opened at least one, against those that opened none.`}
       table={{ head: ['Program', 'Sent', 'Accounts reached', 'Open rate'], rows: programs.map((p) => [p.title, p.sent, p.reached, fmtPct(p.opened)]) }}
     >
       <div className="table-wrap">
@@ -102,7 +102,6 @@ export function DigitalProgramsCard() {
                 key={r.label}
                 className="clickable"
                 tabIndex={0}
-                aria-label={`Show pooled accounts that ${r.label.toLowerCase()}`}
                 onClick={() => openList({ title: `Pooled accounts: ${r.label.toLowerCase()}`, subtitle: 'Last 90 days', accounts: r.xs })}
                 onKeyDown={(e) => (e.key === 'Enter' || e.key === ' ') && (e.preventDefault(), openList({ title: `Pooled accounts: ${r.label.toLowerCase()}`, subtitle: 'Last 90 days', accounts: r.xs }))}
               >

@@ -150,6 +150,7 @@ function Shell() {
           <span className="muted">Data as of {AS_OF.toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' })}; "today" and "in N days" count from then.</span>
         </p>
       )}
+      <UnknownPage />
       {tab !== 'about' && <FilterChips />}
 
       <main id="tabpanel" role="tabpanel" tabIndex={-1} aria-labelledby={`tab-${tab}`}>
@@ -174,5 +175,16 @@ export default function App() {
     <StateProvider>
       <Shell />
     </StateProvider>
+  )
+}
+
+/** A link to a page that does not exist (say #/risk) says so instead of silently showing Overview. */
+function UnknownPage() {
+  const { notFound } = useAppState()
+  if (!notFound) return null
+  return (
+    <p className="notice" role="status">
+      There is no page called “{notFound}”, so this is Overview. Pick a tab above.
+    </p>
   )
 }

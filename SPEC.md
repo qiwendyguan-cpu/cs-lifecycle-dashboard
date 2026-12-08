@@ -107,7 +107,7 @@ Each handoff is a record with these items, a sender, a receiver, a sent time and
 | Time to kickoff | Days from close-won to kickoff meeting | Handoff |
 | Time to value (TTV) | Days from close-won to go-live. The median is shown. | Overview, Handoff |
 | On-time go-live | % of go-lives on or before the planned date | Handoff |
-| Outcome by handoff quality | For complete vs. incomplete handoffs: median TTV, % of accounts At risk 90 days after go-live, and churn rate at first renewal (contracts are annual, so churn can only happen at renewal) | Handoff |
+| Outcome by handoff quality | For complete vs. incomplete handoffs: median TTV, % of accounts in Poor health 90 days after go-live, and churn rate at first renewal (contracts are annual, so churn can only happen at renewal) | Handoff |
 | Overdue promises | Count and ARR of accounts with a Handoff A promise past its due date | Handoff, Health |
 | License utilization | Active seats in the last 30 days ÷ licensed seats | Adoption |
 | Feature breadth | Key features used, out of 8 | Adoption |
@@ -132,7 +132,7 @@ The score is transparent: the parts are always shown, not only the total.
 | Sentiment | 10% | NPS / CSAT, call-recorder risk mentions |
 | Promises kept | 10% | Handoff A promises delivered on time |
 
-- Score bands: **Healthy ≥70 · Watch 50–69 · At risk <50**
+- Score bands: **Healthy ≥70 · Watch 50–69 · Poor <50**. "At risk" means only the ARR-at-risk flag (Poor health or a risky renewal forecast); onboarding projects behind plan are "Slipping".
 - Accounts with a missing data source are flagged "partial data" instead of being silently scored.
 - The Health tab includes a **back-test**: how often each signal was red on accounts that churned vs. accounts that renewed. This is how the weights would be adjusted each quarter.
 

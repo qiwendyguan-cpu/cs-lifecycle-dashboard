@@ -90,7 +90,7 @@ function HeadlineTiles() {
       <Tile
         label="Risk-adjusted renewals"
         value={fmtMoney(fc.riskAdjusted)}
-        foot={`${fmtPct(M.ratio(fc.riskAdjusted, fc.renewing))} of ${fmtMoney(fc.renewing)} renewing in ${M.RENEWAL_WINDOW} days`}
+        foot={`System forecast: ${fmtPct(M.ratio(fc.riskAdjusted, fc.renewing))} of ${fmtMoney(fc.renewing)} renewing in ${M.RENEWAL_WINDOW} days`}
         onClick={() => setTab('renewals')}
         hint="Open Renewals"
       />
@@ -214,7 +214,8 @@ function ManagerBody() {
 
   return (
     <>
-      {/* The team first (which CSM needs help), then their ranked work, then the largest at-risk accounts. */}
+      {/* Who needs help this week: the five most urgent items across the team, then the team, then the largest at-risk accounts. */}
+      <WorkQueue />
       <Card title="Team" sub="Book size against the coverage benchmark, health, and follow-through. Click a CSM to filter the whole dashboard to their book.">
         <div className="table-wrap">
           <table className="data">
@@ -238,7 +239,6 @@ function ManagerBody() {
                     key={b.csm}
                     className="clickable"
                     tabIndex={0}
-                    aria-label={`Filter the dashboard to ${b.csm}'s book`}
                     onClick={() => setFilters({ csm: b.csm })}
                     onKeyDown={(e) => (e.key === 'Enter' || e.key === ' ') && (e.preventDefault(), setFilters({ csm: b.csm }))}
                   >
@@ -264,7 +264,6 @@ function ManagerBody() {
           Benchmarks: about 22 accounts per high-touch CSM, 49 mid-touch, 144 pooled (industry ratio research). Orange bars marked “near limit” are above 90% of benchmark.
         </div>
       </Card>
-      <WorkQueue />
       <TopAtRisk />
       <Journey />
     </>
@@ -275,7 +274,7 @@ function ManagerBody() {
 // My book: today's worklist for one CSM (SPEC §10)
 
 function MyBook() {
-  const { accounts, signals, filters } = useAppState()
+  const { accounts, signals, filters, openList, setTab } = useAppState()
   const csm = CSMS.find((c) => c.name === filters.csm)!
   const book = M.activeAccounts(accounts)
   // Signals the CSM marked done or snoozed in the queue, or closed in the playbook, leave the count too.
@@ -291,10 +290,10 @@ function MyBook() {
   return (
     <>
       <div className="tiles">
-        <Tile label="Book ARR" value={fmtMoney(M.totalArr(book))} foot={`${plural(book.length, 'account')} · ${csm.coverage}`} />
-        <Tile label="Average health" value={avgHealth} foot={`${book.filter((a) => a.health < 50).length} under 50`} />
-        <Tile label="Open signals" value={open.length} danger={overdue.length > 0} foot={overdue.length ? `${overdue.length} past deadline` : 'None past deadline'} />
-        <Tile label="Renewing in 120 days" value={fmtMoney(M.totalArr(renewingSoon))} foot={plural(renewingSoon.length, 'account')} />
+        <Tile label="Book ARR" value={fmtMoney(M.totalArr(book))} foot={`${plural(book.length, 'account')} · ${csm.coverage}`} onClick={() => openList({ title: 'My book', subtitle: `${csm.name}'s active accounts, largest first`, accounts: book })} />
+        <Tile label="Average health" value={avgHealth} foot={`${book.filter((a) => a.health < 50).length} in Poor health (under 50)`} onClick={() => openList({ title: 'Lowest health in my book', subtitle: 'Lowest score first', keepOrder: true, accounts: [...book].sort((x, y) => x.health - y.health) })} />
+        <Tile label="Open signals" value={open.length} danger={overdue.length > 0} foot={overdue.length ? `${overdue.length} past deadline` : 'None past deadline'} onClick={() => setTab('signals')} hint="Open Risk signals" />
+        <Tile label="Renewing in 120 days" value={fmtMoney(M.totalArr(renewingSoon))} foot={plural(renewingSoon.length, 'account')} onClick={() => openList({ title: 'Renewing in 120 days', subtitle: 'Soonest first', keepOrder: true, accounts: [...renewingSoon].sort((x, y) => x.renewalDay! - y.renewalDay!) })} />
       </div>
 
       <WorkQueue csmName={csm.name} />

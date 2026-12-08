@@ -9,7 +9,7 @@ import { Card, Segmented, Select, Tile } from '../components/ui.tsx'
 import { AccountTable } from '../components/AccountTable.tsx'
 
 type Band = HealthBand | 'All' | 'Churned' | 'Flagged'
-const BAND_LABEL: Record<Band, string> = { All: 'All', Healthy: 'Healthy 70+', Watch: 'Watch 50–69', 'At risk': 'Health under 50', Flagged: 'At risk (health or forecast)', Churned: 'Churned' }
+const BAND_LABEL: Record<Band, string> = { All: 'All', Healthy: 'Healthy 70+', Watch: 'Watch 50–69', Poor: 'Poor health (under 50)', Flagged: 'At risk (health or forecast)', Churned: 'Churned' }
 const STAGES: Stage[] = ['Contract signed', 'Onboarding', 'Adopting', 'Mature', 'Renewal window', 'Churned']
 
 export function AccountsView() {
@@ -49,7 +49,7 @@ export function AccountsView() {
     <div className="stack">
       {/* The same headline numbers, with the same names, as elsewhere; each one sets the table filter. */}
       <div className="tiles">
-        <Tile label="Customers" value={live.length} foot={`${fmtMoney(M.totalArr(live))} ARR · ${M.liveAccounts(accounts).length} live, the rest onboarding`} />
+        <Tile label="Active ARR" value={fmtMoney(M.totalArr(live))} foot={`${plural(live.length, 'customer')}: ${M.liveAccounts(accounts).length} live, ${live.length - M.liveAccounts(accounts).length} onboarding`} />
         <Tile label="ARR at risk" value={fmtMoney(M.totalArr(atRisk))} foot={`${plural(atRisk.length, 'account')} · health under 50 or forecast at risk`} onClick={() => { setBand('Flagged'); setStage('All') }} hint="Filter the table to these accounts" />
         <Tile label="Renewing in 120 days" value={fmtMoney(M.totalArr(renewing))} foot={plural(renewing.length, 'account')} onClick={() => { setBand('All'); setStage('Renewal window') }} hint="Filter the table to these accounts" />
         <Tile label="Churned (all time)" value={accounts.filter((a) => a.stage === 'Churned').length} foot="Kept here for retention math" onClick={() => { setBand('Churned'); setStage('All') }} hint="Filter the table to these accounts" />
@@ -71,7 +71,7 @@ export function AccountsView() {
           label="Show"
           value={band}
           onChange={setBand}
-          options={(['All', 'Flagged', 'Healthy', 'Watch', 'At risk', 'Churned'] as Band[]).map((b) => ({ value: b, label: BAND_LABEL[b] }))}
+          options={(['All', 'Flagged', 'Healthy', 'Watch', 'Poor', 'Churned'] as Band[]).map((b) => ({ value: b, label: BAND_LABEL[b] }))}
         />
         <Select<Stage | 'All'>
           label="Stage"

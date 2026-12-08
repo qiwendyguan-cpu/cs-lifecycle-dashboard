@@ -63,11 +63,11 @@ const METRICS: [string, string][] = [
   ['Time to kickoff', 'Days from contract signature to the kickoff meeting.'],
   ['Time to value (TTV)', 'Days from contract signature to go-live (first workflow running in production). The median is shown.'],
   ['On-time go-live', 'Share of go-lives on or before the planned date.'],
-  ['At risk 90 days after go-live', 'Share of accounts with health under 50 ninety days after go-live. The early read on handoff quality, since contracts are annual.'],
+  ['Poor health 90 days after go-live', 'Share of accounts with health under 50 (Poor) ninety days after go-live. The early read on handoff quality, since contracts are annual.'],
   ['License utilization', 'Seats active in the last 30 days ÷ seats purchased.'],
   ['Answered on time', 'Share of risk signals answered within their deadline.'],
   ['Save rate', 'Closed save actions where the account was still active and healthy 60 days later ÷ all closed save actions.'],
-  ['Risk-adjusted renewals', 'ARR renewing in the next 120 days × forecast weight: Committed 95%, Likely 80%, At risk 50%, Churn expected 10%.'],
+  ['Risk-adjusted renewals', 'ARR renewing in the next 120 days × forecast weight: Committed 95%, Likely 80%, At risk 50%, Churn expected 10%. Uses the system forecast; the CSM call sits beside it on Renewals.'],
   ['Expansion pipeline', 'Open expansion opportunities on active accounts, by stage and by who found them.'],
 ]
 
@@ -101,7 +101,7 @@ const GLOSSARY: [string, string][] = [
   ['Champion', 'The day-to-day advocate at the customer. An exec sponsor is the senior budget owner.'],
   ['Multi-threading', 'Building relationships with several people at an account, so one departure doesn’t put it at risk.'],
   ['Coverage model', 'High-touch (about 10 Enterprise accounts per CSM), mid-touch (about 30) or pooled (one CSM and automated outreach for 100+ small accounts).'],
-  ['Health band', 'Healthy 70+, Watch 50–69, At risk under 50.'],
+  ['Health band', 'Healthy 70+, Watch 50–69, Poor under 50. An account is "at risk" when its health is Poor or its renewal forecast is at risk or churn expected.'],
   ['T-120 … T-30', 'Renewal checkpoints, counted in days before the renewal date.'],
   ['Detractor', 'A customer who answered 0–6 on the 0–10 NPS question.'],
 ]
@@ -211,7 +211,7 @@ export function AboutView() {
               head={['Part', 'Weight', 'Based on']}
               rows={(Object.keys(HEALTH_WEIGHTS) as (keyof HealthParts)[]).map((k) => [HEALTH_PART_LABELS[k], `${Math.round(HEALTH_WEIGHTS[k] * 100)}%`, PART_SIGNALS[k]])}
             />
-            <p className="small muted" style={{ marginTop: 8 }}>Bands: Healthy 70+, Watch 50–69, At risk under 50. Weights would be revisited each quarter using the back-test on the Health tab.</p>
+            <p className="small muted" style={{ marginTop: 8 }}>Bands: Healthy 70+, Watch 50–69, Poor under 50. An account is "at risk" when its health is Poor or its renewal forecast is at risk or churn expected. Weights would be revisited each quarter using the back-test on the Health tab.</p>
           </Ref>
           <Ref title="Risk signal rules">
             <SimpleTable head={['Signal', 'Raised when', 'Owner', 'Answer within', 'Action']} rows={SIGNAL_RULES.map((r) => [r.type, TRIGGERS[r.type], r.owner, `${r.hours} hours`, r.action])} />

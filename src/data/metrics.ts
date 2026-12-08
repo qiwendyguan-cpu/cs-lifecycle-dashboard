@@ -59,6 +59,12 @@ export const totalArr = (accts: Account[]) => sum(accts.map((a) => a.arr))
 // ---------- risk ----------
 export const isAtRisk = (a: Account) =>
   a.stage !== 'Churned' && (a.health < 50 || a.forecast === 'At risk' || a.forecast === 'Churn expected')
+/** Why an account counts as at risk, as a short pill label: "At risk · health", "At risk · forecast" or both. */
+export const riskReason = (a: Account) => {
+  const h = a.health < 50
+  const f = a.forecast === 'At risk' || a.forecast === 'Churn expected'
+  return `At risk · ${h && f ? 'health and forecast' : h ? 'health' : 'forecast'}`
+}
 export const arrAtRisk = (accts: Account[]) => sum(accts.filter(isAtRisk).map((a) => a.arr))
 
 // ---------- handoffs ----------
@@ -194,7 +200,7 @@ export const featureBreadth = (a: Account) => a.features.filter(Boolean).length
 export function healthTrend(accts: Account[]) {
   const live = activeAccounts(accts)
   return WEEK_LABELS.map((week, w) => {
-    const row = { week, Healthy: 0, Watch: 0, 'At risk': 0 }
+    const row = { week, Healthy: 0, Watch: 0, Poor: 0 }
     for (const a of live) row[healthBand(a.healthWeekly[w])]++
     return row
   })

@@ -7,7 +7,7 @@ import { useLocalState } from '../localState.ts'
 import { Pill, Segmented, healthTone } from './ui.tsx'
 
 type ReadChoice = CsmRead | 'Not set'
-const READ_BAND: Record<CsmRead, string> = { Healthy: 'Healthy', Concerned: 'Watch', 'At risk': 'At risk' }
+const READ_BAND: Record<CsmRead, string> = { Healthy: 'Healthy', Concerned: 'Watch', 'At risk': 'Poor' }
 
 export function HealthWhy({ a }: { a: Account }) {
   const d = healthChange4w(a)

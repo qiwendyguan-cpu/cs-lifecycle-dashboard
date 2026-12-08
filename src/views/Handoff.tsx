@@ -135,7 +135,7 @@ function OutcomeCard() {
         rows={[
           ['Accounts', o.complete.accounts, o.incomplete.accounts],
           ['Median time to value', `${o.complete.medianTtv} days`, `${o.incomplete.medianTtv} days`],
-          ['At risk 90 days after go-live', fmtPct(o.complete.atRiskAt90), fmtPct(o.incomplete.atRiskAt90)],
+          ['Poor health 90 days after go-live', fmtPct(o.complete.atRiskAt90), fmtPct(o.incomplete.atRiskAt90)],
           ['Churn at first renewal', churnCell(o.complete), churnCell(o.incomplete)],
         ]}
       />
@@ -147,7 +147,7 @@ function OutcomeCard() {
           className="link-btn"
           onClick={() =>
             openList({
-              title: 'At risk 90 days after go-live, incomplete handoff',
+              title: 'Poor health 90 days after go-live, incomplete handoff',
               subtitle: 'Health under 50 at day 90 after go-live',
               accounts: accounts.filter((a) => !isComplete(a) && a.healthAt90 !== null && a.healthAt90 < 50),
               note: (a) => `Health at day 90: ${a.healthAt90}`,
@@ -182,7 +182,6 @@ function SenderCard() {
                 className="clickable"
                 tabIndex={0}
                 onClick={() => openSender(r.sender)}
-                aria-label={`Incomplete handoffs from ${r.sender}`}
                 onKeyDown={(e) => (e.key === 'Enter' || e.key === ' ') && (e.preventDefault(), openSender(r.sender))}
               >
                 <td>
@@ -212,23 +211,23 @@ function SenderCard() {
   }
 }
 
-const ONB_TONE: Record<Account['onboarding']['status'], Tone> = { 'On track': 'good', 'At risk': 'warning', Stalled: 'critical', Live: 'neutral' }
+const ONB_TONE: Record<Account['onboarding']['status'], Tone> = { 'On track': 'good', Slipping: 'warning', Stalled: 'critical', Live: 'neutral' }
 
 function OnboardingProjects() {
   const { accounts, openAccount } = useAppState()
-  const order = { Stalled: 0, 'At risk': 1, 'On track': 2, Live: 3 }
+  const order = { Stalled: 0, Slipping: 1, 'On track': 2, Live: 3 }
   const live = accounts
     .filter((a) => a.stage === 'Onboarding' || a.stage === 'Contract signed')
     .sort((a, b) => order[a.onboarding.status] - order[b.onboarding.status] || b.arr - a.arr)
   const stalled = live.filter((a) => a.onboarding.status === 'Stalled').length
   // Problems first: on-track projects stay one click away.
   const [showAll, setShowAll] = useState(false)
-  const problems = live.filter((a) => a.onboarding.status === 'Stalled' || a.onboarding.status === 'At risk')
+  const problems = live.filter((a) => a.onboarding.status === 'Stalled' || a.onboarding.status === 'Slipping')
   const rows = showAll ? live : problems
   return (
     <Card
       title="Onboarding projects in flight"
-      sub={`${plural(live.length, 'project')} (${live.filter((a) => a.stage === 'Contract signed').length} signed, not yet kicked off): ${stalled} stalled, ${problems.length - stalled} at risk${showAll ? '' : ', shown below'}. Stalled: no integration live 30 days after kickoff (Enterprise) or 14 days (others), or a milestone 14+ days late. At risk: behind plan, not yet stalled.`}
+      sub={`${plural(live.length, 'project')} (${live.filter((a) => a.stage === 'Contract signed').length} signed, not yet kicked off): ${stalled} stalled, ${problems.length - stalled} slipping${showAll ? '' : ', shown below'}. Stalled: no integration live 30 days after kickoff (Enterprise) or 14 days (others), or a milestone 14+ days late. Slipping: behind plan, not yet stalled.`}
     >
       {rows.length === 0 ? (
         <div className="empty">{live.length ? 'No stalled or at-risk projects.' : 'No onboarding projects for this filter.'}</div>
@@ -250,7 +249,6 @@ function OnboardingProjects() {
                     className="clickable"
                     tabIndex={0}
                     onClick={() => openAccount(a.id)}
-                    aria-label={`Open ${a.name}`}
                     onKeyDown={(e) => (e.key === 'Enter' || e.key === ' ') && (e.preventDefault(), openAccount(a.id))}
                   >
                     <td>
@@ -273,7 +271,7 @@ function OnboardingProjects() {
       )}
       {live.length > problems.length && (
         <button className="link-btn" style={{ marginTop: 8 }} onClick={() => setShowAll((x) => !x)} aria-expanded={showAll}>
-          {showAll ? 'Show only stalled and at risk' : `Show all ${live.length}, including ${live.length - problems.length} on track`}
+          {showAll ? 'Show only stalled and slipping' : `Show all ${live.length}, including ${live.length - problems.length} on track`}
         </button>
       )}
     </Card>

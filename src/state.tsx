@@ -32,7 +32,7 @@ export interface Filters {
 const DEFAULTS: Filters = { persona: 'manager', segment: 'All', region: 'All', csm: 'All', period: 90 }
 export const DEFAULT_CSM = CSMS[0].name
 
-function readHash(): { tab: TabId; filters: Filters } {
+function readHash(): { tab: TabId; filters: Filters; missing: string | null } {
   const raw = window.location.hash.replace(/^#\/?/, '')
   const [path, query = ''] = raw.split('?')
   const p = new URLSearchParams(query)
@@ -43,6 +43,7 @@ function readHash(): { tab: TabId; filters: Filters } {
   if (csm !== 'All' && !CSMS.some((c) => c.name === csm)) csm = 'All'
   if (persona === 'csm' && csm === 'All') csm = DEFAULT_CSM
   return {
+    missing: path && !TABS.some((t) => t.id === path) ? path : null,
     tab,
     filters: {
       persona,
@@ -83,6 +84,8 @@ interface Ctx {
   openAccount: (id: string) => void
   back: () => void
   closeDrawer: () => void
+  /** A hash route that matched no tab (say #/risk); Overview shows with a note. Cleared on the next tab change. */
+  notFound: string | null
 }
 const StateContext = createContext<Ctx | null>(null)
 
@@ -91,6 +94,7 @@ export function StateProvider({ children }: { children: ReactNode }) {
   const [tab, setTabState] = useState<TabId>(initial.tab)
   const [filters, setFiltersState] = useState<Filters>(initial.filters)
   const [drawer, setDrawer] = useState<DrawerView[]>([])
+  const [notFound, setNotFound] = useState<string | null>(initial.missing)
 
   useEffect(() => writeHash(tab, filters), [tab, filters])
   useEffect(() => {
@@ -99,6 +103,7 @@ export function StateProvider({ children }: { children: ReactNode }) {
       setTabState(h.tab)
       setFiltersState(h.filters)
       setDrawer([])
+      setNotFound(h.missing)
     }
     window.addEventListener('hashchange', onHash)
     return () => window.removeEventListener('hashchange', onHash)
@@ -115,6 +120,7 @@ export function StateProvider({ children }: { children: ReactNode }) {
   }, [])
   const setTab = useCallback((t: TabId) => {
     setTabState(t)
+    setNotFound(null)
     setDrawer([])
     window.scrollTo({ top: 0 })
   }, [])
@@ -146,6 +152,7 @@ export function StateProvider({ children }: { children: ReactNode }) {
     openAccount: (id) => setDrawer((d) => [...d, { kind: 'account', id }]),
     back: () => setDrawer((d) => d.slice(0, -1)),
     closeDrawer: () => setDrawer([]),
+    notFound,
   }
   return <StateContext.Provider value={value}>{children}</StateContext.Provider>
 }

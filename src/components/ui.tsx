@@ -50,7 +50,7 @@ export function Tile({
     <>
       <span className="tile-label">
         {label}
-        {onClick && <span className="tile-more" aria-hidden="true">{hint?.startsWith('Filter') ? 'Filter table ›' : 'Details ›'}</span>}
+        {onClick && <span className="tile-more" aria-hidden="true">Details ›</span>}
       </span>
       <span className={`tile-value num${danger ? ' danger' : ''}`}>{value}</span>
       {foot && <span className="tile-foot">{foot}</span>}

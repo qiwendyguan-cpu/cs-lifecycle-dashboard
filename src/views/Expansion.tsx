@@ -56,7 +56,7 @@ export function ExpansionView() {
 
       <Card
         title="ARR bridge, last 12 months"
-        sub="Starting ARR, plus new logos and expansion, minus contraction and churn"
+        sub="Starting ARR, plus new logos and expansion, minus contraction and churn. Each step is rounded, so shown steps can differ from the total by $0.1M."
         table={{
           head: ['Step', 'ARR'],
           rows: [

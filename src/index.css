@@ -293,7 +293,9 @@ details.ref p { font-size: 13px; line-height: 1.6; max-width: 80ch; }
 @media (max-width: 560px) {
   .queue-item { grid-template-columns: 1fr; gap: 6px; }
   .queue-rank { display: none; }
-  .queue-side { flex-direction: row; justify-content: space-between; align-items: center; }
+  .queue-side { flex-direction: row; flex-wrap: wrap; justify-content: space-between; align-items: center; }
+  .queue-actions { width: 100%; }
+  .queue-actions .btn, .queue-actions .select { flex: 1 1 0; min-width: 0; }
 }
 
 /* ---------- account activity (panel) ---------- */
@@ -379,3 +381,7 @@ details.ref p { font-size: 13px; line-height: 1.6; max-width: 80ch; }
 .toast button { border: 0; background: none; color: inherit; font: inherit; font-weight: 600; text-decoration: underline; cursor: pointer; min-height: 24px; }
 .add-task { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; padding: 10px 0 12px; border-bottom: 0.5px solid var(--border); margin-bottom: 8px; }
 .add-task .input-sm { font-size: 13px; padding: 4px 8px; flex: 1 1 240px; min-width: 0; }
+/* rows that open something: underline the name on hover, and a full focus ring inside the row */
+table.data tr.clickable:hover .acct-name { text-decoration: underline; }
+table.data tr.clickable:focus-visible { outline: 2px solid var(--series-1); outline-offset: -2px; }
+.notice { background: var(--accent-bg); color: var(--text); border-radius: var(--radius); padding: 8px 12px; margin: 0 0 12px; font-size: 13px; }
