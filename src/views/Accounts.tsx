@@ -49,7 +49,7 @@ export function AccountsView() {
     <div className="stack">
       {/* The same headline numbers, with the same names, as elsewhere; each one sets the table filter. */}
       <div className="tiles">
-        <Tile label="Live accounts" value={live.length} foot={`${fmtMoney(M.totalArr(live))} ARR`} />
+        <Tile label="Customers" value={live.length} foot={`${fmtMoney(M.totalArr(live))} ARR · ${M.liveAccounts(accounts).length} live, the rest onboarding`} />
         <Tile label="ARR at risk" value={fmtMoney(M.totalArr(atRisk))} foot={`${plural(atRisk.length, 'account')} · health under 50 or forecast at risk`} onClick={() => { setBand('Flagged'); setStage('All') }} hint="Filter the table to these accounts" />
         <Tile label="Renewing in 120 days" value={fmtMoney(M.totalArr(renewing))} foot={plural(renewing.length, 'account')} onClick={() => { setBand('All'); setStage('Renewal window') }} hint="Filter the table to these accounts" />
         <Tile label="Churned (all time)" value={accounts.filter((a) => a.stage === 'Churned').length} foot="Kept here for retention math" onClick={() => { setBand('Churned'); setStage('All') }} hint="Filter the table to these accounts" />

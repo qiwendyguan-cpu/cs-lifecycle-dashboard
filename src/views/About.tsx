@@ -4,6 +4,7 @@ import { ACCOUNTS, AS_OF, CSMS, HEALTH_PART_LABELS, HEALTH_WEIGHTS, SIGNAL_RULES
 import * as M from '../data/metrics.ts'
 import { useAppState, type TabId } from '../state.tsx'
 import { fmtMoney } from '../format.ts'
+import { SOURCES as DATA_SOURCES, fmtAgo, isLate } from '../data/sources.ts'
 import type { ReactNode } from 'react'
 import { Card, SimpleTable } from '../components/ui.tsx'
 
@@ -217,6 +218,13 @@ export function AboutView() {
           </Ref>
           <Ref title="Glossary">
             <SimpleTable head={['Term', 'Meaning']} rows={GLOSSARY} />
+          </Ref>
+          <Ref title="Data freshness by source">
+            <SimpleTable
+              head={['Source', 'Typical tool', 'Last sync', 'Expected every', 'Status', 'Feeds']}
+              rows={DATA_SOURCES.map((s) => [s.name, s.system, fmtAgo(s.lastSyncHours), `${s.expectedHours} hours`, isLate(s) ? 'Late' : 'On time', s.feeds])}
+            />
+            <p className="small muted" style={{ marginTop: 8 }}>Times count back from the as-of date and are simulated. A late source would flag every view it feeds.</p>
           </Ref>
           <Ref title="About the data">
             <p>

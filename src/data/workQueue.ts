@@ -5,7 +5,7 @@
 import { CSMS, type Account, type Csm, type Signal } from './generate.ts'
 import { healthChange4w, median } from './metrics.ts'
 
-export type WorkKind = 'Risk signal' | 'Handoff' | 'Renewal' | 'Health drop' | 'Outreach'
+export type WorkKind = 'Risk signal' | 'Handoff' | 'Renewal' | 'Health drop' | 'Outreach' | 'Task'
 
 export interface WorkItem {
   id: string // stable across visits, so Done and Snooze survive a reload
@@ -21,8 +21,10 @@ export interface WorkItem {
 /** `contacted`: accounts with a call, email or meeting the CSM logged in this browser, so no check-in is due. */
 export function buildWorkQueue(book: Account[], signals: Signal[], csmName: string, touchLimit: number, contacted: Set<string> = new Set()): WorkItem[] {
   const medArr = median(book.map((a) => a.arr)) || 1
-  // Account size nudges the order by at most ±15 points; it never lifts a due-soon task above an overdue one.
-  const arrBoost = (a: Account) => Math.max(-15, Math.min(15, 10 * Math.log2(a.arr / medArr)))
+  // Value at risk: account size moves an item by up to ±20, and an account that is already at risk
+  // (health under 50, or a renewal forecast at risk or churn expected) adds up to +20, so the worst
+  // accounts rise without lifting a due-soon task above a long-overdue one.
+  const boost = (a: Account) => valueBoost(a, medArr)
   const byId = new Map(book.map((a) => [a.id, a]))
   const items: Omit<WorkItem, 'score'>[] = []
 
@@ -30,7 +32,10 @@ export function buildWorkQueue(book: Account[], signals: Signal[], csmName: stri
     if (s.status !== 'Open' || !byId.has(s.accountId)) continue
     // The longer it has been overdue, the higher it ranks (up to +30), so a month-old miss beats yesterday's.
     const urgency = s.dueDay < 0 ? 100 + Math.min(30, Math.round(-s.dueDay)) : s.dueDay <= 1 ? 85 : 65
-    items.push({ id: `sig:${s.id}`, accountId: s.accountId, kind: 'Risk signal', title: s.type, why: s.action, dueDay: s.dueDay, urgency })
+    // Signals owned by another role (AE, onboarding) still land with the CSM, who chases the owner.
+    const acct = byId.get(s.accountId)!
+    const why = s.owner === acct.csm ? s.action : `${s.action} · owner ${s.owner}, you follow up`
+    items.push({ id: `sig:${s.id}`, accountId: s.accountId, kind: 'Risk signal', title: s.type, why, dueDay: s.dueDay, urgency })
   }
 
   for (const a of book) {
@@ -60,8 +65,9 @@ export function buildWorkQueue(book: Account[], signals: Signal[], csmName: stri
       })
     }
 
-    // A renewal forecast as at risk is work even if no checkpoint is due yet (CSM judge, baseline).
-    if (!due.length && a.renewalDay !== null && a.renewalDay <= 120 && (a.forecast === 'Churn expected' || a.forecast === 'At risk')) {
+    // A renewal forecast as at risk is work even if no checkpoint is due yet (CSM judge, baseline);
+    // churn expected shows up to 180 days out, since a save plan needs the time.
+    if (!due.length && a.renewalDay !== null && ((a.renewalDay <= 120 && a.forecast === 'At risk') || (a.renewalDay <= 180 && a.forecast === 'Churn expected'))) {
       const churn = a.forecast === 'Churn expected'
       items.push({
         id: `fc:${a.id}`, accountId: a.id, kind: 'Renewal',
@@ -83,15 +89,16 @@ export function buildWorkQueue(book: Account[], signals: Signal[], csmName: stri
 
     if (a.lastTouchDays > touchLimit && !contacted.has(a.id)) {
       items.push({
-        id: `touch:${a.id}`, accountId: a.id, kind: 'Outreach', title: 'Check in: no CSM contact',
+        id: `touch:${a.id}`, accountId: a.id, kind: 'Outreach', title: `Check in: no CSM contact for ${a.lastTouchDays} days`,
         why: `Last contact ${a.lastTouchDays} days ago (target: every ${touchLimit})`,
-        dueDay: touchLimit - a.lastTouchDays, urgency: Math.min(60, 35 + (a.lastTouchDays - touchLimit)),
+        // A contact target, not a deadline: no due date, so it never reads as overdue work.
+        dueDay: null, urgency: Math.min(60, 35 + (a.lastTouchDays - touchLimit)),
       })
     }
   }
 
   return items
-    .map((i) => ({ ...i, score: i.urgency + arrBoost(byId.get(i.accountId)!) }))
+    .map((i) => ({ ...i, score: i.urgency + boost(byId.get(i.accountId)!) }))
     .sort((x, y) => y.score - x.score)
 }
 
@@ -109,4 +116,38 @@ export function teamQueue(accounts: Account[], signals: Signal[], contacted: Set
       return { ...i, owner: to ?? c.name, assignedFrom: to && to !== c.name ? c.name : null }
     }),
   ).sort((x, y) => y.score - x.score)
+}
+
+/** A task the CSM (or manager) added by hand: a follow-up the data can't see, like "send the ROI deck". */
+export interface CustomTask {
+  id: string
+  accountId: string
+  title: string
+  owner: string
+  createdAt: number // ms
+  dueInDays: number // days from creation
+}
+
+const DAY_MS = 86_400_000
+
+/** Custom tasks as queue items, ranked on the same scale as everything else (urgency + account value). */
+export function taskItems(tasks: CustomTask[], accounts: Account[], now: number): TeamItem[] {
+  const byId = new Map(accounts.map((a) => [a.id, a]))
+  return tasks.flatMap((t) => {
+    const a = byId.get(t.accountId)
+    if (!a) return []
+    const book = accounts.filter((x) => x.csm === a.csm && x.stage !== 'Churned')
+    const medArr = median(book.map((x) => x.arr)) || 1
+    const dueDay = t.dueInDays - (now - t.createdAt) / DAY_MS
+    const urgency = dueDay < 0 ? 100 + Math.min(30, Math.round(-dueDay)) : dueDay <= 1 ? 85 : 60
+    const boost = valueBoost(a, medArr)
+    return [{ id: `task:${t.id}`, accountId: a.id, kind: 'Task' as const, title: t.title, why: 'Added by hand', dueDay, urgency, score: urgency + boost, owner: t.owner, assignedFrom: null }]
+  })
+}
+
+/** Account size moves an item by up to ±20 (against the median of the CSM's book), and an account already
+ *  at risk (health under 50, or a renewal forecast at risk or churn expected) adds up to +20. */
+export function valueBoost(a: Account, medArr: number) {
+  const size = Math.max(-20, Math.min(20, 12 * Math.log2(a.arr / medArr)))
+  return size + (a.health < 50 ? 8 : 0) + (a.forecast === 'Churn expected' ? 12 : a.forecast === 'At risk' ? 6 : 0)
 }

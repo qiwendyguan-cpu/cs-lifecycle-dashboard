@@ -37,7 +37,7 @@ export function SignalsView() {
           foot={`On ${plural(new Set(open.map((s) => s.accountId)).size, 'account')}`}
           onClick={() => openList({ title: 'Accounts with open signals', subtitle: 'Not yet answered', accounts: accountsOf(open), note: (a) => noteFor(a.id, open) })}
         />
-        <Tile label="Answered on time" value={fmtPct(winStats.onTime)} foot={`Signals raised in the last ${p} days`} />
+        <Tile label="Answered on time" value={fmtPct(winStats.onTime)} foot={`Signals raised in the last ${p} days (the chart below covers 12 months)`} />
         <Tile label="Save rate" value={fmtPct(stats.saveRate)} foot="Save actions closed in 12 months" />
       </div>
 

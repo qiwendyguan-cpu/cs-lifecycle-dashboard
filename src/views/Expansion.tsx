@@ -39,7 +39,7 @@ export function ExpansionView() {
         <Tile
           label="Closing in 90 days"
           value={fmtMoney(M.sum(closing.map((o) => o.amount)))}
-          foot={`${plural(closing.length, 'opportunity', 'opportunities')} expected to close; ${capNoOpp.length} near-cap accounts have none open`}
+          foot={`${plural(closing.length, 'opportunity', 'opportunities')} expected to close; ${capNoOpp.length ? `${plural(capNoOpp.length, 'near-cap account')} with no opportunity yet` : 'every near-cap account has one'}`}
           onClick={() => openList({ title: 'Expansion closing in 90 days', subtitle: 'Open opportunities by expected close date', accounts: [...new Set(closing.map((o) => o.accountId))].map((id) => live.find((a) => a.id === id)!).filter(Boolean), note: oppNote })}
         />
       </div>

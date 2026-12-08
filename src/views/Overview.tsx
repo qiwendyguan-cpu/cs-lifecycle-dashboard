@@ -214,10 +214,7 @@ function ManagerBody() {
 
   return (
     <>
-      {/* The team's ranked work first (who needs help this week), then the largest at-risk accounts and the team. */}
-      <WorkQueue />
-      <TopAtRisk />
-
+      {/* The team first (which CSM needs help), then their ranked work, then the largest at-risk accounts. */}
       <Card title="Team" sub="Book size against the coverage benchmark, health, and follow-through. Click a CSM to filter the whole dashboard to their book.">
         <div className="table-wrap">
           <table className="data">
@@ -267,6 +264,8 @@ function ManagerBody() {
           Benchmarks: about 22 accounts per high-touch CSM, 49 mid-touch, 144 pooled (industry ratio research). Orange bars marked “near limit” are above 90% of benchmark.
         </div>
       </Card>
+      <WorkQueue />
+      <TopAtRisk />
       <Journey />
     </>
   )

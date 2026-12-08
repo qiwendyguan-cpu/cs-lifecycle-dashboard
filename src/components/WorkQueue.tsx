@@ -3,19 +3,56 @@
 // done, snoozed or reassigned to another CSM. Those choices live in this browser only (see localState.ts).
 import { useEffect, useState } from 'react'
 import { ACCOUNTS, CSMS, SIGNALS } from '../data/generate.ts'
-import { teamQueue, type TeamItem, type WorkKind } from '../data/workQueue.ts'
+import { taskItems, teamQueue, type CustomTask, type TeamItem, type WorkKind } from '../data/workQueue.ts'
 import { ACCOUNT_BY_ID, useAppState } from '../state.tsx'
 import { useLocalState } from '../localState.ts'
 import { fmtMoney, fmtRelDays, plural } from '../format.ts'
-import { Card, Pill, Segmented } from './ui.tsx'
+import { Card, Pill, Segmented, type Tone } from './ui.tsx'
 import { playProgress, usePlays } from './Playbook.tsx'
 import { TOUCHES_KEY, type Touches } from './AccountActivity.tsx'
+import { SIGNAL_TONE } from './signals.tsx'
 
 type Mark = { status: 'done' | 'snoozed'; until?: number; at: number }
 type Filter = 'All' | WorkKind
 const DAY_MS = 86_400_000
-const KIND_TONE = { 'Risk signal': 'critical', Handoff: 'accent', Renewal: 'warning', 'Health drop': 'serious', Outreach: 'neutral' } as const
+const KIND_TONE: Record<WorkKind, Tone> = { 'Risk signal': 'critical', Handoff: 'accent', Renewal: 'warning', 'Health drop': 'serious', Outreach: 'neutral', Task: 'accent' }
 const REASSIGN_KEY = 'reassigned'
+export const TASKS_KEY = 'my-tasks'
+const DUE_OPTIONS = [
+  { days: 0, label: 'Today' },
+  { days: 3, label: 'In 3 days' },
+  { days: 7, label: 'In a week' },
+  { days: 14, label: 'In 2 weeks' },
+]
+
+/** Inline form: add a follow-up the data can't see. Saved in this browser only. */
+function AddTask({ csmName, onAdd }: { csmName?: string; onAdd: (t: CustomTask) => void }) {
+  const { accounts } = useAppState()
+  const book = accounts.filter((a) => a.stage !== 'Churned' && (!csmName || a.csm === csmName)).sort((x, y) => x.name.localeCompare(y.name))
+  const [accountId, setAccountId] = useState('')
+  const [title, setTitle] = useState('')
+  const [due, setDue] = useState(3)
+  const submit = (e: React.FormEvent) => {
+    e.preventDefault()
+    const a = ACCOUNT_BY_ID.get(accountId)
+    if (!a || !title.trim()) return
+    onAdd({ id: `${Date.now().toString(36)}`, accountId: a.id, title: title.trim(), owner: csmName ?? a.csm, createdAt: Date.now(), dueInDays: due })
+    setTitle('')
+  }
+  return (
+    <form className="add-task" onSubmit={submit}>
+      <select className="select select-sm" aria-label="Account" value={accountId} onChange={(e) => setAccountId(e.target.value)} required>
+        <option value="">Account…</option>
+        {book.map((a) => <option key={a.id} value={a.id}>{a.name}</option>)}
+      </select>
+      <input className="input input-sm" aria-label="Task" placeholder="e.g. Send the ROI summary to the sponsor" value={title} onChange={(e) => setTitle(e.target.value)} required />
+      <select className="select select-sm" aria-label="Due" value={due} onChange={(e) => setDue(Number(e.target.value))}>
+        {DUE_OPTIONS.map((o) => <option key={o.days} value={o.days}>{o.label}</option>)}
+      </select>
+      <button className="btn" type="submit">Add task</button>
+    </form>
+  )
+}
 
 function dueText(i: TeamItem): { text: string; overdue: boolean } | null {
   if (i.dueDay === null) return null
@@ -48,13 +85,18 @@ export function WorkQueue({ csmName }: { csmName?: string }) {
     const who = csmName ?? (filters.csm === 'All' ? null : filters.csm)
     return (!who || i.owner === who) && (filters.segment === 'All' || a.segment === filters.segment) && (filters.region === 'All' || a.region === filters.region)
   }
-  const all = teamQueue(ACCOUNTS, SIGNALS, new Set(Object.keys(touches)), reassigned)
+  const [tasks, setTasks] = useLocalState<CustomTask[]>(TASKS_KEY, [])
+  const [adding, setAdding] = useState(false)
+  // Signals wear the same pill as on the Risk signals tab (their type); the line under it is the next step.
+  const all: (TeamItem & { pill: string; tone: Tone })[] = [...teamQueue(ACCOUNTS, SIGNALS, new Set(Object.keys(touches)), reassigned), ...taskItems(tasks, ACCOUNTS, now)]
+    .sort((x, y) => y.score - x.score)
     .filter(inFilters)
     .map((i) => {
       const s = i.kind === 'Risk signal' ? signalById.get(i.id.slice(4)) : undefined
-      if (!s) return i
+      if (!s) return { ...i, pill: i.kind, tone: KIND_TONE[i.kind] }
       const p = playProgress(s, plays)
-      return { ...i, why: `Playbook: ${s.action.toLowerCase()} · ${p.done} of ${p.total} steps done` }
+      const owner = s.owner === ACCOUNT_BY_ID.get(s.accountId)?.csm ? '' : ` · owner ${s.owner}, you follow up`
+      return { ...i, pill: s.type, tone: SIGNAL_TONE[s.type], title: s.action, why: `Playbook ${p.done} of ${p.total} steps done${owner}` }
     })
   const isCleared = (i: TeamItem) => {
     if (outcomeOf(i)) return true
@@ -120,10 +162,17 @@ export function WorkQueue({ csmName }: { csmName?: string }) {
             { value: 'Renewal', label: `Renewals ${count('Renewal')}` },
             { value: 'Health drop', label: `Drops ${count('Health drop')}` },
             { value: 'Outreach', label: `Outreach ${count('Outreach')}` },
+            ...(count('Task') ? [{ value: 'Task' as const, label: `Tasks ${count('Task')}` }] : []),
           ]}
         />
       }
     >
+      {adding && (
+        <AddTask
+          csmName={csmName ?? (filters.csm === 'All' ? undefined : filters.csm)}
+          onAdd={(t) => { setTasks((prev) => [...prev, t]); setToast({ undo: () => setTasks((prev) => prev.filter((x) => x.id !== t.id)), text: `Task added: ${t.title}` }) }}
+        />
+      )}
       {rows.length === 0 ? (
         <div className="empty">{open.length ? 'Nothing of this type right now.' : 'All clear. Nothing needs attention right now.'}</div>
       ) : (
@@ -136,7 +185,7 @@ export function WorkQueue({ csmName }: { csmName?: string }) {
                 <span className="queue-rank num" aria-hidden="true">{n + 1}</span>
                 <button className="queue-main" onClick={() => openAccount(a.id)} aria-label={`${i.title}, ${a.name}. Open the account.`}>
                   <span className="queue-line">
-                    <Pill tone={KIND_TONE[i.kind]} dot={false}>{i.kind}</Pill>
+                    <Pill tone={i.tone} dot={false}>{i.pill}</Pill>
                     <span className="acct-name">{a.name}</span>
                     <span className="acct-sub">{fmtMoney(a.arr)} · health {a.health}</span>
                   </span>
@@ -167,9 +216,10 @@ export function WorkQueue({ csmName }: { csmName?: string }) {
         </ol>
       )}
       <div className="small muted" style={{ marginTop: 8 }}>
-        Priority = urgency (overdue work starts at 100 and rises the longer it waits; due soon 85; the rest lower) plus up to ±15 for account size. Done, snoozed and reassigned items are saved in this browser only.
+        Priority = urgency (overdue work starts at 100 and rises the longer it waits; due soon 85; the rest lower) plus account value (up to ±20 for size against the book median, up to +20 when health is under 50 or the renewal is at risk). Tasks you add, and done, snoozed and reassigned items, are saved in this browser only.
       </div>
       <div className="queue-foot">
+        <button className="link-btn" onClick={() => setAdding((x) => !x)} aria-expanded={adding}>{adding ? 'Close the task form' : '+ Add a task'}</button>
         {rows.length > 10 && (
           <button className="link-btn" onClick={() => setShowAll((x) => !x)}>{showAll ? 'Show top 10' : `Show all ${rows.length}`}</button>
         )}

@@ -5,6 +5,7 @@ import { AS_OF, CSMS, CS_MANAGER } from './data/generate.ts'
 import { Segmented, Select } from './components/ui.tsx'
 import { Drawer } from './components/Drawer.tsx'
 import { Overview } from './views/Overview.tsx'
+import { SOURCES, fmtAgo, isLate } from './data/sources.ts'
 
 // Overview ships in the first load; the other tabs (and the chart library) load when opened.
 const view = <K extends string>(load: () => Promise<Record<K, ComponentType>>, name: K) =>
@@ -160,7 +161,7 @@ function Shell() {
       <footer className="footer">
         <span>All data is synthetic, generated for a fictional B2B SaaS company.</span>
         <span>Data as of {AS_OF.toLocaleDateString('en-US', { month: 'long', day: 'numeric', year: 'numeric' })}</span>
-        <span>Sources: CRM, product analytics, help desk, billing (simulated)</span>
+        <span>Last sync (simulated): {SOURCES.map((s) => `${s.name} ${fmtAgo(s.lastSyncHours)}${isLate(s) ? ' (late)' : ''}`).join(' · ')}. <a href="#/about">Details</a></span>
       </footer>
       <Drawer />
     </div>

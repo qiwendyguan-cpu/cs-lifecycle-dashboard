@@ -7,7 +7,7 @@
   --surface-2: #f3f3f2;
   --text: #191919;
   --text-2: #666666;
-  --text-3: #707070;
+  --text-3: #5c5c5c;
   --border: rgba(11, 11, 11, 0.1);
   --border-strong: rgba(11, 11, 11, 0.2);
   --grid: #e7e7e7;
@@ -128,7 +128,7 @@ a { color: var(--accent-text); }
 .grid-3 { grid-template-columns: repeat(3, minmax(0, 1fr)); }
 .span-2 { grid-column: span 2; }
 .stack { display: flex; flex-direction: column; gap: 16px; }
-@media (max-width: 900px) { .grid-2, .grid-3 { grid-template-columns: minmax(0, 1fr); } .span-2 { grid-column: auto; } }
+@media (max-width: 1100px) { .grid-2, .grid-3 { grid-template-columns: minmax(0, 1fr); } .span-2 { grid-column: auto; } }
 
 /* ---------- tiles ---------- */
 .tiles { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 12px; margin-bottom: 16px; }
@@ -136,7 +136,7 @@ a { color: var(--accent-text); }
 button.tile { cursor: pointer; }
 button.tile:hover { box-shadow: 0 0 0 0.5px var(--border-strong); background: var(--surface-2); }
 .tile-label { color: var(--text-2); font-size: 13px; display: flex; justify-content: space-between; gap: 8px; }
-.tile-more { color: var(--accent-text, var(--text-3)); font-size: 12px; white-space: nowrap; opacity: .8; }
+.tile-more { color: var(--accent-text, var(--text-3)); font-size: 12px; white-space: nowrap; }
 button.tile:hover .tile-more { opacity: 1; text-decoration: underline; }
 .tile-value { font-size: 26px; font-weight: 500; line-height: 1.2; letter-spacing: -0.01em; }
 .tile-foot { font-size: 13px; color: var(--text-2); margin-top: auto; }
@@ -360,7 +360,9 @@ details.ref p { font-size: 13px; line-height: 1.6; max-width: 80ch; }
   .filters { width: 100%; }
   .filters .select { flex: 1 1 45%; }
   .persona-note .muted { display: none; }
-  .btn, .chip, .link-btn, .select { min-height: 36px; }
+  .btn, .chip, .link-btn, .select, .input { min-height: 36px; }
+  .tile-label { flex-direction: column; gap: 2px; }
+  .tile-more { order: 2; }
   .topbar h1 { font-size: 18px; }
   .tabs button { padding: 8px 10px; }
 }
@@ -375,3 +377,5 @@ details.ref p { font-size: 13px; line-height: 1.6; max-width: 80ch; }
 /* ---------- toast (undo after Done / Snooze) ---------- */
 .toast { position: fixed; left: 50%; bottom: 20px; transform: translateX(-50%); z-index: 60; display: flex; gap: 12px; align-items: center; padding: 10px 14px; border-radius: 10px; background: var(--text); color: var(--surface); font-size: 13px; box-shadow: 0 4px 16px rgba(0, 0, 0, 0.18); max-width: calc(100vw - 32px); }
 .toast button { border: 0; background: none; color: inherit; font: inherit; font-weight: 600; text-decoration: underline; cursor: pointer; min-height: 24px; }
+.add-task { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; padding: 10px 0 12px; border-bottom: 0.5px solid var(--border); margin-bottom: 8px; }
+.add-task .input-sm { font-size: 13px; padding: 4px 8px; flex: 1 1 240px; min-width: 0; }

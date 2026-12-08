@@ -37,6 +37,7 @@ export function Delta({ value, unit = 'pts', goodWhen = 'up', suffix }: { value:
       <span aria-hidden="true">{arrow} </span>
       {rounded > 0 ? '+' : rounded < 0 ? '−' : ''}
       {Math.abs(rounded).toFixed(1)} {unit}
+      {rounded !== 0 && <span> {good ? 'better' : 'worse'}</span>}
       {suffix && <span className="muted"> {suffix}</span>}
     </span>
   )
@@ -49,7 +50,7 @@ export function Tile({
     <>
       <span className="tile-label">
         {label}
-        {onClick && <span className="tile-more" aria-hidden="true">{hint ? 'Open ›' : 'Accounts ›'}</span>}
+        {onClick && <span className="tile-more" aria-hidden="true">{hint?.startsWith('Filter') ? 'Filter table ›' : 'Details ›'}</span>}
       </span>
       <span className={`tile-value num${danger ? ' danger' : ''}`}>{value}</span>
       {foot && <span className="tile-foot">{foot}</span>}
@@ -95,7 +96,7 @@ export function Card({
         <SimpleTable {...table} />
       ) : table ? (
         // Charts get a name for screen readers, which are pointed to the table view for the values.
-        <div role="figure" aria-label={`${title}. Chart; the Table button shows the same numbers.`}>{children}</div>
+        <div role="img" aria-label={`${title}. Chart; the Table button shows the same numbers.`}>{children}</div>
       ) : (
         children
       )}

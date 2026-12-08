@@ -255,7 +255,7 @@ function OnboardingProjects() {
                   >
                     <td>
                       <div className="acct-name">{a.name}</div>
-                      <div className="acct-sub">{a.segment} · day {day} of {a.onboarding.plannedGoLiveDay}</div>
+                      <div className="acct-sub">{a.segment} · day {day}, go-live planned day {a.onboarding.plannedGoLiveDay}{day > a.onboarding.plannedGoLiveDay ? ` (${day - a.onboarding.plannedGoLiveDay} days past)` : ''}</div>
                     </td>
                     <td className="right num">{fmtMoney(a.arr)}</td>
                     <td className="small">{a.onboardingSpecialist}</td>
