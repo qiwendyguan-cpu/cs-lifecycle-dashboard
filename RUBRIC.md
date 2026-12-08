@@ -193,6 +193,19 @@ Keep rule: usability up 5, CS Ops 83 (above target; drop traced mostly to grader
 
 Keep rule: round 8 held both scores; round 9 raised CS Ops 10 points with usability flat; round 10 raised CS Ops to 94.0 with usability flat and the CSM back up. All kept. Targets reached: CS Ops 94.0 (round 6 high 94.3, within ±4 spread), usability 75.
 
+## 3j. Round 11: after the restructure and items 4–7 (8 Dec 2026, commit 11a2308)
+
+User-requested changes, not judge-driven: 3 top tabs with Accounts sub-tabs, working Back, per-CSM NRR/GRR and renewals by person, account search; handoff as a workflow; adoption seat- and usage-based; inline editing; Feedback, Billing, QBR prep, forecast drill-down. Judge prompts updated for the new navigation and the 5-tile Overview.
+
+| Judge | Round 10 | Round 11 | Notes (round 11) |
+|---|---|---|---|
+| CS Ops lead | 94.0 | 91.5 | C1–C3, C5, C6, C9 at 4 (C5 up: closed-won starts the handoff); C4, C7, C8, C10, C11 at 3 (C4 down from 4: wants cross-role steps and a no-playbook baseline; C11 held back by Adoption's 7 numbers). Within the ±4 spread |
+| UX designer | 75 | 75 | All six at 3. Top issues: "Most urgent this week" below the Team table; Adoption 7 headline numbers; sorting a top-5 table re-sorts all 53; intro text above tiles; Accounts 262 vs table 302 |
+| Front-line CSM | Not yet (4, 4, 3, 4) | Not yet (4, 5, 3, 4) | Call prep up to 5 (QBR brief, panel). Still missing: email/calendar actions; Escape on QBR closes the whole panel; a ticked step does not log a touch; next step has no owner or date |
+| Head of CS | 4/5, all pass | 4/5, 2 fail | Fails: Handoff (tiles below the signed table and explainer), Adoption (7 numbers, settings above tiles). Flags: 262 vs 302 accounts, 20 vs 17 onboarding, "Renewing in 120 days" reused on Billing, Watch band overlaps At risk on Renewals |
+
+Keep rule: CS Ops fell 2.5 (within spread), usability flat, Head of CS regressed on the page rule (Handoff, Adoption). The restructure was the user's call, so it stays; round 12 should fix the two page-rule failures and the count mismatches.
+
 ## 4. Usability scorecard
 
 Graded by the UX designer judge. Each item is scored 0–4; **usability score = average × 25** (out of 100). It works as a floor: no step may lower it.
@@ -269,6 +282,7 @@ Each step:
 | 19 | U1–U6 | Round 7, usability only. Every headline tile on every tab is a button that opens its accounts, and the same number opens the same list wherever it appears (NRR, GRR, risk-adjusted renewals, ARR at risk now share one drill-down; Accounts tiles open lists like everywhere else). Every headline change follows the Trends control and reads "vs 90 days ago" or "vs prior 90 days". Tile footnotes are one short line (definitions moved to the hover hint and the list), clamped at two lines; the intro line is shorter; "Time to accept" shows one number in days. Signal pills look the same in the queue and the feed. Manager Overview: "Team: who needs help this week" first, most overdue CSM on top, then "Most urgent this week" (top 5, saying how many items it covers), then the largest at-risk accounts. Charts get a Chart / Table switch; tables get a sort menu on phones | Round 6 panel (§3g) | 83 (usability 75) | Yes |
 | 20 | C6, C7, C11, U1–U6 | Round 8: Overview opens on the top 3 urgent items, then the Team table; a short question under each tab; wider side panel; Renewals tiles new to that tab (renewing in 30 days, checkpoints missed); Clear search on an empty result; "Champion unhappy" uses survey answers from the last 90 days; handoff windows and multi-year terms labelled | Round 7 panel (§3h) | 83 (usability 75) | Yes |
 | 21 | C1, C2, C3, C4, C9, U1, U4, U6 | Round 9: health weights by segment and stage, fading events; "What they bought" on each account; editable playbook owners and dates written to the timeline; retention by cohort, segment and region; priority breakdown per item; Done asks for an outcome; expansion on churning accounts on hold; team retention cards manager-only; scroll to top; phone tab hint | Round 8 panel (§3i) | 93 (usability 75) | Yes |
+| 23 | C5, C6, C9, U1, U3, U4 | Round 11 (user-requested): 3 tabs + sub-tabs, Back fixed, per-CSM retention, renewals by person, search; handoff workflow; seat and usage adoption; inline edits; Feedback, Billing, QBR prep, forecast drill | User request (§3j) | 91.5 (usability 75) | Kept (user's call); Head of CS 2 fails to fix |
 | 22 | C2, C4, C6, C11, U3, U4 | Round 10: one signal state everywhere; unanswered vs under way counts; composite score back-tested by band; outcome confirmation and timeline undo; notice deadlines list; "lower, better" deltas; over-licence flag; early-read health before go-live; My book scope label | Round 9 panel (§3i) | 94.0 (usability 75) | Yes: targets met |
 
 ## Sources
