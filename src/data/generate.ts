@@ -1,3 +1,4 @@
+import { responsesFor } from './voc.ts'
 // Synthetic customer book for a fictional Series B, per-seat B2B workflow software company.
 // Generated from a fixed seed, so every visit sees the same numbers. Dates are stored as
 // day offsets from AS_OF (negative = past), and AS_OF rolls to the first of the current
@@ -734,4 +735,15 @@ function generate(): { accounts: Account[]; signals: Signal[] } {
 
 const generated = generate()
 export const ACCOUNTS: Account[] = generated.accounts
-export const SIGNALS: Signal[] = generated.signals
+
+// The spec rule: every detractor survey answer (NPS 0–6) raises a Detractor signal with a 72-hour deadline.
+// The generator above raises one for about half; the rest are raised here from the latest survey answer,
+// so every count (tiles, Team table, Risk signals, the queue) sees the same open follow-ups.
+const untriaged: Signal[] = generated.accounts
+  .filter((a) => a.stage !== 'Churned' && !generated.signals.some((s) => s.accountId === a.id && s.type === 'Detractor'))
+  .flatMap((a) => {
+    const r = responsesFor(a).at(-1)
+    if (!r || r.band !== 'Detractor') return []
+    return [{ id: `det-${a.id}`, accountId: a.id, type: 'Detractor' as const, owner: a.csm, action: 'Detractor follow-up', createdDay: r.day, dueDay: r.day + 3, respondedDay: null, status: 'Open' as const }]
+  })
+export const SIGNALS: Signal[] = [...generated.signals, ...untriaged]

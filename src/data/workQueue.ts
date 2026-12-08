@@ -4,7 +4,6 @@
 // order without overriding urgency.
 import type { Account, Signal } from './generate.ts'
 import { healthChange4w, median } from './metrics.ts'
-import { responsesFor } from './voc.ts'
 
 export type WorkKind = 'Risk signal' | 'Handoff' | 'Renewal' | 'Health drop' | 'Outreach'
 
@@ -69,17 +68,6 @@ export function buildWorkQueue(book: Account[], signals: Signal[], csmName: stri
         title: churn ? 'Build a save plan: churn expected at renewal' : 'Firm up the renewal: forecast at risk',
         why: `Renews in ${a.renewalDay} days · health ${a.health}`,
         dueDay: null, urgency: churn ? 80 : 62,
-      })
-    }
-
-    // A detractor survey answer with no follow-up raised still needs a call (CSM judge, round 2).
-    const lastNps = responsesFor(a).at(-1)
-    if (lastNps && lastNps.band === 'Detractor' && !signals.some((s) => s.accountId === a.id && s.type === 'Detractor')) {
-      const dueDay = lastNps.day + 3 // same 72-hour deadline as a Detractor signal
-      items.push({
-        id: `nps:${a.id}`, accountId: a.id, kind: 'Risk signal', title: `Follow up on a detractor (NPS ${lastNps.score})`,
-        why: `${lastNps.who}: “${lastNps.comment}” No follow-up raised yet`,
-        dueDay, urgency: dueDay < 0 ? 95 + Math.min(20, Math.round(-dueDay / 3)) : 85,
       })
     }
 

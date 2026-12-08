@@ -88,7 +88,7 @@ function HeadlineTiles() {
       <Tile
         label="Median time to value"
         value={ttvNow.n ? `${Math.round(ttvNow.days)}d` : '—'}
-        foot={ttvPrev.n && ttvNow.n ? <Delta value={ttvNow.days - ttvPrev.days} unit="days" goodWhen="down" suffix="vs prior period" /> : `${plural(ttvNow.n, 'go-live')} in period`}
+        foot={ttvPrev.n && ttvNow.n ? <Delta value={ttvNow.days - ttvPrev.days} unit="days" goodWhen="down" suffix={`vs prior ${p} days`} /> : `${plural(ttvNow.n, 'go-live')} in the last ${p} days`}
         onClick={() =>
           openList({
             title: 'Time to value',
