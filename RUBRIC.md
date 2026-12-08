@@ -206,6 +206,19 @@ User-requested changes, not judge-driven: 3 top tabs with Accounts sub-tabs, wor
 
 Keep rule: CS Ops fell 2.5 (within spread), usability flat, Head of CS regressed on the page rule (Handoff, Adoption). The restructure was the user's call, so it stays; round 12 should fix the two page-rule failures and the count mismatches.
 
+## 3k. Round 12: user's layout edits (8 Dec 2026, commit 920c86e)
+
+User-requested: journey back on Overview; All accounts tiles back to Active ARR / ARR at risk / Renewing / Churned; Health and Risk signals merged into one sub-tab; relationship coverage and digital programs removed; handoff analysis charts removed; Adoption trend time range and shorter lists; near licence cap at the bottom of Expansion; editable "how the asks differ"; Billing shows 5.
+
+| Judge | Round 11 | Round 12 | Notes (round 12) |
+|---|---|---|---|
+| CS Ops lead | 91.5 | 94.3 | C1–C6, C8, C9 at 4 (C4, C8 up); C7, C11 at 3; C10 down to 2 (digital programs removed). Flags: About page out of date; ARR at risk doesn't say it uses the system call; health rising on churning accounts; 4 in handoff vs 3 contract signed |
+| UX designer | 75 | 71 | U2 down to 2: five tiles wrap at ~800px, demo explainer above the tiles, "Details" on every tile. Also: "Most urgent this week" now below Team and the journey; panel header forecast not labelled system; rows lack accessible names |
+| Front-line CSM | Not yet (4, 5, 3, 4) | Yes for triage and call prep, not as the only system (4, 5, 4, 4) | Acting on a risk up to 4. Wants: deep links to accounts, one row per account in the queue, QBR brief to include success plan and next step, last-touch and next-step columns |
+| Head of CS | 4/5, 2 fail | 3/5, 5 fail | Fails: Health (success plans below charts, second NPS tile row), Adoption (7 numbers), Renewals (second tile row), Expansion (near-cap list now at the bottom), Billing (chart and process text above the invoices). Wants a forecast tile on Overview |
+
+Keep rule: CS Ops up 2.8 and the CSM improved, but usability fell 4 and the Head of CS regressed. The changes were the user's call. The Head of CS's Expansion fail comes directly from moving near licence cap to the bottom, as requested.
+
 ## 4. Usability scorecard
 
 Graded by the UX designer judge. Each item is scored 0–4; **usability score = average × 25** (out of 100). It works as a floor: no step may lower it.
@@ -284,6 +297,7 @@ Each step:
 | 21 | C1, C2, C3, C4, C9, U1, U4, U6 | Round 9: health weights by segment and stage, fading events; "What they bought" on each account; editable playbook owners and dates written to the timeline; retention by cohort, segment and region; priority breakdown per item; Done asks for an outcome; expansion on churning accounts on hold; team retention cards manager-only; scroll to top; phone tab hint | Round 8 panel (§3i) | 93 (usability 75) | Yes |
 | 22 | C2, C4, C6, C11, U3, U4 | Round 10: one signal state everywhere; unanswered vs under way counts; composite score back-tested by band; outcome confirmation and timeline undo; notice deadlines list; "lower, better" deltas; over-licence flag; early-read health before go-live; My book scope label | Round 9 panel (§3i) | 94.0 (usability 75) | Yes: targets met |
 | 23 | C5, C6, C9, U1, U3, U4 | Round 11 (user-requested): 3 tabs + sub-tabs, Back fixed, per-CSM retention, renewals by person, search; handoff workflow; seat and usage adoption; inline edits; Feedback, Billing, QBR prep, forecast drill | User request (§3j) | 91.5 (usability 75) | Kept (user's call); Head of CS 2 fails to fix |
+| 24 | C4, C5, C8, U1, U2 | Round 12 (user-requested): journey on Overview, All accounts tiles restored, Health & risk merged, coverage and digital programs removed, Handoff trimmed, Adoption time range, Feedback summaries editable, shorter lists | User request (§3k) | 94.3 (usability 71) | Kept (user's call); usability and Head of CS down |
 
 ## Sources
 
