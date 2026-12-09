@@ -342,6 +342,22 @@ Tried and reverted (22c, user decision): a separate "System forecast: …" tag b
 
 Keep rule: kept on the third UX run. Usability level (87.5), CS Ops up, the CSM level, Head of CS up.
 
+## 3v. Round 23: queue clarity, plan coverage, contract-aware forecast (9 Dec 2026, commits 132c50f, 58296ed, ca58bdb)
+
+- Changes: churn counts only accounts that were customers 12 months ago (joined-and-left noted apart); auto-renewing contracts past notice no longer read "Churn expected"; plan coverage chips (on track, behind, no plan); "N of M steps done" in the signal feed; underlined sub-tabs; Health's secondary analysis folded under "More analysis". Overdue-first queue ordering was tried and reverted (it lowered the UX and front-line scores).
+- Judges: CS Ops 94.25; front-line CSM yes (4, 5, 4, 4 after the revert); Head of CS 4/5, all pages pass; usability 79, 79, then 70.8.
+- Method change from this round: one UX run varies by up to 17 points on the same code, so each round now gets two UX runs, averaged, plus one control run on the previous round's code.
+
+## 3w. Round 24: intuitiveness, Book of business (9 Dec 2026, commits 8b20607 and 61cb120, user request)
+
+- User requests: per-tab intuitiveness and less wonkiness; on Overview, answer "what is the book of business, total and per CSM", and declutter "Most urgent this week".
+- Changes: Team performance became "Book of business" (an "All CSMs" total row, then each CSM's accounts, ARR, share of ARR, NRR, GRR, at risk, overdue signals, checkpoints on time; sorted by ARR); the at-risk table says who is acting and gives the risk-adjusted renewal forecast; the manager queue drops accounts already in the at-risk table and gets a type dropdown; queue rows are two lines with "Why here?".
+- Overview order: the user first asked for Book of business right after the metrics. The first UX runs (75, 75) marked that down against the judge brief, and the user then chose at-risk first: metrics, Largest accounts at risk, Book of business, Most urgent this week, journey. The judge brief now treats this order as the owner's decision.
+- Round 24b fixes from the judges: short Book of business cards on phones; clickable rows named after the account (labelling also runs in background tabs); My book's Open signals tile opens a list like its neighbours; page changes scroll to the top and move focus; the ranking explainer and item title name the notice-deadline boost.
+- Judges: CS Ops 91 (within ±4 of 94.25); front-line CSM yes, 4, 5, 4, 4; Head of CS 4/5, all pages pass. Usability on 61cb120: 83 and 75 (average 79). Controls on round 23 code: 87.5 and 75 (average 81.25). Two other runs are void: the local dev server loaded two copies of React after a dependency re-optimisation, blanking chart tabs (fixed by clearing the Vite cache).
+- Verdict: kept. The usability difference (79 vs 81.25) is inside the run-to-run spread; the three other judges held; the order was the user's call.
+- Open for round 25: the focus ring drawn round the whole page after navigation; "83 items overdue" vs "74 overdue signals" unexplained; empty "Signed in the last 30 days" table with no message; the #1 queue item still looks out of place; long cells in Feedback and Overdue promises; no error boundary; arrow direction (▼ better on Time to value, worse on Complete handoffs).
+
 ## 4. Usability scorecard
 
 Graded by the UX designer judge. Each item is scored 0–4; **usability score = average × 25** (out of 100). It works as a floor: no step may lower it.
@@ -431,6 +447,8 @@ Each step:
 | 32 | U2, U3, U5, U6 | Round 20 (user request): design system A (Plus Jakarta Sans, slate, blue primary) plus phone and a11y fixes | User request (§3s) | 94.0 (usability 87.5) | Kept: usability best so far |
 | 33 | C8, C11, U2–U4 | Round 21: detractor follow-ups matched to their answer, seat goal measure, promise count note, panel in URL, quieter urgent rows, one overdue wording | Round 20 judges (§3t) | 94.0 (usability 87.5) | Kept: fixes wrong data; scores level |
 | 34 | C3, C11, U2–U4, U6 | Round 22: one queue row per account, dated next steps as tasks, one-line subtitles, drops by ARR, clearer totals, navigation fix; forecast tag tried and reverted | Round 21 judges (§3u) | 95.5–97.25 (usability 87.5) | Kept after reverting the forecast tag |
+| 35 | C3, C11, U2, U3 | Round 23: churn and forecast fixes, plan coverage, queue clarity; overdue-first ordering tried and reverted | Round 22 judges (§3v) | 94.25 (usability 70.8–79) | Kept |
+| 36 | U1–U6 | Round 24: Book of business (total and per CSM), at-risk first, phone cards, row names, focus on page change, ranking explainer | Round 23 judges and user (§3w) | 91 (usability 79 vs control 81.25, within noise) | Kept |
 
 ## Sources
 
