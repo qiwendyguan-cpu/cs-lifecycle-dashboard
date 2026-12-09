@@ -193,6 +193,127 @@ Keep rule: usability up 5, CS Ops 83 (above target; drop traced mostly to grader
 
 Keep rule: round 8 held both scores; round 9 raised CS Ops 10 points with usability flat; round 10 raised CS Ops to 94.0 with usability flat and the CSM back up. All kept. Targets reached: CS Ops 94.0 (round 6 high 94.3, within ±4 spread), usability 75.
 
+## 3j. Round 11: after the restructure and items 4–7 (8 Dec 2026, commit 11a2308)
+
+User-requested changes, not judge-driven: 3 top tabs with Accounts sub-tabs, working Back, per-CSM NRR/GRR and renewals by person, account search; handoff as a workflow; adoption seat- and usage-based; inline editing; Feedback, Billing, QBR prep, forecast drill-down. Judge prompts updated for the new navigation and the 5-tile Overview.
+
+| Judge | Round 10 | Round 11 | Notes (round 11) |
+|---|---|---|---|
+| CS Ops lead | 94.0 | 91.5 | C1–C3, C5, C6, C9 at 4 (C5 up: closed-won starts the handoff); C4, C7, C8, C10, C11 at 3 (C4 down from 4: wants cross-role steps and a no-playbook baseline; C11 held back by Adoption's 7 numbers). Within the ±4 spread |
+| UX designer | 75 | 75 | All six at 3. Top issues: "Most urgent this week" below the Team table; Adoption 7 headline numbers; sorting a top-5 table re-sorts all 53; intro text above tiles; Accounts 262 vs table 302 |
+| Front-line CSM | Not yet (4, 4, 3, 4) | Not yet (4, 5, 3, 4) | Call prep up to 5 (QBR brief, panel). Still missing: email/calendar actions; Escape on QBR closes the whole panel; a ticked step does not log a touch; next step has no owner or date |
+| Head of CS | 4/5, all pass | 4/5, 2 fail | Fails: Handoff (tiles below the signed table and explainer), Adoption (7 numbers, settings above tiles). Flags: 262 vs 302 accounts, 20 vs 17 onboarding, "Renewing in 120 days" reused on Billing, Watch band overlaps At risk on Renewals |
+
+Keep rule: CS Ops fell 2.5 (within spread), usability flat, Head of CS regressed on the page rule (Handoff, Adoption). The restructure was the user's call, so it stays; round 12 should fix the two page-rule failures and the count mismatches.
+
+## 3k. Round 12: user's layout edits (8 Dec 2026, commit 920c86e)
+
+User-requested: journey back on Overview; All accounts tiles back to Active ARR / ARR at risk / Renewing / Churned; Health and Risk signals merged into one sub-tab; relationship coverage and digital programs removed; handoff analysis charts removed; Adoption trend time range and shorter lists; near licence cap at the bottom of Expansion; editable "how the asks differ"; Billing shows 5.
+
+| Judge | Round 11 | Round 12 | Notes (round 12) |
+|---|---|---|---|
+| CS Ops lead | 91.5 | 94.3 | C1–C6, C8, C9 at 4 (C4, C8 up); C7, C11 at 3; C10 down to 2 (digital programs removed). Flags: About page out of date; ARR at risk doesn't say it uses the system call; health rising on churning accounts; 4 in handoff vs 3 contract signed |
+| UX designer | 75 | 71 | U2 down to 2: five tiles wrap at ~800px, demo explainer above the tiles, "Details" on every tile. Also: "Most urgent this week" now below Team and the journey; panel header forecast not labelled system; rows lack accessible names |
+| Front-line CSM | Not yet (4, 5, 3, 4) | Yes for triage and call prep, not as the only system (4, 5, 4, 4) | Acting on a risk up to 4. Wants: deep links to accounts, one row per account in the queue, QBR brief to include success plan and next step, last-touch and next-step columns |
+| Head of CS | 4/5, 2 fail | 3/5, 5 fail | Fails: Health (success plans below charts, second NPS tile row), Adoption (7 numbers), Renewals (second tile row), Expansion (near-cap list now at the bottom), Billing (chart and process text above the invoices). Wants a forecast tile on Overview |
+
+Keep rule: CS Ops up 2.8 and the CSM improved, but usability fell 4 and the Head of CS regressed. The changes were the user's call. The Head of CS's Expansion fail comes directly from moving near licence cap to the bottom, as requested.
+
+## 3l. Round 13: fixes for round 12 (8 Dec 2026, commit f191a05)
+
+Most urgent this week moved up on Overview; short tile labels; panel forecast labelled "System forecast"; lists before charts on Billing and Health; Renewals second tile row turned into chips; Adoption down to 4 numbers with one level bar; About page updated.
+
+| Judge | Round 12 | Round 13 | Notes (round 13) |
+|---|---|---|---|
+| CS Ops lead | 94.3 | 87.3 | C1, C5, C7, C8, C11 at 3; C10 at 2. Flags: Saltmarsh Labs "last touch 3 days ago" vs no conversations in 180 days, and health/sentiment history from before it signed; Oakhurst price-lock promise both overdue and kept; Lumenfield engagement −97; Feedback blockers 45 vs tile 43 |
+| UX designer | 71 | 71 | U2 still 2 (tiles wrap at ~800px, tall at-risk rows). Also: "Priority 266" unexplained; ▼ means better in one tile and worse in another; sub-tabs look like filter chips; tiles fill the phone screen |
+| Front-line CSM | Yes for triage and call prep (4, 5, 4, 4) | Yes, with some gaps (4, 5, 4, 4) | Wants: one row per account in Today's work, manager analytics hidden in My book, last-touch column and saved views, labelled playbook checkboxes, CSM call shown before system forecast |
+| Head of CS | 3/5, 5 fail | 4/5, 0 fail | All pages pass. Wants a quarter renewal/GRR forecast vs target and trends for billing overdue and "Not adopted". Cross-tab mismatches: "Renewing in 120 days" means two things; 30-day vs this-month renewals; 3 vs 4 in handoff; 302 vs 262 accounts |
+
+Keep rule: the Head of CS fixes landed (5 fails to 0) and usability and the CSM held. CS Ops fell 7, beyond the ±4 spread; most deductions cite data contradictions inside the account panel, which the round 13 layout changes did not touch, so a re-check is needed before reading it as a regression.
+
+## 3m. Round 14: data contradictions fixed (8 Dec 2026, commit 043f0b2)
+
+Onboarding touches by the onboarding specialist (last touch matches the timeline); no health, sentiment or seat history from before signing; pilot seats before go-live; health part changes capped at 30 points in 4 weeks; price-lock wording follows the promise; Renewals 30-day card matches its tile; Billing tiles in dollars; handoff and journey labels name the step; All accounts shows active vs churned; Churned tile in ARR (12 months); one name for expansion pipeline; Feedback blockers explained; overdue split by type; unique invoice numbers.
+
+| Judge | Round 13 | Round 14 | Notes (round 14) |
+|---|---|---|---|
+| CS Ops lead | 87.3 | 95.5 | All at 4 except C7 (3) and C10 (2). "Everything else I cross-checked agreed." Flags: Billing tiles both $520K/16 (true, reads as a bug); "81 with no plan" vs "Show all 54"; Overdue signals $3.2M near ARR at risk $3.1M |
+| UX designer | 71 | 75 | All six at 3 (U2 up). Flags: panel opened from an invoice row loses the invoice context; colour-only red NRR/GRR in the team table; no aria-live for Done/Snooze/filters; tiles fill the phone screen; Renewals "Band and renewal" column and "Whole team" picker duplicate other controls |
+| Front-line CSM | Yes, with some gaps (4, 5, 4, 4) | Yes for triage and call prep (4, 5, 4, 4) | Wants: notice deadlines weighted higher in the queue, one row per account, next step with a due date, actions in the signal feed, QBR brief with success plan and NPS verbatim; NPS blank in the panel header when a verbatim exists |
+| Head of CS | 4/5, 0 fail | 4/5, 1 soft fail | Expansion soft fail (charts above the near-cap list, which the user moved to the bottom). Mismatches: churn $901K (Accounts) vs $722K (bridge); two meanings of "at risk" on Renewals; "81 with no plan" vs 54. Wants a quarter forecast vs plan on Overview |
+
+Keep rule: met. CS Ops up 8.2 (best so far), usability up 4, the CSM held, and the Head of CS held at 4/5; its one soft fail is the user's own placement choice.
+
+## 3n. Round 15: one definition per number, opened-from context, accessibility (8 Dec 2026, commit eb19ec5)
+
+Churned tile uses the ARR bridge definition ($722K on both); Renewals uses the ARR-at-risk rule everywhere and drops its duplicate column and CSM picker; success-plan counts say what they count; Billing shows the overlap of its two tiles; the account panel says which row it was opened from; ▼ and screen-reader text for below-target team numbers; a polite live region for filter results; compact phone tiles; the queue lifts renewal work near the notice deadline; Requests logged drills down.
+
+| Judge | Round 14 | Round 15 | Notes (round 15) |
+|---|---|---|---|
+| CS Ops lead | 95.5 | 95.5 | Same scores (C7 3, C10 2). "No numeric disagreements." Flags: notice deadlines shown on contracts that need a signature; overdue promises over a year late left off the list (Oakhurst); 17 signed vs journey "Contract signed 3" unexplained; "1 contacts" typo |
+| UX designer | 75 | 75 | All six at 3. Flags: Team performance below the fold; tile sublines cut off on phones; two pills per at-risk row; CSM vs system forecast side by side in the panel; clickable rows without a role; stage dots explained only on hover |
+| Front-line CSM | Yes for triage and call prep (4, 5, 4, 4) | Yes, with caveats (4, 4, 4, 4) | Call prep 5 → 4 (no contact details; success plan missing from the QBR brief). Orchard Robotics moved from #8 to #5 but still below smaller detractors; "Saved to Salesforce" wording vs browser-only saving; overdue promises not in Today's work |
+| Head of CS | 4/5, 1 soft fail | 4/5, 1 fail | Expansion order (user's placement). Wants the risk-adjusted forecast on Overview, overdue signals by CSM on Signals, NPS moved off the bottom of Health; "Overdue" means three things across tabs |
+
+Keep rule: kept. CS Ops and usability held, the Head of CS held; the CSM's one-point drop on call prep is within judge spread and points to features (contact details, success plan in the QBR brief), not to a regression from this round. Scores have plateaued on fixes alone; the remaining gains need new features (tech-touch view, relationship rollup, forecast tile and accuracy).
+
+## 3o. Round 16: small fixes (8 Dec 2026, commit 8a487bb)
+
+Inline edits say "saved in this browser"; notice deadlines only on auto-renewing contracts; every overdue promise listed, and promises added to Today's work; notice deadline in 6 days ranks first; one pill per row; account names are buttons and other clickable rows get a role and name; phone tile text wraps; QBR brief gets the success plan, latest survey quote and next step; "1 contact" plural.
+
+| Judge | Round 15 | Round 16 | Notes (round 16) |
+|---|---|---|---|
+| CS Ops lead | 95.5 | 94.0 | C8 down to 3 (wants ongoing CSAT and closed-loop trend), within spread. Flags: promises over a year late read as urgent ("Overdue 1231 days"); a Committed renewal with missed checkpoints isn't warned; a renewal in 3 days with no success plan isn't flagged. Cross-tab numbers agree |
+| UX designer | 75 | 79 | U6 up to 4 (phones). Flags: two "who needs help" lists on Overview; some tile text still cut off at desktop; "Opened from Notes: Healthcare" on the main table (bug from this round); Team table cramped at ~800px; 21px account-name buttons |
+| Front-line CSM | Yes, with caveats (4, 4, 4, 4) | Yes, mostly (4, 5, 4, 4) | Call prep back to 5. Orchard Robotics now #1. Flags: a 2023 promise at #7 in Today's work; next step has no due date; QBR "20% of '15% of 323 seats active'" wording; "No renewals left this month" under a 30-day card |
+| Head of CS | 4/5, 1 fail | 4/5, 1 fail | Expansion order (user's placement). Promise counts differ (queue 20 vs Handoff 31 accounts); still wants the forecast tile on Overview |
+
+Keep rule: kept. Usability up 4 (best so far), the CSM up, the Head of CS level; CS Ops down 1.5, within spread, on a criterion this round did not touch. Follow-up in the same commit range (not judged): promises over a year late rank low as "Close out with the customer"; "Opened from" only for drill-down lists; 30-day card empty text.
+
+## 3p. Round 17: ui-ux-pro-max audit (8 Dec 2026, commit da7ee66)
+
+Audit against the ui-ux-pro-max skill's rules (its search script would not run here, so its rule reference was read directly). Click targets at least 24px; tile text wraps instead of being cut off; red tile values carry a "Needs action" flag; handoff stage bars differ by pattern (solid, hollow, striped, dotted) with a key; ARR at risk is the lead tile on Overview; Team table and journey strip fit ~800px, with the benchmark as text when its bar column hides; renewal dates on one line.
+
+| Judge | Round 16 | Round 17 | Notes (round 17) |
+|---|---|---|---|
+| CS Ops lead | 94.0 | 95.5 | C10 still 2 (tech-touch), C7 3 (book-wide relationships). Flags: "Watch" pill in What changed clashes with the health band; a T-60 checkpoint due today shows Missed; utilisation axis skips a label |
+| UX designer | 79 | 83 | U1 and U4 at 4; U2, U3, U5, U6 at 3. Flags: health pill number splits on phones ("3 / 8"); #1 queue item's reason hidden; table pill vs panel header wording; stage bars small; tile labels wrap at 800px. Saw numbers move mid-run (caused by a fix in progress, reverted) |
+| Front-line CSM | Yes, mostly (4, 5, 4, 4) | Yes (5, 5, 4, 4) | Priorities up to 5. Flags: no email/call from a playbook step; clearing an inline edit is fiddly; QBR suggests demoing paid-but-unused SSO and omits the notice deadline; Renewals opens on an empty 30-day tile |
+| Head of CS | 4/5, 1 fail | 4/5, 1 fail | Expansion order (user's placement). Wants a quarter forecast on Overview; 23 of 31 promise accounts over a year late; Billing "Owed by" tiles looked identical |
+
+Keep rule: kept. CS Ops up 1.5, usability up 4 (best so far), the CSM up, the Head of CS level. Follow-up in the same commit range (not judged): Billing tiles split so no invoice counts twice (they matched by coincidence); a checkpoint due today is "Due soon", not Missed, as a post-process so other numbers stay put; "Watch" in What changed reads "Worse"; pill numbers never split on phones.
+
+## 3q. Round 18: bolder hierarchy (8 Dec 2026, commit 47e53dd)
+
+User-chosen "Option 2": bolder versions of the round 17 changes, same look. Overview lead tile bigger and twice as wide; "Details ›" on its own line under each tile; "Needs action" a filled label; handoff stage bars larger with a text line ("Step 2 of 4: Intro · overdue"); one status pill shared by tables and the account panel; each Today's work item says why it ranks up.
+
+| Judge | Round 17 | Round 18 | Notes (round 18) |
+|---|---|---|---|
+| CS Ops lead | 95.5 | 95.5 | No broken numbers. C10 2 (tech-touch), C7 3 (team relationship roll-up). Flags: Health average flat next to many drops; reassign list clutters the accessibility tree |
+| UX designer | 83 | 83 | U6 up to 4, U4 down to 3. Flags: blue lead tile looks selected; same pill text in two colours; Overview long; journey vs Handoff numbers; Feedback table dense |
+| Front-line CSM | Yes (5, 5, 4, 4) | Yes (4, 5, 4, 4) | Priorities 4: top six items are five near-identical detractor follow-ups. Likes the "Ranked up" reasons. Flags: no contact actions; overdue badge ignores playbook progress; QBR wording; reassign only to CSMs |
+| Head of CS | 4/5, 1 fail | 4/5, 0 fails | Expansion now passes (flag: near-cap list could move up). Wants a quarter forecast on Overview; Biggest drops sorted by ARR; similar-looking numbers ($3.1M, $1.3M) in different meanings |
+
+Keep rule: kept. CS Ops and usability level, the Head of CS up (no failing page), the CSM down 1 on one rating, within spread, for a reason this round did not touch. Follow-up in the same commit range (not judged): the lead tile uses a warning edge instead of a blue fill, so it no longer looks selected; pill words match their colour ("At risk · churn expected" is red, "At risk · forecast" orange).
+
+## 3r. Round 19: headers bigger, equal tiles (8 Dec 2026, commit fbb141b, user request, not judged)
+
+The user rejected the enlarged ARR at risk tile and the per-tab question line. All headline tiles are equal again; hierarchy comes from type size: page title 26px bold, main tabs 16px, section titles 18px semibold, panel title 22px. The question line under the tabs is gone (data date stays in the footer).
+
+## 3s. Round 20: design system A (8 Dec 2026, commits c0ab0aa and 8e531ac, user request)
+
+From a preview of three ui-ux-pro-max design-system directions, the user chose A ("B2B SaaS customer success analytics dashboard"): Plus Jakarta Sans, slate neutrals, blue primary (#2563EB) for selection and focus, softer status pills, blue account names. Chart series colours unchanged (validated palette); status meanings unchanged. Contrast audit: 0 failures on all 10 pages, light and dark. After the first judging: top tabs fit at 375px again, sort headers 24px wide, side panel named by its title, tile hover animation removed.
+
+| Judge | Round 18 | Round 20 (first run) | Round 20 (second run, after fixes) | Notes |
+|---|---|---|---|---|
+| CS Ops lead | 95.5 | 90.3 | 94.0 | First run dropped C5, C8, C11 with no content change; second run back within spread. Flags: detractor "saved" vs 146-day last touch; weekly vs 30-day seats in a success-plan goal; queue promises (20) vs Handoff (31 accounts) unexplained |
+| UX designer | 83 | 79 | 87.5 | Best so far (U5, U6 at 4). First run: phone tabs cut off, 24px edge cases, dialog name. Second run flags: Done/More… on every urgent row; panel not in the URL; 12-month tiles beside the period filter; Health & risk switch looks like sub-tabs; "Overdue 13d" vs "27 days" |
+| Front-line CSM | Yes (4, 5, 4, 4) | Yes (4, 5, 4, 4) | — | Same ratings. Flags: no email/meeting action; look-alike detractor rows; system vs CSM forecast labels; QBR wording |
+| Head of CS | 4/5, 0 fails | 4/5, 0 fails | — | Wants NRR/GRR against plan; NPS block to Feedback; similar-looking $3.1M/$3.2M figures |
+
+Keep rule: kept on the second run. Usability up 4.5 (best so far), CS Ops within spread, the CSM and Head of CS level.
+
 ## 4. Usability scorecard
 
 Graded by the UX designer judge. Each item is scored 0–4; **usability score = average × 25** (out of 100). It works as a floor: no step may lower it.
@@ -270,6 +391,16 @@ Each step:
 | 20 | C6, C7, C11, U1–U6 | Round 8: Overview opens on the top 3 urgent items, then the Team table; a short question under each tab; wider side panel; Renewals tiles new to that tab (renewing in 30 days, checkpoints missed); Clear search on an empty result; "Champion unhappy" uses survey answers from the last 90 days; handoff windows and multi-year terms labelled | Round 7 panel (§3h) | 83 (usability 75) | Yes |
 | 21 | C1, C2, C3, C4, C9, U1, U4, U6 | Round 9: health weights by segment and stage, fading events; "What they bought" on each account; editable playbook owners and dates written to the timeline; retention by cohort, segment and region; priority breakdown per item; Done asks for an outcome; expansion on churning accounts on hold; team retention cards manager-only; scroll to top; phone tab hint | Round 8 panel (§3i) | 93 (usability 75) | Yes |
 | 22 | C2, C4, C6, C11, U3, U4 | Round 10: one signal state everywhere; unanswered vs under way counts; composite score back-tested by band; outcome confirmation and timeline undo; notice deadlines list; "lower, better" deltas; over-licence flag; early-read health before go-live; My book scope label | Round 9 panel (§3i) | 94.0 (usability 75) | Yes: targets met |
+| 23 | C5, C6, C9, U1, U3, U4 | Round 11 (user-requested): 3 tabs + sub-tabs, Back fixed, per-CSM retention, renewals by person, search; handoff workflow; seat and usage adoption; inline edits; Feedback, Billing, QBR prep, forecast drill | User request (§3j) | 91.5 (usability 75) | Kept (user's call); Head of CS 2 fails to fix |
+| 24 | C4, C5, C8, U1, U2 | Round 12 (user-requested): journey on Overview, All accounts tiles restored, Health & risk merged, coverage and digital programs removed, Handoff trimmed, Adoption time range, Feedback summaries editable, shorter lists | User request (§3k) | 94.3 (usability 71) | Kept (user's call); usability and Head of CS down |
+| 25 | U1, U2, C9, C11 | Round 13: urgent work up on Overview, short tile labels, system forecast labelled, lists before charts, Renewals chips, Adoption 4 numbers, About updated | Head of CS and UX flags (§3k) | 87.3 (usability 71) | Kept: Head of CS 5 fails to 0; CS Ops down 7 on panel data contradictions |
+| 26 | C1, C5, C11, U2 | Round 14: data contradictions and cross-tab label mismatches fixed (see §3m) | CS Ops and Head of CS flags (§3l) | 95.5 (usability 75) | Kept: all judges up or level |
+| 27 | C6, C11, U3, U4, U5, U6 | Round 15: one churn and at-risk definition, opened-from context, below-target marks, live region, phone tiles, notice-deadline boost | Round 14 flags (§3m) | 95.5 (usability 75) | Kept: level; plateau on fixes |
+| 28 | C3, C11, U4, U5, U6 | Round 16: honest save wording, notice rule, promises in the queue, one pill per row, accessible row names, QBR success plan | Round 15 flags (§3n) | 94.0 (usability 79) | Kept: usability best so far; CS Ops within spread |
+| 29 | U2, U5, U6 | Round 17: ui-ux-pro-max audit: 24px targets, wrapping tile text, non-colour cues, lead tile, no sideways scroll at 800px | Skill rules (§3p) | 95.5 (usability 83) | Kept: all judges up or level |
+| 30 | U2, U3, U5 | Round 18 (user-requested Option 2): bolder lead tile, Details on its own line, filled Needs action, stage text, one status pill, rank reasons | User request (§3q) | 95.5 (usability 83) | Kept: level, Head of CS up |
+| 31 | U2 | Round 19 (user request): equal tiles, bigger headers, no question line | User request (§3r) | not judged | Kept (user's call) |
+| 32 | U2, U3, U5, U6 | Round 20 (user request): design system A (Plus Jakarta Sans, slate, blue primary) plus phone and a11y fixes | User request (§3s) | 94.0 (usability 87.5) | Kept: usability best so far |
 
 ## Sources
 

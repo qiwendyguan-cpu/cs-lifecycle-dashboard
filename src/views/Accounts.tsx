@@ -53,18 +53,23 @@ export function AccountsView() {
   const live = M.activeAccounts(accounts)
   const atRisk = live.filter(M.isAtRisk)
   const renewing = live.filter((a) => a.renewalDay !== null && a.renewalDay <= M.RENEWAL_WINDOW)
+  const withDeals = live.filter((a) => a.opportunities.length > 0)
+  // ARR lost to churn in the last 12 months: the same definition as the ARR bridge on Expansion
+  // (customers 12 months ago who have since left, at their ARR then).
+  const lostArr = (a: Account) => a.arrHistory[12]
+  const churned12 = accounts.filter((a) => a.arrHistory[12] > 0 && a.arrHistory[24] === 0)
   return (
     <div className="stack">
       {/* The same headline numbers, with the same names and drill-downs, as elsewhere. */}
       <div className="tiles">
-        <Tile label="Active ARR" value={fmtMoney(M.totalArr(live))} foot={`${plural(live.length, 'customer')}: ${M.liveAccounts(accounts).length} live, ${live.length - M.liveAccounts(accounts).length} onboarding`} onClick={() => openList(D.activeList(accounts))} />
-        <Tile label="ARR at risk" value={fmtMoney(M.totalArr(atRisk))} foot={`${plural(atRisk.length, 'account')} · ${fmtPct(M.ratio(M.totalArr(atRisk), M.totalArr(live)))} of ARR`} hint="Poor health, or a renewal forecast at risk or churn expected" onClick={() => openList(D.atRiskList(accounts))} />
+        <Tile label="Active ARR" value={fmtMoney(M.totalArr(live))} foot={`${plural(live.length, 'account')}: ${M.liveAccounts(accounts).length} live, ${live.length - M.liveAccounts(accounts).length} onboarding · ${withDeals.length} with open expansion deals`} onClick={() => openList(D.activeList(accounts))} />
+        <Tile label="ARR at risk" value={fmtMoney(M.totalArr(atRisk))} foot={`${plural(atRisk.length, 'account')} · ${fmtPct(M.ratio(M.totalArr(atRisk), M.totalArr(live)))} of ARR`} hint="Poor health, or the system renewal forecast is At risk or Churn expected" onClick={() => openList(D.atRiskList(accounts))} />
         <Tile label="Renewing in 120 days" value={fmtMoney(M.totalArr(renewing))} foot={plural(renewing.length, 'account')} onClick={() => openList(D.renewingList(accounts))} />
-        <Tile label="Churned (all time)" value={accounts.filter((a) => a.stage === 'Churned').length} foot="Kept here for retention math" onClick={() => openList(D.churnedList(accounts))} />
+        <Tile label="Churned, 12 months" value={fmtMoney(churned12.reduce((s, a) => s + lostArr(a), 0))} foot={`${plural(churned12.length, 'account')} · ${accounts.filter((a) => a.stage === 'Churned').length} churned in all`} hint="ARR these customers had 12 months ago; matches Churn in the ARR bridge" onClick={() => openList({ ...D.churnedList(accounts), title: 'Churned in the last 12 months', accounts: churned12 })} />
       </div>
     <Card
       title="All accounts"
-      sub={`${plural(rows.length, 'account')}, ${fmtMoney(M.totalArr(rows.filter((a) => a.stage !== 'Churned')))} ARR. Search by account, CSM, industry or champion. Sort by any column (or the sort menu on phones); click a row to open the account.`}
+      sub={`${plural(rows.length, 'account')}${rows.some((a) => a.stage === 'Churned') ? ` (${rows.filter((a) => a.stage !== 'Churned').length} active, ${rows.filter((a) => a.stage === 'Churned').length} churned)` : ''}, ${fmtMoney(M.totalArr(rows.filter((a) => a.stage !== 'Churned')))} ARR. Search by account, CSM, industry or champion. Sort by any column (or the sort menu on phones); click a row to open the account.`}
     >
       <div className="filters" style={{ marginBottom: 12 }}>
         <input

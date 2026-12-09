@@ -31,9 +31,9 @@ export function ExpansionView() {
       <div className="tiles">
         <Tile label="Expansion ARR (12 months)" value={fmtMoney(bridge.expansion)} foot={`${fmtPct(M.ratio(bridge.expansion, bridge.start), 1)} of starting ARR`} onClick={() => openList(D.expansionList(accounts))} />
         <Tile
-          label="Open pipeline"
+          label="Expansion pipeline"
           value={fmtMoney(pipe.total)}
-          foot={`${plural(pipe.count, 'opportunity', 'opportunities')} on ${plural(withOpps.length, 'account')}`}
+          foot={`${plural(pipe.count, "open deal")} on ${plural(withOpps.length, 'account')}`}
           onClick={() => openList({ title: 'Accounts with open expansion', accounts: withOpps, note: oppNote })}
         />
         <Tile label="CSM-sourced" value={fmtPct(M.ratio(csmSourced, pipe.total))} foot={`${fmtMoney(csmSourced)} of pipeline`} onClick={() => openList({ title: 'CSM-sourced expansion', subtitle: 'Accounts with an open opportunity the CSM found', accounts: withOpps.filter((a) => a.opportunities.some((o) => o.source === 'CSM-sourced')), note: oppNote })} />
@@ -44,16 +44,6 @@ export function ExpansionView() {
           onClick={() => openList({ title: 'Expansion closing in 90 days', subtitle: 'Open opportunities by expected close date', accounts: [...new Set(closing.map((o) => o.accountId))].map((id) => live.find((a) => a.id === id)!).filter(Boolean), note: oppNote })}
         />
       </div>
-
-      <Card title="Near license cap" sub={`${plural(nearCap.length, 'account')} with 90% or more of purchased seats active: the most natural expansion conversations. ${capNoOpp.length ? `${plural(capNoOpp.length, 'has', 'have')} no opportunity yet.` : 'Every one has an opportunity open.'}`}>
-        <AccountTable
-          accounts={nearCap}
-          defaultSort="given"
-          limit={10}
-          noteLabel="Seats and open opportunity"
-          note={(a) => `${a.activeSeats} of ${a.seats} seats · ${oppNote(a)} · ${a.csm}`}
-        />
-      </Card>
 
       <Card
         title="ARR bridge, last 12 months"
@@ -99,6 +89,17 @@ export function ExpansionView() {
           <BarList rows={pipe.bySource.map((s) => ({ label: s.source, value: s.amount }))} max={Math.max(...pipe.bySource.map((s) => s.amount), 1)} format={fmtMoney} color="var(--series-1)" />
         </Card>
       </div>
+
+      {/* 2026-12-08: near license cap moved to the bottom. */}
+      <Card title="Near license cap" sub={`${plural(nearCap.length, 'account')} with 90% or more of purchased seats active: the most natural expansion conversations. ${capNoOpp.length ? `${plural(capNoOpp.length, 'has', 'have')} no opportunity yet.` : 'Every one has an opportunity open.'}`}>
+        <AccountTable
+          accounts={nearCap}
+          defaultSort="given"
+          limit={10}
+          noteLabel="Seats and open opportunity"
+          note={(a) => `${a.activeSeats} of ${a.seats} seats · ${oppNote(a)} · ${a.csm}`}
+        />
+      </Card>
     </div>
   )
 }

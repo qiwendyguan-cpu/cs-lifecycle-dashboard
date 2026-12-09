@@ -8,7 +8,6 @@ import { fmtMoney, fmtPct, plural } from '../format.ts'
 import { Card, Delta, MiniBar, Pill, Tile } from '../components/ui.tsx'
 import { HealthTrendChart, Legend, TrendLine } from '../components/charts.tsx'
 import { AccountTable } from '../components/AccountTable.tsx'
-import { coverageOf } from '../data/relationships.ts'
 import { npsByQuarter, responsesFor } from '../data/voc.ts'
 import { PlanCoverageCard } from '../components/SuccessPlan.tsx'
 import { whyHealthMoved } from '../data/healthWhy.ts'
@@ -100,17 +99,15 @@ export function HealthView() {
         </Card>
       </div>
 
+      {/* Round 13: who needs help (success plans behind) before the charts; NPS after. */}
+      <PlanCoverageCard />
+
       {trendCard}
 
-      <div className="grid grid-2">
-        <VocCard />
-        <PlanCoverageCard />
-      </div>
+      <VocCard />
 
-      <div className="grid grid-2">
-        <CoverageCard />
-        <PartsCard />
-      </div>
+      {/* Relationship coverage removed 2026-12-08 (contacts stay in each account panel). */}
+      <PartsCard />
 
       <BacktestCard />
     </div>
@@ -230,44 +227,6 @@ function ScoreCheck() {
       Does the score predict? Over the last 12 months, “{best.signal.toLowerCase()}” was red 90 days before {fmtPct(best.lost)} of the {bt.lost} losses and
       downsells, against {fmtPct(best.kept)} of the {bt.kept} renewals.
     </p>
-  )
-}
-
-/** Manager view: relationship gaps across the book (RUBRIC C7). Each row opens its accounts. */
-function CoverageCard() {
-  const { accounts, openList } = useAppState()
-  const live = M.activeAccounts(accounts)
-  const withCov = live.map((a) => ({ a, cov: coverageOf(a) }))
-  const rows: { label: string; why: string; list: Account[] }[] = [
-    { label: 'Single-threaded', why: 'One or no contacts reached in 90 days', list: withCov.filter((x) => x.cov.singleThreaded).map((x) => x.a) },
-    { label: 'No exec sponsor', why: 'Nobody senior to escalate to or renew with', list: withCov.filter((x) => !x.cov.hasSponsor).map((x) => x.a) },
-    { label: 'New champion', why: 'Champion changed in the last 90 days', list: withCov.filter((x) => x.cov.championChanged).map((x) => x.a) },
-    { label: 'Champion unhappy', why: 'Champion scored 0–6 on a survey in the last 90 days, or sentiment is low', list: withCov.filter((x) => x.cov.gaps.includes('Champion unhappy')).map((x) => x.a) },
-  ]
-  return (
-    <Card title="Relationship coverage" sub="Gaps that make an account easy to lose. Click a row for its accounts.">
-      <div className="table-wrap">
-        <table className="data">
-          <thead>
-            <tr><th>Gap</th><th className="right">Accounts</th><th className="right">ARR</th></tr>
-          </thead>
-          <tbody>
-            {rows.map((r) => (
-              <tr key={r.label}>
-                <td>
-                  <button className="link-btn" onClick={() => openList({ title: r.label, subtitle: r.why, accounts: [...r.list].sort((x, y) => y.arr - x.arr), note: (a) => coverageOf(a).gaps.join(' · ') })}>
-                    {r.label}
-                  </button>
-                  <div className="acct-sub">{r.why}</div>
-                </td>
-                <td className="right num">{r.list.length}</td>
-                <td className="right num">{fmtMoney(M.totalArr(r.list))}</td>
-              </tr>
-            ))}
-          </tbody>
-        </table>
-      </div>
-    </Card>
   )
 }
 

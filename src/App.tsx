@@ -1,8 +1,9 @@
 import { lazy, Suspense, useEffect, useState, type ComponentType, type KeyboardEvent } from 'react'
 import { watchTableLabels } from './tableLabels.ts'
-import { StateProvider, useAppState, TABS, PERIODS, type Persona, type TabId } from './state.tsx'
-import { AS_OF, CSMS, CS_MANAGER } from './data/generate.ts'
+import { StateProvider, useAppState, TOP_TABS, SUB_TABS, topOf, PERIODS, type Persona, type TabId } from './state.tsx'
+import { AS_OF, CSMS } from './data/generate.ts'
 import { Segmented, Select } from './components/ui.tsx'
+import { AccountSearch } from './components/AccountSearch.tsx'
 import { Drawer } from './components/Drawer.tsx'
 import { Overview } from './views/Overview.tsx'
 import { SOURCES, fmtAgo, isLate } from './data/sources.ts'
@@ -20,31 +21,17 @@ const VIEWS: Record<TabId, ComponentType> = {
   renewals: view(() => import('./views/Renewals.tsx'), 'RenewalsView'),
   expansion: view(() => import('./views/Expansion.tsx'), 'ExpansionView'),
   accounts: view(() => import('./views/Accounts.tsx'), 'AccountsView'),
+  feedback: view(() => import('./views/Feedback.tsx'), 'FeedbackView'),
+  billing: view(() => import('./views/Billing.tsx'), 'BillingView'),
   about: view(() => import('./views/About.tsx'), 'AboutView'),
 }
 
-/** The one question each tab answers, by view, shown under the tabs (round 7 panel: one subtitle everywhere didn't orient). */
-const TAB_QUESTION: Record<Persona, Record<Exclude<TabId, 'about'>, string>> = {
-  manager: {
-    overview: `CS manager (${CS_MANAGER}): are we keeping revenue, and who needs help this week?`,
-    handoff: 'Are new customers handed off completely and live on time?',
-    adoption: 'Are customers using what they bought?',
-    health: 'Which accounts are getting healthier or worse, and why?',
-    signals: 'Is every risk answered within its deadline, and do saves work?',
-    renewals: 'What renews soon, what is at risk, and does the forecast hold?',
-    expansion: 'Where will growth come from?',
-    accounts: 'Find any account.',
-  },
-  csm: {
-    overview: 'My book: what needs doing today?',
-    handoff: 'My book: which of my new customers are stuck?',
-    adoption: 'My book: who is not using what they bought?',
-    health: 'My book: which accounts are slipping, and why?',
-    signals: 'My book: which risks need an answer, and by when?',
-    renewals: 'My book: what renews soon, and is my call right?',
-    expansion: 'My book: where can I grow ARR?',
-    accounts: 'My book: find any account.',
-  },
+/** Announces filter results to screen readers (an always-present polite region, so changes are read out). */
+function FilterAnnouncer() {
+  const { accounts, filters } = useAppState()
+  const n = accounts.filter((a) => a.stage !== 'Churned').length
+  const parts = [filters.csm !== 'All' ? `${filters.csm}'s book` : null, filters.segment !== 'All' ? filters.segment : null, filters.region !== 'All' ? filters.region : null].filter(Boolean)
+  return <div className="sr-only" role="status" aria-live="polite">{`Showing ${n} active accounts${parts.length ? `: ${parts.join(', ')}` : ', all filters cleared'}.`}</div>
 }
 
 /** Says what the numbers are filtered to, with a way to undo each filter (a CSM picked from the Team table is otherwise easy to miss). */
@@ -57,7 +44,7 @@ function FilterChips() {
   const mine = filters.persona === 'csm' && filters.csm !== 'All'
   if (!chips.length && !mine) return null
   return (
-    <div className="filter-chips" role="status">
+    <div className="filter-chips">
       <span className="small muted">Showing only:</span>
       {/* In My book the scope is the view itself, so it is a label, not a removable filter. */}
       {mine && <span className="chip chip-static">{filters.csm}'s book</span>}
@@ -81,27 +68,31 @@ function Shell() {
   // On phones the filters fold behind one button so the first screen shows content, not controls.
   const [filtersOpen, setFiltersOpen] = useState(false)
   const active = [filters.segment, filters.region, filters.persona === 'csm' ? 'All' : filters.csm].filter((x) => x !== 'All').length
-  // Keep the selected tab in view in the one-row phone tab bar.
+  const top = topOf(tab)
+  // Health and Risk signals share one sub-tab (2026-12-08).
+  const sub: TabId = tab === 'signals' ? 'health' : tab
+  // Keep the selected sub-tab in view in its one-row phone bar.
   useEffect(() => {
-    document.getElementById(`tab-${tab}`)?.scrollIntoView({ block: 'nearest', inline: 'nearest' })
+    document.getElementById(`sub-${tab}`)?.scrollIntoView({ block: 'nearest', inline: 'nearest' })
     // A new tab opens at the top, so its headline numbers are the first thing seen (links and Back included).
     window.scrollTo({ top: 0 })
   }, [tab])
   // Standard tab-list keys: arrows move between tabs, Home and End jump to the ends.
-  const onTabKey = (e: KeyboardEvent) => {
-    const i = TABS.findIndex((t) => t.id === tab)
-    const next = { ArrowRight: i + 1, ArrowLeft: i - 1, Home: 0, End: TABS.length - 1 }[e.key]
+  const tabKeys = (ids: TabId[], current: TabId | null, prefix: string) => (e: KeyboardEvent) => {
+    const i = current ? ids.indexOf(current) : 0
+    const next = { ArrowRight: i + 1, ArrowLeft: i - 1, Home: 0, End: ids.length - 1 }[e.key]
     if (next === undefined) return
     e.preventDefault()
-    const id = TABS[(next + TABS.length) % TABS.length].id
+    const id = ids[(next + ids.length) % ids.length]
     setTab(id)
-    document.getElementById(`tab-${id}`)?.focus()
+    document.getElementById(`${prefix}-${id}`)?.focus()
   }
   return (
     <div className="app">
       <a className="skip-link" href="#tabpanel" onClick={(e) => { e.preventDefault(); document.getElementById('tabpanel')?.focus() }}>Skip to content</a>
       <header className="topbar">
         <h1>Customer lifecycle</h1>
+        <AccountSearch />
         <Segmented<Persona>
           label="View as"
           value={filters.persona}
@@ -111,20 +102,21 @@ function Shell() {
             { value: 'csm', label: 'My book' },
           ]}
         />
-        <button type="button" className="btn filters-toggle" aria-expanded={filtersOpen} aria-controls="filters" onClick={() => setFiltersOpen((x) => !x)}>
-          Filters{active ? ` (${active})` : ''}
-        </button>
-        <div id="filters" className={`filters${filtersOpen ? ' filters-open' : ''}`}>
-          {filters.persona === 'csm' ? (
-            <Select label="CSM" value={filters.csm} onChange={(csm) => setFilters({ csm })} options={CSMS.map((c) => ({ value: c.name, label: c.name }))} />
-          ) : (
-            <Select
-              label="CSM"
-              value={filters.csm}
-              onChange={(csm) => setFilters({ csm })}
-              options={[{ value: 'All', label: 'All CSMs' }, ...CSMS.map((c) => ({ value: c.name, label: c.name }))]}
-            />
-          )}
+        {/* My book has a single filter (Trends), so it shows directly instead of behind a Filters button. */}
+        {filters.persona === 'manager' && (
+          <button type="button" className="btn filters-toggle" aria-expanded={filtersOpen} aria-controls="filters" onClick={() => setFiltersOpen((x) => !x)}>
+            Filters{active ? ` (${active})` : ''}
+          </button>
+        )}
+        <div id="filters" className={`filters${filtersOpen || filters.persona === 'csm' ? ' filters-open' : ''}`}>
+          {/* CS manager gets CSM, segment and region; My book gets only the Trends period (user, round 21). */}
+          {filters.persona === 'manager' && <>
+          <Select
+            label="CSM"
+            value={filters.csm}
+            onChange={(csm) => setFilters({ csm })}
+            options={[{ value: 'All', label: 'All CSMs' }, ...CSMS.map((c) => ({ value: c.name, label: c.name }))]}
+          />
           <Select
             label="Segment"
             value={filters.segment}
@@ -147,41 +139,65 @@ function Shell() {
               { value: 'APAC', label: 'APAC' },
             ]}
           />
+          </>}
           {/* Only figures whose footnote says "last N days" use this; balances like ARR and health are as of today. */}
           <Select label="Period, for figures marked last N days" value={filters.period} onChange={(period) => setFilters({ period })} options={PERIODS.map((p) => ({ value: p, label: `Trends: last ${p} days` }))} />
         </div>
       </header>
 
-      <nav className="tabs" role="tablist" aria-label="Dashboard sections" onKeyDown={onTabKey}>
-        {TABS.map((t) => (
+      <nav className="tabs" role="tablist" aria-label="Dashboard sections" onKeyDown={tabKeys(TOP_TABS.map((t) => t.id), top, 'tab')}>
+        {TOP_TABS.map((t) => (
           <button
             key={t.id}
             id={`tab-${t.id}`}
             role="tab"
-            aria-selected={tab === t.id}
+            aria-selected={top === t.id}
             aria-controls="tabpanel"
-            tabIndex={tab === t.id ? 0 : -1}
+            tabIndex={top === t.id || (top === null && t.id === 'overview') ? 0 : -1}
             onClick={() => setTab(t.id)}
           >
             {t.label}
           </button>
         ))}
       </nav>
-      {/* Phones: the tab row scrolls sideways, so say where you are and that there is more. */}
-      <div className="tabs-hint small muted" aria-hidden="true">
-        Tab {TABS.findIndex((t) => t.id === tab) + 1} of {TABS.length} · swipe the tabs for more ›
-      </div>
-      {tab !== 'about' && (
-        <p className="persona-note">
-          {TAB_QUESTION[filters.persona][tab as Exclude<TabId, 'about'>]}{' '}
-          {/* "Today" in the data is the as-of date, not the visitor's clock; say so where dates are read. */}
-          <span className="muted">Data as of {AS_OF.toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' })}, which is "today" here.</span>
-        </p>
+      {top === 'accounts' && (
+        <>
+          <nav className="subtabs" role="tablist" aria-label="Accounts sections" onKeyDown={tabKeys(SUB_TABS.map((t) => t.id), sub, 'sub')}>
+            {SUB_TABS.map((t) => (
+              <button
+                key={t.id}
+                id={`sub-${t.id}`}
+                role="tab"
+                aria-selected={sub === t.id}
+                aria-controls="tabpanel"
+                tabIndex={sub === t.id ? 0 : -1}
+                onClick={() => setTab(t.id)}
+              >
+                {t.label}
+              </button>
+            ))}
+          </nav>
+          {/* Phones: the sub-tab row scrolls sideways, so say where you are and that there is more. */}
+          <div className="tabs-hint small muted" aria-hidden="true">
+            {SUB_TABS.findIndex((t) => t.id === sub) + 1} of {SUB_TABS.length} · swipe for more ›
+          </div>
+          {sub === 'health' && (
+            <div className="view-switch">
+              <Segmented<TabId>
+                label="Health or risk signals"
+                value={tab}
+                onChange={setTab}
+                options={[{ value: 'health', label: 'Health score' }, { value: 'signals', label: 'Risk signals' }]}
+              />
+            </div>
+          )}
+        </>
       )}
       <UnknownPage />
       {tab !== 'about' && <FilterChips />}
+      <FilterAnnouncer />
 
-      <main id="tabpanel" role="tabpanel" tabIndex={-1} aria-labelledby={`tab-${tab}`}>
+      <main id="tabpanel" role="tabpanel" tabIndex={-1} aria-labelledby={top === 'accounts' ? `sub-${sub}` : `tab-${top ?? 'overview'}`}>
         <Suspense fallback={<div className="card" aria-busy="true"><span className="sr-only">Loading…</span><div className="skeleton" style={{ width: '40%' }} /><div className="skeleton" /><div className="skeleton" style={{ width: '80%' }} /></div>}>
           <View />
         </Suspense>
@@ -190,7 +206,8 @@ function Shell() {
       <footer className="footer">
         <span>All data is synthetic, generated for a fictional B2B SaaS company.</span>
         <span>Data as of {AS_OF.toLocaleDateString('en-US', { month: 'long', day: 'numeric', year: 'numeric' })}</span>
-        <span>Last sync (simulated): {SOURCES.map((s) => `${s.name} ${fmtAgo(s.lastSyncHours)}${isLate(s) ? ' (late)' : ''}`).join(' · ')}. <a href="#/about">Details</a></span>
+        <span>Last sync (simulated): {SOURCES.map((s) => `${s.name} ${fmtAgo(s.lastSyncHours)}${isLate(s) ? ' (late)' : ''}`).join(' · ')}.</span>
+        <a href="#/about">About this dashboard: definitions, sources and method</a>
       </footer>
       <Drawer />
     </div>

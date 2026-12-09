@@ -9,9 +9,17 @@ type SortKey = 'name' | 'arr' | 'health' | 'renewal'
 /** "given" keeps the order the caller passed in until a column header is clicked. */
 type DefaultSort = SortKey | 'given'
 
+// One status pill for an account, used in every table and the account panel header so they always read the same:
+// the score, plus the at-risk reason when the account counts toward ARR at risk.
+export function StatusPill({ a }: { a: Account }) {
+  if (a.stage === 'Churned') return <Pill>Churned</Pill>
+  if (M.isAtRisk(a)) return <Pill tone={a.forecast === 'Churn expected' || a.health < 50 ? 'critical' : 'serious'}><span className="num">{a.health}</span> {M.riskReason(a)}</Pill>
+  return <HealthPill score={a.health} />
+}
+
 export function AccountTable({
-  accounts, note, noteLabel = 'Why it is here', limit = 25, defaultSort = 'arr', compact = false, showRenewal = true,
-}: { accounts: Account[]; note?: (a: Account) => ReactNode; noteLabel?: string; limit?: number; defaultSort?: DefaultSort; compact?: boolean; showRenewal?: boolean }) {
+  accounts, note, noteLabel = 'Why it is here', limit = 25, defaultSort = 'arr', compact = false, showRenewal = true, passContext = false,
+}: { accounts: Account[]; note?: (a: Account) => ReactNode; noteLabel?: string; limit?: number; defaultSort?: DefaultSort; compact?: boolean; showRenewal?: boolean; passContext?: false | string /* drill-down lists: the list's title, so the row's reason travels to the panel */ }) {
   const { openAccount, filters, setFilters } = useAppState()
   const [sort, setSort] = useState<{ key: DefaultSort; dir: 1 | -1 }>({ key: defaultSort, dir: defaultSort === 'name' || defaultSort === 'renewal' ? 1 : -1 })
   const [showAll, setShowAll] = useState(false)
@@ -26,6 +34,8 @@ export function AccountTable({
     })
   }, [accounts, sort])
   const shown = showAll ? sorted : sorted.slice(0, limit)
+  // The row's note travels with the account, so the panel can say why it was opened.
+  const ctx = (a: Account) => { if (!passContext) return undefined; const n = note?.(a); return typeof n === 'string' && n ? `${passContext}: ${n}` : passContext }
 
   const header = (key: SortKey, label: string, right = false) => (
     <th className={right ? 'right' : ''} aria-sort={sort.key === key ? (sort.dir === 1 ? 'ascending' : 'descending') : 'none'}>
@@ -83,26 +93,23 @@ export function AccountTable({
               <tr
                 key={a.id}
                 className="clickable"
-                tabIndex={0}
-                onClick={() => openAccount(a.id)}
-                onKeyDown={(e) => (e.key === 'Enter' || e.key === ' ') && (e.preventDefault(), openAccount(a.id))}
+                onClick={() => openAccount(a.id, ctx(a))}
               >
                 <td>
-                  <div className="acct-name">{a.name}</div>
+                  {/* The name is a real button (one tab stop, announced as "Open …"); the whole row stays clickable for the mouse. */}
+                  <button type="button" className="row-link acct-name" aria-label={`Open ${a.name}`} onClick={(e) => { e.stopPropagation(); openAccount(a.id, ctx(a)) }}>{a.name}</button>
                   <div className="acct-sub">{compact ? a.csm : `${a.segment} · ${a.csm}`}</div>
                 </td>
                 <td className="right num">{fmtMoney(a.arr)}</td>
                 <td>
-                  {a.stage === 'Churned' ? <Pill>Churned</Pill> : <HealthPill score={a.health} />}
-                  {/* The same "at risk" rule as the ARR at risk tile, with the reason, so a "Watch" account counted there says why. */}
-                  {M.isAtRisk(a) && (
-                    <div style={{ marginTop: 4 }}><Pill tone={a.forecast === 'Churn expected' || a.health < 50 ? 'critical' : 'serious'} dot={false}>{M.riskReason(a)}</Pill></div>
-                  )}
+                  {/* One pill per row: the score, plus the at-risk reason when the account counts toward ARR at risk
+                      (the same rule as that tile), so a "Watch" score and an "At risk" pill never sit side by side. */}
+                  <StatusPill a={a} />
                 </td>
                 {!compact && <td className="small">{a.stage}</td>}
                 {showRenewal && (
                   <td className="small">
-                    {a.renewalDay === null ? '—' : fmtRelDays(a.renewalDay)}
+                    {a.renewalDay === null ? '—' : <span style={{ whiteSpace: 'nowrap' }}>{fmtRelDays(a.renewalDay)}</span>}
                     {/* Multi-year contracts renew more than a year out; say so, or the date looks wrong. */}
                     {a.renewalDay !== null && a.termMonths > 12 && <div className="acct-sub">{a.termMonths / 12}-year term</div>}
                   </td>

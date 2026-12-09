@@ -1,24 +1,29 @@
 import { useEffect, useRef } from 'react'
 import {
   SIGNALS, HANDOFF_A_ITEMS, HANDOFF_B_ITEMS, HEALTH_PART_LABELS, WEEK_LABELS,
-  type Account, type Handoff, type HealthParts,
+  type Account, type Forecast, type Handoff, type HealthParts,
 } from '../data/generate.ts'
 import { utilization } from '../data/metrics.ts'
 import { useAppState, ACCOUNT_BY_ID } from '../state.tsx'
 import { fmtDate, fmtMoney, fmtPct, fmtRelDays } from '../format.ts'
-import { AccountTable } from './AccountTable.tsx'
+import { AccountTable, StatusPill } from './AccountTable.tsx'
 import { ActivityTimeline, RecentChanges, TOUCHES_KEY, type Touches } from './AccountActivity.tsx'
 import { useLocalState } from '../localState.ts'
 import { SignalPlaybook } from './Playbook.tsx'
 import { Relationships } from './Relationships.tsx'
 import { HealthWhy } from './HealthWhy.tsx'
-import { BarList, HealthPill, Pill, forecastTone, healthTone } from './ui.tsx'
-import { ForecastCallSection } from './ForecastCall.tsx'
+import { BarList, Pill, forecastTone, healthTone } from './ui.tsx'
+import { ForecastCallSection, useCallOverrides } from './ForecastCall.tsx'
+import { FORECAST_ORDER, seededCall } from '../data/forecastCall.ts'
 import { SuccessPlanSection } from './SuccessPlan.tsx'
 import { ContractSection } from './ContractSection.tsx'
+import { applyEdits, EDITS_KEY, type EditStore } from '../data/edits.ts'
+import { EditableField, ReadOnlyField } from './Editable.tsx'
+import { QbrPrep } from './Qbr.tsx'
 
 export function Drawer() {
   const { drawer, back, closeDrawer } = useAppState()
+  const [edits] = useLocalState<EditStore>(EDITS_KEY, {})
   const top = drawer.at(-1)
   const ref = useRef<HTMLDivElement>(null)
   const open = !!top
@@ -54,12 +59,13 @@ export function Drawer() {
   }, [top, closeDrawer])
 
   if (!top) return null
-  const account = top.kind === 'account' ? ACCOUNT_BY_ID.get(top.id) : undefined
+  const raw = top.kind === 'account' ? ACCOUNT_BY_ID.get(top.id) : undefined
+  const account = raw && applyEdits(raw, edits[raw.id])
 
   return (
     <>
       <div className="scrim" onClick={closeDrawer} />
-      <div className={`drawer${top.kind === 'list' ? ' drawer-wide' : ''}`} role="dialog" aria-modal="true" aria-label={top.kind === 'list' ? top.title : account?.name} tabIndex={-1} ref={ref}>
+      <div className={`drawer${top.kind === 'list' || (top.kind === 'view' && top.wide) ? ' drawer-wide' : ''}`} role="dialog" aria-modal="true" aria-labelledby="drawer-title" tabIndex={-1} ref={ref}>
         <div className="drawer-head">
           {drawer.length > 1 && (
             <button className="icon-btn" onClick={back} aria-label="Back">
@@ -67,10 +73,10 @@ export function Drawer() {
             </button>
           )}
           <div style={{ flex: 1, minWidth: 0 }}>
-            {top.kind === 'list' ? (
+            {top.kind === 'list' || top.kind === 'view' ? (
               <>
-                <h2>{top.title}</h2>
-                <div className="card-sub">{top.subtitle ?? `${top.accounts.length} accounts`}</div>
+                <h2 id="drawer-title">{top.title}</h2>
+                <div className="card-sub">{top.subtitle ?? (top.kind === 'list' ? `${top.accounts.length} accounts` : null)}</div>
               </>
             ) : account ? (
               <AccountHeader a={account} />
@@ -81,7 +87,7 @@ export function Drawer() {
           </button>
         </div>
         <div className="drawer-body">
-          {top.kind === 'list' ? <AccountTable accounts={top.accounts} note={top.note} limit={50} compact defaultSort={top.keepOrder ? 'given' : 'arr'} /> : account ? <AccountPanel a={account} /> : null}
+          {top.kind === 'view' ? top.body() : top.kind === 'list' ? <AccountTable accounts={top.accounts} note={top.note} limit={50} compact passContext={top.title} defaultSort={top.keepOrder ? 'given' : 'arr'} /> : account ? <>{top.context && <div className="opened-from" role="note"><span className="muted">Opened from </span>{top.context}</div>}<AccountPanel a={account} /></> : null}
         </div>
       </div>
     </>
@@ -91,14 +97,14 @@ export function Drawer() {
 function AccountHeader({ a }: { a: Account }) {
   return (
     <>
-      <h2>{a.name}</h2>
+      <h2 id="drawer-title">{a.name}</h2>
       <div className="card-sub">
         {a.segment} · {a.region} · {a.industry} · CSM {a.csm}
       </div>
       <div style={{ display: 'flex', gap: 6, marginTop: 8, flexWrap: 'wrap' }}>
-        {a.stage === 'Churned' ? <Pill tone="critical">Churned</Pill> : <HealthPill score={a.health} />}
+        <StatusPill a={a} />
         <Pill tone="neutral">{a.stage}</Pill>
-        {a.forecast && <Pill tone={forecastTone(a.forecast)}>Forecast: {a.forecast}</Pill>}
+        {a.forecast && <Pill tone={forecastTone(a.forecast)}>System forecast: {a.forecast}</Pill>}
         {a.partialData && <Pill tone="warning">Partial data</Pill>}
       </div>
     </>
@@ -114,7 +120,7 @@ function Sparkline({ values, label }: { values: number[]; label: string }) {
       <line x1="0" x2={w} y1={h - 0.5 * h} y2={h - 0.5 * h} stroke="var(--grid)" strokeDasharray="3 3" />
       <polyline points={pts} fill="none" stroke="var(--series-1)" strokeWidth="2" strokeLinejoin="round" />
       {/* Hollow dot 4 weeks ago: the start of the "why it moved" comparison below. */}
-      <circle cx={(8 / (values.length - 1)) * w} cy={h - (values[8] / 100) * h} r="3" fill="var(--surface)" stroke="var(--series-1)" strokeWidth="1.5" />
+      {values.length > 5 && <circle cx={((values.length - 5) / (values.length - 1)) * w} cy={h - (values[values.length - 5] / 100) * h} r="3" fill="var(--surface)" stroke="var(--series-1)" strokeWidth="1.5" />}
       <circle cx={w} cy={h - (values.at(-1)! / 100) * h} r="3" fill="var(--series-1)" />
     </svg>
   )
@@ -152,6 +158,9 @@ function HandoffChecklist({ h, items, title }: { h: Handoff | null; items: reado
 }
 
 export function AccountPanel({ a }: { a: Account }) {
+  const [edits] = useLocalState<EditStore>(EDITS_KEY, {})
+  const [calls, setCalls] = useCallOverrides()
+  const { openView } = useAppState()
   const signals = SIGNALS.filter((s) => s.accountId === a.id)
   const [touches] = useLocalState<Touches>(TOUCHES_KEY, {})
   const open =signals.filter((s) => s.status === 'Open' || s.status === 'Responded').sort((x, y) => x.dueDay - y.dueDay)
@@ -159,6 +168,9 @@ export function AccountPanel({ a }: { a: Account }) {
   const goLiveAbs = ob.goLiveDay !== null ? a.closeDay + ob.goLiveDay : null
   const plannedAbs = a.closeDay + ob.plannedGoLiveDay
   const parts = Object.keys(HEALTH_PART_LABELS) as (keyof HealthParts)[]
+  // Only weeks as a customer: a new account has no health history from before signing.
+  const trendWeeks = Math.max(2, Math.min(13, Math.floor(-a.closeDay / 7) + 1))
+  const trend = a.healthWeekly.slice(13 - trendWeeks)
 
   type Step = { label: string; detail: string; when: string; tone: 'done' | 'warn' | 'bad' | '' }
   const steps: Step[] = [
@@ -192,12 +204,35 @@ export function AccountPanel({ a }: { a: Account }) {
 
   return (
     <>
+      {a.stage !== 'Churned' && (
+        <div>
+          <button className="btn" onClick={() => openView({ title: `QBR prep: ${a.name}`, subtitle: `${a.champion} · CSM ${a.csm}`, body: () => <QbrPrep a={a} /> })}>Prepare QBR</button>
+        </div>
+      )}
+      <div className="small muted">Click a field marked ✎ to edit it; it writes back to Salesforce (hover for the field). Saved in this browser in the demo.</div>
       <dl className="kv">
-        <div><dt>ARR</dt><dd className="num">{fmtMoney(a.arr)}</dd></div>
-        <div><dt>Active seats</dt><dd className="num">{a.activeSeats} of {a.seats} ({fmtPct(utilization(a))}){a.activeSeats > a.seats && <div><Pill tone="serious" dot={false}>Over licence: true-up due</Pill></div>}</dd></div>
-        <div><dt>Renewal</dt><dd>{fmtDate(a.renewalDay)}</dd></div>
+        {a.forecast && (
+          <EditableField
+            id={a.id}
+            field="forecast"
+            label="Forecast (CSM call)"
+            value={calls[a.id] ?? seededCall(a) ?? a.forecast}
+            options={FORECAST_ORDER}
+            binding={{
+              edited: !!calls[a.id],
+              save: (v) => setCalls((p) => ({ ...p, [a.id]: v as Forecast })),
+              revert: () => setCalls((p) => { const n = { ...p }; delete n[a.id]; return n }),
+            }}
+          />
+        )}
+        {a.stage !== 'Churned' && <EditableField id={a.id} field="nextStep" label="Next step" value={edits[a.id]?.nextStep ?? ''} placeholder="Add a next step" />}
+        <EditableField id={a.id} field="champion" label="Champion" value={a.champion} />
+        <EditableField id={a.id} field="sponsor" label="Exec sponsor" value={a.sponsor ?? ''} placeholder="Name the exec sponsor" />
+        <ReadOnlyField label="ARR" source="arr"><span className="num">{fmtMoney(a.arr)}</span></ReadOnlyField>
+        <ReadOnlyField label="Active seats" source="seats"><span className="num">{a.activeSeats} of {a.seats} ({fmtPct(utilization(a))})</span>{a.onboarding.status !== 'Live' && a.stage !== 'Churned' && <div className="small muted">Pilot group until go-live</div>}{a.activeSeats > a.seats && <div><Pill tone="serious" dot={false}>Over licence: true-up due</Pill></div>}</ReadOnlyField>
+        <ReadOnlyField label="Renewal" source="renewal">{fmtDate(a.renewalDay)}</ReadOnlyField>
         <div><dt>Coverage</dt><dd>{a.coverage}</dd></div>
-        <div><dt>Last CSM touch</dt><dd>{touches[a.id] ? 'Today (you logged it)' : `${a.lastTouchDays} days ago`}</dd></div>
+        <div><dt>Last touch</dt><dd>{touches[a.id] ? 'Today (you logged it)' : `${a.lastTouchDays} days ago · ${a.handoffB?.acceptedDay != null || a.coverage === 'Pooled' ? a.csm : `${a.onboardingSpecialist} (onboarding)`}`}</dd></div>
         <div><dt>NPS</dt><dd>{a.nps ?? '—'}</dd></div>
       </dl>
 
@@ -288,13 +323,13 @@ export function AccountPanel({ a }: { a: Account }) {
               </div>
             </div>
             <div>
-              <div className="small muted">Last 13 weeks</div>
-              <Sparkline values={a.healthWeekly} label={`Health from ${a.healthWeekly[0]} on ${WEEK_LABELS[0]} to ${a.health} now`} />
+              <div className="small muted">{trendWeeks < 13 ? `Since signing (${trendWeeks} ${trendWeeks === 1 ? 'week' : 'weeks'})` : 'Last 13 weeks'}</div>
+              <Sparkline values={trend} label={`Health from ${trend[0]} on ${WEEK_LABELS[13 - trend.length]} to ${a.health} now`} />
               <div className="small muted">
-                13 weeks: {a.healthWeekly[0]} → {a.health}{' '}
+                {trendWeeks < 13 ? `${trendWeeks} ${trendWeeks === 1 ? 'week' : 'weeks'}` : '13 weeks'}: {trend[0]} → {a.health}{' '}
                 <Pill tone={healthTone(a.health)} dot={false}>
-                  {a.health - a.healthWeekly[0] >= 0 ? '+' : '−'}
-                  {Math.abs(a.health - a.healthWeekly[0])}
+                  {a.health - trend[0] >= 0 ? '+' : '−'}
+                  {Math.abs(a.health - trend[0])}
                 </Pill>
               </div>
             </div>

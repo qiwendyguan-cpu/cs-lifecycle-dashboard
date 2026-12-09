@@ -11,14 +11,15 @@ export function Relationships({ a }: { a: Account }) {
   const contacts = contactsFor(a)
   const cov = coverageOf(a, contacts)
   const trend = sentimentTrend(a)
-  const change = trend[3] - trend[0]
+  const change = trend[trend.length - 1] - trend[0]
+  const span = trend.length === 4 ? 'over the year' : `over ${trend.length - 1} ${trend.length === 2 ? 'quarter' : 'quarters'}`
 
   return (
     <div className="section">
       <h3>Relationships</h3>
       <div className="cov">
         <Pill tone={cov.singleThreaded ? 'critical' : cov.engaged < cov.target ? 'warning' : 'good'}>
-          {cov.engaged} contacts engaged in 90 days (target {cov.target})
+          {cov.engaged} {cov.engaged === 1 ? 'contact' : 'contacts'} engaged in 90 days (target {cov.target})
         </Pill>
         <Pill tone={cov.hasSponsor ? 'good' : 'warning'}>{cov.hasSponsor ? 'Exec sponsor in place' : 'No exec sponsor'}</Pill>
         {a.championLeftDay !== null && <Pill tone="critical">Champion changed {fmtRelDays(a.championLeftDay)}</Pill>}
@@ -47,8 +48,8 @@ export function Relationships({ a }: { a: Account }) {
       </div>
 
       <p className="small muted" style={{ marginTop: 8 }}>
-        Sentiment score by quarter: {trend.join(' → ')}
-        {Math.abs(change) >= 5 ? <> ({change < 0 ? <span className="danger-text">down {-change}</span> : `up ${change}`} over the year)</> : ' (steady)'}
+        {trend.length === 1 ? <>Sentiment score: {trend[0]} (first quarter as a customer)</> : <>Sentiment score by quarter: {trend.join(' → ')}
+        {Math.abs(change) >= 5 ? <> ({change < 0 ? <span className="danger-text">down {-change}</span> : `up ${change}`} {span})</> : ' (steady)'}</>}
       </p>
     </div>
   )

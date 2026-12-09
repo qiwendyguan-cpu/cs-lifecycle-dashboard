@@ -6,8 +6,16 @@ function label(root: ParentNode) {
     const heads = [...table.querySelectorAll('thead th')].map((th) => th.textContent?.trim() ?? '')
     if (!heads.length) continue
     for (const row of table.querySelectorAll('tbody tr')) {
+      // Keyboard-focusable rows that open something get a role and a name, so screen readers announce them
+      // as actions ("Open Oakhurst Energy"), not as a plain row.
+      if (row.classList.contains('clickable') && row.getAttribute('tabindex') === '0' && !row.hasAttribute('role')) {
+        const cell = row.querySelector('td')
+        const first = (cell?.querySelector('.acct-name')?.textContent ?? cell?.firstElementChild?.textContent ?? cell?.textContent ?? '').trim()
+        row.setAttribute('role', 'button')
+        if (first) row.setAttribute('aria-label', `Open ${first}`)
+      }
       ;[...row.children].forEach((cell, i) => {
-        const text = heads[i]
+        const text = heads[i].replace(/[↑↓]/g, '').trim() // the sort arrow belongs on the header only
         if (text && cell.getAttribute('data-label') !== text) cell.setAttribute('data-label', text)
       })
     }

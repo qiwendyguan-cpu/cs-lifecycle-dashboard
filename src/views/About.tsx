@@ -56,7 +56,7 @@ const BUILD: { n: number; name: string; what: string; tab: TabId }[] = [
 const METRICS: [string, string][] = [
   ['NRR (trailing 12 months)', 'ARR today from accounts that existed 12 months ago ÷ their ARR then. Includes expansion, downsell and churn; excludes new logos.'],
   ['GRR (trailing 12 months)', 'Same accounts: Σ min(ARR today, ARR 12 months ago) ÷ ARR 12 months ago. Expansion is excluded, so GRR can never exceed 100%.'],
-  ['ARR at risk', 'ARR of active accounts with health under 50, or a renewal forecast of At risk or Churn expected.'],
+  ['ARR at risk', 'ARR of active accounts with health under 50, or a system renewal forecast of At risk or Churn expected (the CSM’s own call is compared separately on Renewals).'],
   ['Logo churn', 'Accounts that were customers 12 months ago and have since left ÷ accounts active 12 months ago.'],
   ['Complete handoffs', 'Share of handoffs (A and B) accepted in the selected period with every required item filled.'],
   ['Time to accept', 'Days from a handoff being sent to the receiver accepting it.'],
@@ -142,8 +142,9 @@ export function AboutView() {
 
       <Card title="How to read it in a minute">
         <ul className="plain">
-          <li><strong>Pick a view at the top right.</strong> CS manager is the Head of CS reviewing every CSM’s book: each tab opens with at most four headline numbers, then who needs help, then the detail. My book is one CSM’s to-do list.</li>
-          <li><strong>Tabs follow the customer journey</strong>, left to right: handoff and onboarding, adoption, health, risk signals, renewals, expansion.</li>
+          <li><strong>Pick a view at the top right.</strong> CS manager is the Head of CS reviewing every CSM’s book: Overview opens with five headline numbers (NRR, GRR, ARR at risk, time to value, pipeline) and every other page with at most four, then who needs help, then the detail. My book is one CSM’s to-do list.</li>
+          <li><strong>Three tabs.</strong> Overview; Handoff &amp; Onboarding (who is waiting on a handoff, stuck projects, promises owed); and Accounts, whose sub-tabs follow the account: All accounts, Health &amp; risk (health score or risk signals), Adoption (seat-based or usage-based), Renewals, Expansion, Feedback and Billing. Find an account opens any account from anywhere; Back steps through tabs and panels.</li>
+          <li><strong>It is the CSM’s home base and meant to be edited.</strong> In an account, fields marked ✎ change in place and write back to the named Salesforce field; “Prepare QBR” builds the review brief; checklists and playbook steps tick off. In this demo, edits are saved in your browser only.</li>
           <li><strong>Every number opens the accounts behind it</strong>, every chart has a Table button, and any account name opens its full record.</li>
           <li><strong>Filters apply to everything.</strong> Period sets the comparison window for the headline numbers.</li>
           <li><strong>Green, yellow, orange and red only mean status</strong>, and always come with a label.</li>
@@ -195,8 +196,7 @@ export function AboutView() {
           </table>
         </div>
         <p className="small muted" style={{ marginTop: 10 }}>
-          Version 2: AI meeting briefs, value and ROI reports, call summaries, automated outreach for small accounts, support routing, revenue-weighted product feedback and
-          capacity planning. Live integrations and AI calls aren’t built: a static site can’t hold API keys safely.
+          Built since the first version: revenue-weighted feature requests (Feedback), billing and collections, QBR prep, inline edits and usage-based adoption. Version 2: AI meeting briefs, value and ROI reports, call summaries, support routing and capacity planning. Live integrations and AI calls aren’t built: a static site can’t hold API keys safely.
         </p>
       </Card>
 
@@ -248,10 +248,10 @@ export function AboutView() {
 
 const TAB_NAME: Partial<Record<TabId, string>> = {
   accounts: 'Accounts',
-  health: 'Health',
-  signals: 'Risk signals',
-  handoff: 'Handoff and onboarding',
-  renewals: 'Renewals',
+  health: 'Accounts › Health & risk',
+  signals: 'Accounts › Health & risk › Risk signals',
+  handoff: 'Handoff & Onboarding',
+  renewals: 'Accounts › Renewals',
 }
 
 function FlowCol({ title, items, accent }: { title: string; items: string[]; accent?: boolean }) {

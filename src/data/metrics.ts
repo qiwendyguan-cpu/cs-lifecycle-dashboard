@@ -59,11 +59,12 @@ export const totalArr = (accts: Account[]) => sum(accts.map((a) => a.arr))
 // ---------- risk ----------
 export const isAtRisk = (a: Account) =>
   a.stage !== 'Churned' && (a.health < 50 || a.forecast === 'At risk' || a.forecast === 'Churn expected')
-/** Why an account counts as at risk, as a short pill label: "At risk · health", "At risk · forecast" or both. */
+/** Why an account counts as at risk, as a short pill label. The words match the pill colour:
+ *  red for poor health or churn expected, orange for a forecast of At risk alone. */
 export const riskReason = (a: Account) => {
   const h = a.health < 50
-  const f = a.forecast === 'At risk' || a.forecast === 'Churn expected'
-  return `At risk · ${h && f ? 'health and forecast' : h ? 'health' : 'forecast'}`
+  const f = a.forecast === 'Churn expected' ? 'churn expected' : a.forecast === 'At risk' ? 'forecast' : null
+  return `At risk · ${h && f ? `health and ${f}` : h ? 'health' : f}`
 }
 export const arrAtRisk = (accts: Account[]) => sum(accts.filter(isAtRisk).map((a) => a.arr))
 
@@ -297,7 +298,11 @@ export function csmBooks(accts: Account[], signals: Signal[]) {
   return CSMS.map((c) => {
     const book = activeAccounts(accts).filter((a) => a.csm === c.name)
     const s = signalStats(signals, book)
+    // Retention of the CSM's book over 12 months (churned accounts stay with the CSM who lost them).
+    const r = retentionAt(accts.filter((a) => a.csm === c.name), 24)
     return {
+      nrr: r.nrr,
+      grr: r.grr,
       csm: c.name,
       coverage: c.coverage,
       accounts: book.length,
