@@ -284,6 +284,19 @@ Audit against the ui-ux-pro-max skill's rules (its search script would not run h
 
 Keep rule: kept. CS Ops up 1.5, usability up 4 (best so far), the CSM up, the Head of CS level. Follow-up in the same commit range (not judged): Billing tiles split so no invoice counts twice (they matched by coincidence); a checkpoint due today is "Due soon", not Missed, as a post-process so other numbers stay put; "Watch" in What changed reads "Worse"; pill numbers never split on phones.
 
+## 3q. Round 18: bolder hierarchy (8 Dec 2026, commit 47e53dd)
+
+User-chosen "Option 2": bolder versions of the round 17 changes, same look. Overview lead tile bigger and twice as wide; "Details ›" on its own line under each tile; "Needs action" a filled label; handoff stage bars larger with a text line ("Step 2 of 4: Intro · overdue"); one status pill shared by tables and the account panel; each Today's work item says why it ranks up.
+
+| Judge | Round 17 | Round 18 | Notes (round 18) |
+|---|---|---|---|
+| CS Ops lead | 95.5 | 95.5 | No broken numbers. C10 2 (tech-touch), C7 3 (team relationship roll-up). Flags: Health average flat next to many drops; reassign list clutters the accessibility tree |
+| UX designer | 83 | 83 | U6 up to 4, U4 down to 3. Flags: blue lead tile looks selected; same pill text in two colours; Overview long; journey vs Handoff numbers; Feedback table dense |
+| Front-line CSM | Yes (5, 5, 4, 4) | Yes (4, 5, 4, 4) | Priorities 4: top six items are five near-identical detractor follow-ups. Likes the "Ranked up" reasons. Flags: no contact actions; overdue badge ignores playbook progress; QBR wording; reassign only to CSMs |
+| Head of CS | 4/5, 1 fail | 4/5, 0 fails | Expansion now passes (flag: near-cap list could move up). Wants a quarter forecast on Overview; Biggest drops sorted by ARR; similar-looking numbers ($3.1M, $1.3M) in different meanings |
+
+Keep rule: kept. CS Ops and usability level, the Head of CS up (no failing page), the CSM down 1 on one rating, within spread, for a reason this round did not touch. Follow-up in the same commit range (not judged): the lead tile uses a warning edge instead of a blue fill, so it no longer looks selected; pill words match their colour ("At risk · churn expected" is red, "At risk · forecast" orange).
+
 ## 4. Usability scorecard
 
 Graded by the UX designer judge. Each item is scored 0–4; **usability score = average × 25** (out of 100). It works as a floor: no step may lower it.
@@ -368,6 +381,7 @@ Each step:
 | 27 | C6, C11, U3, U4, U5, U6 | Round 15: one churn and at-risk definition, opened-from context, below-target marks, live region, phone tiles, notice-deadline boost | Round 14 flags (§3m) | 95.5 (usability 75) | Kept: level; plateau on fixes |
 | 28 | C3, C11, U4, U5, U6 | Round 16: honest save wording, notice rule, promises in the queue, one pill per row, accessible row names, QBR success plan | Round 15 flags (§3n) | 94.0 (usability 79) | Kept: usability best so far; CS Ops within spread |
 | 29 | U2, U5, U6 | Round 17: ui-ux-pro-max audit: 24px targets, wrapping tile text, non-colour cues, lead tile, no sideways scroll at 800px | Skill rules (§3p) | 95.5 (usability 83) | Kept: all judges up or level |
+| 30 | U2, U3, U5 | Round 18 (user-requested Option 2): bolder lead tile, Details on its own line, filled Needs action, stage text, one status pill, rank reasons | User request (§3q) | 95.5 (usability 83) | Kept: level, Head of CS up |
 
 ## Sources
 
