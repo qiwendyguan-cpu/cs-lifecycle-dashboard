@@ -314,6 +314,19 @@ From a preview of three ui-ux-pro-max design-system directions, the user chose A
 
 Keep rule: kept on the second run. Usability up 4.5 (best so far), CS Ops within spread, the CSM and Head of CS level.
 
+## 3t. Round 21: data fixes and usability (9 Dec 2026, commits 1e39d6a and follow-up)
+
+From the round 20 judges. The user chose to keep Digital programs and Relationship coverage out (removed in round 12), so C10 and C7 were not chased. Work: a detractor follow-up counts only for the survey answer it was raised for, and every unmatched detractor answer now raises its own follow-up (detractors on time 47% → 42%); the success-plan seat goal uses the 30-day measure; the Overdue promises card explains the queue's lower Promises count; an open account panel is in the URL; Most urgent rows show Done / More… on hover or focus (mouse only); one overdue wording; "Newly poor"; Renewals drops the Group column; NRR/GRR tiles say only their change follows the Trends filter; "(+2 more)" now reads "· 2 other signals open".
+
+| Judge | Round 20 | Round 21 | Notes |
+|---|---|---|---|
+| CS Ops lead | 94.0 | 94.0 | C10 up to 3 (coverage tiers), C11 down to 3 (3 detractors with no follow-up signal, fixed in the follow-up commit). Next: specific "why it moved"; median time to close a detractor follow-up; CSAT beyond onboarding |
+| UX designer | 87.5 | 87.5 | U1, U5, U6 at 4. Next: health pill mixes score with forecast reason; Next step shows a placeholder beside "Saved… Undo"; Overview length; 17 signed vs 3 contract signed; 2–3 line subtitles |
+| Front-line CSM | Yes (4, 5, 4, 4) | Yes (4, 5, 4, 4) | Same account repeated in Today's work; no email/log-call from a step; Next step has no date; manager tiles on Handoff in My book; QBR brief not linkable |
+| Head of CS | 4/5, 0 fails | 4/5, Expansion fails on order | Expansion order is the user's choice (near licence cap last). Wants quarter GRR/NRR forecast against plan; Biggest drops by ARR; look-alike $3.1M/$3.2M and $1.3M figures |
+
+Keep rule: kept. Usability level, CS Ops level (not a rise), no judge below the ±4 spread; the round fixes data the judges found wrong.
+
 ## 4. Usability scorecard
 
 Graded by the UX designer judge. Each item is scored 0–4; **usability score = average × 25** (out of 100). It works as a floor: no step may lower it.
@@ -401,6 +414,7 @@ Each step:
 | 30 | U2, U3, U5 | Round 18 (user-requested Option 2): bolder lead tile, Details on its own line, filled Needs action, stage text, one status pill, rank reasons | User request (§3q) | 95.5 (usability 83) | Kept: level, Head of CS up |
 | 31 | U2 | Round 19 (user request): equal tiles, bigger headers, no question line | User request (§3r) | not judged | Kept (user's call) |
 | 32 | U2, U3, U5, U6 | Round 20 (user request): design system A (Plus Jakarta Sans, slate, blue primary) plus phone and a11y fixes | User request (§3s) | 94.0 (usability 87.5) | Kept: usability best so far |
+| 33 | C8, C11, U2–U4 | Round 21: detractor follow-ups matched to their answer, seat goal measure, promise count note, panel in URL, quieter urgent rows, one overdue wording | Round 20 judges (§3t) | 94.0 (usability 87.5) | Kept: fixes wrong data; scores level |
 
 ## Sources
 
