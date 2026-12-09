@@ -65,7 +65,7 @@ export function Drawer() {
   return (
     <>
       <div className="scrim" onClick={closeDrawer} />
-      <div className={`drawer${top.kind === 'list' || (top.kind === 'view' && top.wide) ? ' drawer-wide' : ''}`} role="dialog" aria-modal="true" aria-label={top.kind === 'account' ? account?.name : top.title} tabIndex={-1} ref={ref}>
+      <div className={`drawer${top.kind === 'list' || (top.kind === 'view' && top.wide) ? ' drawer-wide' : ''}`} role="dialog" aria-modal="true" aria-labelledby="drawer-title" tabIndex={-1} ref={ref}>
         <div className="drawer-head">
           {drawer.length > 1 && (
             <button className="icon-btn" onClick={back} aria-label="Back">
@@ -75,7 +75,7 @@ export function Drawer() {
           <div style={{ flex: 1, minWidth: 0 }}>
             {top.kind === 'list' || top.kind === 'view' ? (
               <>
-                <h2>{top.title}</h2>
+                <h2 id="drawer-title">{top.title}</h2>
                 <div className="card-sub">{top.subtitle ?? (top.kind === 'list' ? `${top.accounts.length} accounts` : null)}</div>
               </>
             ) : account ? (
@@ -97,7 +97,7 @@ export function Drawer() {
 function AccountHeader({ a }: { a: Account }) {
   return (
     <>
-      <h2>{a.name}</h2>
+      <h2 id="drawer-title">{a.name}</h2>
       <div className="card-sub">
         {a.segment} · {a.region} · {a.industry} · CSM {a.csm}
       </div>
