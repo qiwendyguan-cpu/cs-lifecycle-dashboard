@@ -5,6 +5,9 @@
 import { CSMS, type Account, type Csm, type Signal } from './generate.ts'
 import { healthChange4w, median } from './metrics.ts'
 import { contractFor } from './contract.ts'
+import { dateOf } from './generate.ts'
+
+const fmtYear = (day: number) => dateOf(day).toLocaleDateString('en-US', { month: 'short', year: 'numeric' })
 
 export type WorkKind = 'Risk signal' | 'Handoff' | 'Renewal' | 'Promise' | 'Health drop' | 'Outreach' | 'Task'
 
@@ -96,12 +99,21 @@ export function buildWorkQueue(book: Account[], signals: Signal[], csmName: stri
     const late = a.promises.filter((p) => p.status === 'Overdue')
     const promiseSignal = signals.some((s) => s.accountId === a.id && s.status === 'Open' && s.type === 'Promise overdue')
     if (late.length && !promiseSignal && a.stage !== 'Churned') {
-      const oldest = late.reduce((x, y) => (y.dueDay < x.dueDay ? y : x))
+      // Promises over a year late are a clean-up (close out with the customer), not urgent work: no due
+      // date, low rank, and the title says so (judges, round 16).
+      const live = late.filter((p) => p.dueDay >= -365)
+      const oldest = (live.length ? live : late).reduce((x, y) => (y.dueDay < x.dueDay ? y : x))
+      const renewsSoon = a.renewalDay !== null && a.renewalDay <= 180
       items.push({
         id: `promise:${a.id}`, accountId: a.id, kind: 'Promise',
-        title: late.length === 1 ? `Deliver or close out: ${oldest.text}` : `Deliver or close out ${late.length} promises from the sale`,
-        why: `Promised at the sale, due ${-oldest.dueDay} days ago${a.renewalDay !== null && a.renewalDay <= 180 ? ` · renews in ${a.renewalDay} days` : ''}`,
-        dueDay: oldest.dueDay, urgency: 70 + (a.renewalDay !== null && a.renewalDay <= 180 ? 20 : 0),
+        title: live.length
+          ? (live.length === 1 ? `Deliver or close out: ${oldest.text}` : `Deliver or close out ${live.length} promises from the sale`)
+          : `Close out with the customer: ${late.length === 1 ? oldest.text : `${late.length} promises`} (over a year old)`,
+        why: live.length
+          ? `Promised at the sale, due ${-oldest.dueDay} days ago${renewsSoon ? ` · renews in ${a.renewalDay} days` : ''}`
+          : `Due ${fmtYear(oldest.dueDay)}; confirm it is no longer wanted, or deliver it${renewsSoon ? ` before the renewal in ${a.renewalDay} days` : ''}`,
+        dueDay: live.length ? oldest.dueDay : null,
+        urgency: live.length ? 70 + (renewsSoon ? 20 : 0) : renewsSoon ? 30 : 15,
       })
     }
 

@@ -10,8 +10,8 @@ type SortKey = 'name' | 'arr' | 'health' | 'renewal'
 type DefaultSort = SortKey | 'given'
 
 export function AccountTable({
-  accounts, note, noteLabel = 'Why it is here', limit = 25, defaultSort = 'arr', compact = false, showRenewal = true,
-}: { accounts: Account[]; note?: (a: Account) => ReactNode; noteLabel?: string; limit?: number; defaultSort?: DefaultSort; compact?: boolean; showRenewal?: boolean }) {
+  accounts, note, noteLabel = 'Why it is here', limit = 25, defaultSort = 'arr', compact = false, showRenewal = true, passContext = false,
+}: { accounts: Account[]; note?: (a: Account) => ReactNode; noteLabel?: string; limit?: number; defaultSort?: DefaultSort; compact?: boolean; showRenewal?: boolean; passContext?: false | string /* drill-down lists: the list's title, so the row's reason travels to the panel */ }) {
   const { openAccount, filters, setFilters } = useAppState()
   const [sort, setSort] = useState<{ key: DefaultSort; dir: 1 | -1 }>({ key: defaultSort, dir: defaultSort === 'name' || defaultSort === 'renewal' ? 1 : -1 })
   const [showAll, setShowAll] = useState(false)
@@ -27,7 +27,7 @@ export function AccountTable({
   }, [accounts, sort])
   const shown = showAll ? sorted : sorted.slice(0, limit)
   // The row's note travels with the account, so the panel can say why it was opened.
-  const ctx = (a: Account) => { const n = note?.(a); return typeof n === 'string' && n ? `${noteLabel}: ${n}` : undefined }
+  const ctx = (a: Account) => { if (!passContext) return undefined; const n = note?.(a); return typeof n === 'string' && n ? `${passContext}: ${n}` : passContext }
 
   const header = (key: SortKey, label: string, right = false) => (
     <th className={right ? 'right' : ''} aria-sort={sort.key === key ? (sort.dir === 1 ? 'ascending' : 'descending') : 'none'}>
