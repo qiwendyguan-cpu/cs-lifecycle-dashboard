@@ -327,6 +327,21 @@ From the round 20 judges. The user chose to keep Digital programs and Relationsh
 
 Keep rule: kept. Usability level, CS Ops level (not a rise), no judge below the ±4 spread; the round fixes data the judges found wrong.
 
+## 3u. Round 22: grouped queue, dated next steps, one-line subtitles (9 Dec 2026, commits 74ddf0b, ac81607, 529b816, d37894f)
+
+Work: Today's work and Most urgent show one row per account (its other items open under it); Next step takes an optional due date and then appears as a task in Today's work, showing Saved/Cleared with the time; long card subtitles show their first sentence with the rest behind "?"; Health's Biggest drops and gains sort by ARR; look-alike totals say what they count; My book Handoff leads with overdue promises and hides empty tiles; QBR brief no longer praises promises kept while one is overdue, and goals read plainly. Fix-forward (22b): account names link-coloured in every table, queue subtitle follows the type filter, read-only scope label, Active ARR split as "live, onboarding, signed", and typed addresses with a panel open no longer bounce back (popstate/hashchange race).
+
+Tried and reverted (22c, user decision): a separate "System forecast: …" tag beside the health pill. Usability fell on two UX runs (83, 79: label drift, phone overflow and wrapping); back on the single pill it returned to 87.5. The UX judge still asks for the split, so a future attempt needs a phone-safe, short marker.
+
+| Judge | Round 21 | Round 22 | Notes |
+|---|---|---|---|
+| CS Ops lead | 94.0 | 97.25, then 95.5 | C7 and C8 up to 4 in the first run. Flags: churn $722K (bridge) vs $901K (reasons); Success plans card counts (84% / 81 / 54); old promises raise signals late; Yarrow Robotics "Churn expected" after its notice deadline passed on an auto-renewal |
+| UX designer | 87.5 | 83, 79, then 87.5 (single pill) | Third run: U4, U5, U6 at 4. Next: overdue as a hard tier in Today's work; Health & risk too long; Adoption cell wraps to 5 lines; Most urgent below the fold |
+| Front-line CSM | Yes (4, 5, 4, 4) | Yes (4, 5, 4, 4) | Done playbook steps not credited on an overdue signal; no bulk actions; forecast source unclear |
+| Head of CS | 4/5, Expansion fails on order | 4/5, all pages pass | Wants a risk-adjusted forecast on Overview; overdue-signal ARR ($4.5M) next to ARR at risk ($3.1M) |
+
+Keep rule: kept on the third UX run. Usability level (87.5), CS Ops up, the CSM level, Head of CS up.
+
 ## 4. Usability scorecard
 
 Graded by the UX designer judge. Each item is scored 0–4; **usability score = average × 25** (out of 100). It works as a floor: no step may lower it.
@@ -415,6 +430,7 @@ Each step:
 | 31 | U2 | Round 19 (user request): equal tiles, bigger headers, no question line | User request (§3r) | not judged | Kept (user's call) |
 | 32 | U2, U3, U5, U6 | Round 20 (user request): design system A (Plus Jakarta Sans, slate, blue primary) plus phone and a11y fixes | User request (§3s) | 94.0 (usability 87.5) | Kept: usability best so far |
 | 33 | C8, C11, U2–U4 | Round 21: detractor follow-ups matched to their answer, seat goal measure, promise count note, panel in URL, quieter urgent rows, one overdue wording | Round 20 judges (§3t) | 94.0 (usability 87.5) | Kept: fixes wrong data; scores level |
+| 34 | C3, C11, U2–U4, U6 | Round 22: one queue row per account, dated next steps as tasks, one-line subtitles, drops by ARR, clearer totals, navigation fix; forecast tag tried and reverted | Round 21 judges (§3u) | 95.5–97.25 (usability 87.5) | Kept after reverting the forecast tag |
 
 ## Sources
 
