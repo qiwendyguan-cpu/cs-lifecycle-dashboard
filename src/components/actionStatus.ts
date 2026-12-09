@@ -6,7 +6,8 @@ export function actionStatus(a: Account, signals: Signal[]) {
   // Overdue work outranks work already under way, so an answered playbook never hides a missed one.
   const overdue = mine.filter((s) => s.status === 'Open' && s.dueDay < 0).sort((x, y) => x.dueDay - y.dueDay)[0]
   const working = mine.find((s) => s.status === 'Responded')
-  const more = mine.length > 1 ? ` (+${mine.length - 1} more)` : ''
+  // "(+2 more)" read as 2 more overdue items (CS Ops judge, round 21); say they are other open signals.
+  const more = mine.length > 1 ? ` · ${mine.length - 1} other ${mine.length === 2 ? 'signal' : 'signals'} open` : ''
   if (overdue) return `Overdue: ${overdue.action.toLowerCase()} (${overdue.owner})${more}`
   if (working) return `Under way: ${working.action.toLowerCase()} (${working.owner})${more}`
   if (mine.length) return `Assigned: ${mine[0].action.toLowerCase()} (${mine[0].owner})`

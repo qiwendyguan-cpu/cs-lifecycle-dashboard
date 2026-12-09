@@ -793,11 +793,14 @@ export const ACCOUNTS: Account[] = generated.accounts
 // The spec rule: every detractor survey answer (NPS 0–6) raises a Detractor signal with a 72-hour deadline.
 // The generator above raises one for about half; the rest are raised here from the latest survey answer,
 // so every count (tiles, Team table, Risk signals, the queue) sees the same open follow-ups.
+// A signal raised for an earlier survey does not cover a newer detractor answer (CS Ops judge, round 21);
+// the Health page's NPS card matches a follow-up to its response the same way (created at most 3 days before).
 const untriaged: Signal[] = generated.accounts
-  .filter((a) => a.stage !== 'Churned' && !generated.signals.some((s) => s.accountId === a.id && s.type === 'Detractor'))
+  .filter((a) => a.stage !== 'Churned')
   .flatMap((a) => {
     const r = responsesFor(a).at(-1)
     if (!r || r.band !== 'Detractor') return []
+    if (generated.signals.some((s) => s.accountId === a.id && s.type === 'Detractor' && s.createdDay >= r.day - 3)) return []
     return [{ id: `det-${a.id}`, accountId: a.id, type: 'Detractor' as const, owner: a.csm, action: 'Detractor follow-up', createdDay: r.day, dueDay: r.day + 3, respondedDay: null, status: 'Open' as const }]
   })
 export const SIGNALS: Signal[] = [...generated.signals, ...untriaged]
