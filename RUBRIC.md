@@ -297,6 +297,23 @@ User-chosen "Option 2": bolder versions of the round 17 changes, same look. Over
 
 Keep rule: kept. CS Ops and usability level, the Head of CS up (no failing page), the CSM down 1 on one rating, within spread, for a reason this round did not touch. Follow-up in the same commit range (not judged): the lead tile uses a warning edge instead of a blue fill, so it no longer looks selected; pill words match their colour ("At risk · churn expected" is red, "At risk · forecast" orange).
 
+## 3r. Round 19: headers bigger, equal tiles (8 Dec 2026, commit fbb141b, user request, not judged)
+
+The user rejected the enlarged ARR at risk tile and the per-tab question line. All headline tiles are equal again; hierarchy comes from type size: page title 26px bold, main tabs 16px, section titles 18px semibold, panel title 22px. The question line under the tabs is gone (data date stays in the footer).
+
+## 3s. Round 20: design system A (8 Dec 2026, commits c0ab0aa and 8e531ac, user request)
+
+From a preview of three ui-ux-pro-max design-system directions, the user chose A ("B2B SaaS customer success analytics dashboard"): Plus Jakarta Sans, slate neutrals, blue primary (#2563EB) for selection and focus, softer status pills, blue account names. Chart series colours unchanged (validated palette); status meanings unchanged. Contrast audit: 0 failures on all 10 pages, light and dark. After the first judging: top tabs fit at 375px again, sort headers 24px wide, side panel named by its title, tile hover animation removed.
+
+| Judge | Round 18 | Round 20 (first run) | Round 20 (second run, after fixes) | Notes |
+|---|---|---|---|---|
+| CS Ops lead | 95.5 | 90.3 | 94.0 | First run dropped C5, C8, C11 with no content change; second run back within spread. Flags: detractor "saved" vs 146-day last touch; weekly vs 30-day seats in a success-plan goal; queue promises (20) vs Handoff (31 accounts) unexplained |
+| UX designer | 83 | 79 | 87.5 | Best so far (U5, U6 at 4). First run: phone tabs cut off, 24px edge cases, dialog name. Second run flags: Done/More… on every urgent row; panel not in the URL; 12-month tiles beside the period filter; Health & risk switch looks like sub-tabs; "Overdue 13d" vs "27 days" |
+| Front-line CSM | Yes (4, 5, 4, 4) | Yes (4, 5, 4, 4) | — | Same ratings. Flags: no email/meeting action; look-alike detractor rows; system vs CSM forecast labels; QBR wording |
+| Head of CS | 4/5, 0 fails | 4/5, 0 fails | — | Wants NRR/GRR against plan; NPS block to Feedback; similar-looking $3.1M/$3.2M figures |
+
+Keep rule: kept on the second run. Usability up 4.5 (best so far), CS Ops within spread, the CSM and Head of CS level.
+
 ## 4. Usability scorecard
 
 Graded by the UX designer judge. Each item is scored 0–4; **usability score = average × 25** (out of 100). It works as a floor: no step may lower it.
@@ -382,6 +399,8 @@ Each step:
 | 28 | C3, C11, U4, U5, U6 | Round 16: honest save wording, notice rule, promises in the queue, one pill per row, accessible row names, QBR success plan | Round 15 flags (§3n) | 94.0 (usability 79) | Kept: usability best so far; CS Ops within spread |
 | 29 | U2, U5, U6 | Round 17: ui-ux-pro-max audit: 24px targets, wrapping tile text, non-colour cues, lead tile, no sideways scroll at 800px | Skill rules (§3p) | 95.5 (usability 83) | Kept: all judges up or level |
 | 30 | U2, U3, U5 | Round 18 (user-requested Option 2): bolder lead tile, Details on its own line, filled Needs action, stage text, one status pill, rank reasons | User request (§3q) | 95.5 (usability 83) | Kept: level, Head of CS up |
+| 31 | U2 | Round 19 (user request): equal tiles, bigger headers, no question line | User request (§3r) | not judged | Kept (user's call) |
+| 32 | U2, U3, U5, U6 | Round 20 (user request): design system A (Plus Jakarta Sans, slate, blue primary) plus phone and a11y fixes | User request (§3s) | 94.0 (usability 87.5) | Kept: usability best so far |
 
 ## Sources
 
