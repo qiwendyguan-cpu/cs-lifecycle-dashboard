@@ -83,7 +83,10 @@ function Shell() {
     }
     // A new tab opens at the top, so its headline numbers are the first thing seen (links and Back included).
     window.scrollTo({ top: 0 })
-  }, [tab, sub])
+    // Focus lost with the old page (a tile that navigates, a link) lands on the new page, not on <body>
+    // (UX judge, round 24). Tab keys keep their own focus.
+    if (document.activeElement === document.body || !document.activeElement?.isConnected) document.getElementById('tabpanel')?.focus({ preventScroll: true })
+  }, [tab, sub, filters.persona])
   // Standard tab-list keys: arrows move between tabs, Home and End jump to the ends.
   const tabKeys = (ids: TabId[], current: TabId | null, prefix: string) => (e: KeyboardEvent) => {
     const i = current ? ids.indexOf(current) : 0

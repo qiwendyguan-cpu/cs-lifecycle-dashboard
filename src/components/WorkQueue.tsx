@@ -308,7 +308,7 @@ export function WorkQueue({ csmName }: { csmName?: string }) {
       )}
       <details className="small muted how-ranked">
         <summary>How is this ranked?</summary>
-        Priority = urgency (overdue work starts at 100 and rises the longer it waits; due soon 85; the rest lower) × account size (ARR against the team median, held between 0.5× and 2×), plus up to 20 for health under 50 (more the lower it is) and 12 when churn is expected (6 when at risk). Click an item's priority to see its numbers. Tasks you add, and done, snoozed and reassigned items, are saved in this browser only.
+        Priority = urgency (overdue work starts at 100 and rises the longer it waits; due soon 85; the rest lower; a renewal within 21 days of its notice deadline gets a boost, more the closer it is) × account size (ARR against the team median, held between 0.5× and 2×), plus up to 20 for health under 50 (more the lower it is) and 12 when churn is expected (6 when at risk). Click an item's priority to see its numbers. Tasks you add, and done, snoozed and reassigned items, are saved in this browser only.
       </details>
       <div className="queue-foot">
         <button className="link-btn" onClick={() => setAdding((x) => !x)} aria-expanded={adding}>{adding ? 'Close the task form' : '+ Add a task'}</button>

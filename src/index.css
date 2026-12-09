@@ -588,3 +588,10 @@ tr.clickable:hover .acct-name, button.row:hover .acct-name { text-decoration: un
 .queue-meta { display: flex; align-items: baseline; gap: 10px; }
 .queue-meta .why-rank summary { min-height: 24px; }
 @media (max-width: 600px) { .queue-meta { flex-direction: row-reverse; justify-content: flex-end; } }
+/* Round 24: on phones the Book of business is one short card per CSM (name, accounts, ARR, at risk); the rest of
+   the row is in the CSM's book, one tap away. */
+@media (max-width: 600px) {
+  .team-table td:nth-child(4), .team-table td:nth-child(5), .team-table td:nth-child(6),
+  .team-table td:nth-child(8), .team-table td:nth-child(9) { display: none; }
+  .team-table tr { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+}
