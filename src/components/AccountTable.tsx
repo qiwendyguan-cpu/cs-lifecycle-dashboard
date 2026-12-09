@@ -3,25 +3,19 @@ import type { Account } from '../data/generate.ts'
 import { useAppState } from '../state.tsx'
 import { fmtMoney, fmtRelDays } from '../format.ts'
 import { HealthPill, Pill } from './ui.tsx'
+import * as M from '../data/metrics.ts'
 
 type SortKey = 'name' | 'arr' | 'health' | 'renewal'
 /** "given" keeps the order the caller passed in until a column header is clicked. */
 type DefaultSort = SortKey | 'given'
 
 // One status pill for an account, used in every table and the account panel header so they always read the same:
-// the score, plus the at-risk reason when the account counts toward ARR at risk.
-/** Health score and band (the same pill on every tab), plus a separate forecast tag when the system forecast puts
- *  the account at risk. Round 22 (UX judge): one pill mixing the score with the forecast read "60 At risk" next to
- *  "61 Watch" elsewhere. An account counts toward ARR at risk when the pill says Poor or the tag is shown. */
-export function StatusPill({ a, forecast = true }: { a: Account; forecast?: boolean }) {
+// the score, plus the at-risk reason when the account counts toward ARR at risk. (Round 22 tried a separate
+// forecast tag; usability fell on two UX runs, so the single pill is back.)
+export function StatusPill({ a }: { a: Account }) {
   if (a.stage === 'Churned') return <Pill>Churned</Pill>
-  const risky = a.forecast === 'At risk' || a.forecast === 'Churn expected'
-  return (
-    <span className="status-cell">
-      <HealthPill score={a.health} />
-      {forecast && risky && <span className={`risk-tag risk-tag-${a.forecast === 'Churn expected' ? 'critical' : 'serious'}`}>System forecast: {a.forecast!.toLowerCase()}</span>}
-    </span>
-  )
+  if (M.isAtRisk(a)) return <Pill tone={a.forecast === 'Churn expected' || a.health < 50 ? 'critical' : 'serious'}><span className="num">{a.health}</span> {M.riskReason(a)}</Pill>
+  return <HealthPill score={a.health} />
 }
 
 export function AccountTable({
@@ -109,7 +103,7 @@ export function AccountTable({
                 </td>
                 <td className="right num">{fmtMoney(a.arr)}</td>
                 <td>
-                  {/* The health pill, plus a forecast tag when the system forecast is At risk or Churn expected. */}
+                  {/* One pill per row: the score, plus the at-risk reason when the account counts toward ARR at risk. */}
                   <StatusPill a={a} />
                 </td>
                 {!compact && <td className="small">{a.stage}</td>}

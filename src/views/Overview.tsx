@@ -190,7 +190,7 @@ function TopAtRisk() {
       sub={`Top 5 of ${plural(atRisk.length, 'account')} at risk (${fmtMoney(M.totalArr(atRisk))} ARR), and whether anyone is acting on each`}
       actions={<button className="btn" onClick={() => setTab('signals')}>Risk signals</button>}
     >
-      <AccountTable accounts={atRisk} limit={5} defaultSort="arr" compact noteLabel="Action" note={(a) => actionStatus(a, signals)} />
+      <AccountTable accounts={atRisk} limit={5} defaultSort="arr" compact noteLabel="Action" note={(a) => `${riskReason(a)} · ${actionStatus(a, signals)}`} />
     </Card>
   )
 }

@@ -548,11 +548,6 @@ table.data th button { min-width: 24px; min-height: 24px; }
 }
 @media (prefers-reduced-motion: reduce) { .queue-item .queue-actions { transition: none; } }
 
-/* Round 22: the forecast sits beside the health pill as a quieter outlined tag, not inside it. */
-.status-cell { display: inline-flex; flex-wrap: wrap; align-items: center; gap: 4px 6px; }
-.risk-tag { font-size: 12px; font-weight: 600; line-height: 1.3; padding: 1px 6px; border-radius: 999px; border: 1px solid currentColor; white-space: nowrap; }
-.risk-tag-serious { color: var(--serious-text); }
-.risk-tag-critical { color: var(--critical-text); }
 
 /* Round 22: one queue row per account; the account's other items open under it, indented. */
 .queue-more { grid-column: 2 / -1; justify-self: start; font-size: 13px; min-height: 24px; }
@@ -568,9 +563,6 @@ table.data th button { min-width: 24px; min-height: 24px; }
 .card-more { margin-top: 4px; padding: 6px 10px; background: var(--surface-2); border-radius: 6px; }
 
 /* Round 22b (UX judge, second look). */
-/* The forecast tag wraps inside narrow phone cards instead of pushing the page wider. */
-.status-cell { max-width: 100%; }
-@media (max-width: 640px) { .risk-tag { white-space: normal; } }
 /* Every clickable account name looks like a link, in every table and list. */
 tr.clickable .acct-name, button.row .acct-name { color: var(--accent-text); font-weight: 500; }
 tr.clickable:hover .acct-name, button.row:hover .acct-name { text-decoration: underline; }

@@ -103,7 +103,7 @@ function AccountHeader({ a }: { a: Account }) {
         {a.segment} · {a.region} · {a.industry} · CSM {a.csm}
       </div>
       <div style={{ display: 'flex', gap: 6, marginTop: 8, flexWrap: 'wrap' }}>
-        <StatusPill a={a} forecast={false} />
+        <StatusPill a={a} />
         <Pill tone="neutral">{a.stage}</Pill>
         {a.forecast && <Pill tone={forecastTone(a.forecast)}>System forecast: {a.forecast}</Pill>}
         {a.partialData && <Pill tone="warning">Partial data</Pill>}
