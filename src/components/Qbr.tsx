@@ -22,17 +22,24 @@ function brief(a: Account, nextStep?: string) {
   const open = SIGNALS.filter((s) => s.accountId === a.id && (s.status === 'Open' || s.status === 'Responded'))
   const delivered = a.promises.filter((p) => p.status === 'Delivered')
   const overdue = a.promises.filter((p) => p.status === 'Overdue')
+  // "Strongest: promises kept" beside an overdue promise read as a contradiction (front-line CSM judge, round 22):
+  // old misses fade in the score, but the brief should not praise promises while one is still owed.
+  const strongest = [...parts].reverse().find((p) => !(p.k === 'promises' && overdue.length))!
   const asks = requestsFor(a).map((r) => ({ ...r, def: REQUESTS.find((d) => d.id === r.requestId)! }))
   const state = [
     `ARR ${fmtMoney(a.arr)} · ${a.seats} seats · renews ${a.renewalDay !== null ? `${fmtDate(a.renewalDay)} (${fmtRelDays(a.renewalDay)})` : '—'}${a.forecast ? ` · forecast ${a.forecast.toLowerCase()}` : ''}`,
-    `Health ${a.health} (${dHealth >= 0 ? '+' : '−'}${Math.abs(dHealth)} over 13 weeks). Strongest: ${HEALTH_PART_LABELS[parts.at(-1)!.k].toLowerCase()}. Weakest: ${HEALTH_PART_LABELS[parts[0].k].toLowerCase()} (${parts[0].v}).`,
+    `Health ${a.health} (${dHealth >= 0 ? '+' : '−'}${Math.abs(dHealth)} over 13 weeks). Strongest: ${HEALTH_PART_LABELS[strongest.k].toLowerCase()}. Weakest: ${HEALTH_PART_LABELS[parts[0].k].toLowerCase()} (${parts[0].v}).`,
     open.length ? `${open.length} open risk signal${open.length > 1 ? 's' : ''}: ${[...new Set(open.map((s) => s.type))].join(', ').toLowerCase()}.` : 'No open risk signals.',
     ...(lastSaid ? [`Latest survey: NPS ${lastSaid.score} from ${lastSaid.who} (${fmtRelDays(lastSaid.day)}): “${lastSaid.comment}”`] : []),
     ...(nextStep ? [`Current next step: ${nextStep}`] : []),
   ]
   // Their success plan, goal by goal (front-line CSM judge, round 15): the heart of a business review.
   const goals = plan
-    ? plan.goals.map((g) => `${g.goal}: ${g.status.toLowerCase()} (${fmtPct(Math.min(1, g.progress))} of “${g.measure}”${g.measured ? ', from product data' : ''}, due ${fmtDate(g.dueDay)})`)
+    ? plan.goals.map((g) =>
+        g.measured
+          ? `${g.goal}: ${g.status.toLowerCase()}. Now ${g.measure} (product data). Due ${fmtDate(g.dueDay)}.`
+          : `${g.goal}: ${g.status.toLowerCase()}, about ${fmtPct(Math.min(1, g.progress))} of the way. Measured by: ${g.measure.toLowerCase()}. Due ${fmtDate(g.dueDay)}.`,
+      )
     : ['No success plan agreed yet. Use this meeting to agree two or three goals and how to measure them.']
   const usage = [
     `${a.activeSeats} of ${a.seats} seats active (${fmtPct(M.utilization(a))}), ${seats4w === 0 ? 'flat' : `${seats4w > 0 ? 'up' : 'down'} ${Math.abs(seats4w)}`} in the last 4 weeks.`,

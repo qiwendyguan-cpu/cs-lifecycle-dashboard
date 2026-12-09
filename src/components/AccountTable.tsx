@@ -19,7 +19,7 @@ export function StatusPill({ a, forecast = true }: { a: Account; forecast?: bool
   return (
     <span className="status-cell">
       <HealthPill score={a.health} />
-      {forecast && risky && <span className={`risk-tag risk-tag-${a.forecast === 'Churn expected' ? 'critical' : 'serious'}`}>Forecast: {a.forecast!.toLowerCase()}</span>}
+      {forecast && risky && <span className={`risk-tag risk-tag-${a.forecast === 'Churn expected' ? 'critical' : 'serious'}`}>System forecast: {a.forecast!.toLowerCase()}</span>}
     </span>
   )
 }
