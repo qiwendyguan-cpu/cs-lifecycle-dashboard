@@ -9,6 +9,14 @@ type SortKey = 'name' | 'arr' | 'health' | 'renewal'
 /** "given" keeps the order the caller passed in until a column header is clicked. */
 type DefaultSort = SortKey | 'given'
 
+// One status pill for an account, used in every table and the account panel header so they always read the same:
+// the score, plus the at-risk reason when the account counts toward ARR at risk.
+export function StatusPill({ a }: { a: Account }) {
+  if (a.stage === 'Churned') return <Pill>Churned</Pill>
+  if (M.isAtRisk(a)) return <Pill tone={a.forecast === 'Churn expected' || a.health < 50 ? 'critical' : 'serious'}><span className="num">{a.health}</span> {M.riskReason(a)}</Pill>
+  return <HealthPill score={a.health} />
+}
+
 export function AccountTable({
   accounts, note, noteLabel = 'Why it is here', limit = 25, defaultSort = 'arr', compact = false, showRenewal = true, passContext = false,
 }: { accounts: Account[]; note?: (a: Account) => ReactNode; noteLabel?: string; limit?: number; defaultSort?: DefaultSort; compact?: boolean; showRenewal?: boolean; passContext?: false | string /* drill-down lists: the list's title, so the row's reason travels to the panel */ }) {
@@ -96,9 +104,7 @@ export function AccountTable({
                 <td>
                   {/* One pill per row: the score, plus the at-risk reason when the account counts toward ARR at risk
                       (the same rule as that tile), so a "Watch" score and an "At risk" pill never sit side by side. */}
-                  {a.stage === 'Churned' ? <Pill>Churned</Pill> : M.isAtRisk(a) ? (
-                    <Pill tone={a.forecast === 'Churn expected' || a.health < 50 ? 'critical' : 'serious'}><span className="num">{a.health}</span> {M.riskReason(a)}</Pill>
-                  ) : <HealthPill score={a.health} />}
+                  <StatusPill a={a} />
                 </td>
                 {!compact && <td className="small">{a.stage}</td>}
                 {showRenewal && (

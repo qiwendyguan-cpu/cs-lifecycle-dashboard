@@ -235,7 +235,7 @@ export function WorkQueue({ csmName }: { csmName?: string }) {
                     <span className="acct-name">{a.name}</span>
                     <span className="acct-sub">{fmtMoney(a.arr)} · health {a.health}</span>
                   </span>
-                  <span className="queue-title">{i.title}</span>
+                  <span className="queue-title">{i.title}{i.reason && <span className="rank-reason">Ranked up: {i.reason}</span>}</span>
                   <span className="acct-sub">
                     {team && <strong>{i.owner} · </strong>}
                     {i.assignedFrom && `Reassigned from ${i.assignedFrom} · `}

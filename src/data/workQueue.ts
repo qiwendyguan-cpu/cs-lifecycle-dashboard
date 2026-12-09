@@ -20,6 +20,8 @@ export interface WorkItem {
   dueDay: number | null // negative = overdue
   urgency: number
   score: number
+  /** The main reason it ranks where it does, in a few words, shown on the item. */
+  reason?: string
 }
 
 /** `contacted`: accounts with a call, email or meeting the CSM logged in this browser, so no check-in is due. */
@@ -68,6 +70,7 @@ export function buildWorkQueue(book: Account[], signals: Signal[], csmName: stri
         id: `cp:${a.id}:${next.t}`, accountId: a.id, kind: 'Renewal',
         title: missed ? `Catch up on the T-${missed.t} renewal checkpoint` : `T-${next.t} renewal checkpoint`,
         why: `Renews in ${a.renewalDay} days · health ${a.health}${noticeWhy}`,
+        reason: noticeSoon ? `Notice deadline in ${notice} days` : undefined,
         dueDay: next.dueDay, urgency: noticeBoost + (missed ? 90 + Math.min(30, Math.round(-missed.dueDay)) : 60 + Math.max(0, 14 - next.dueDay) * 2 + (a.health < 50 ? 10 : 0)),
       })
     }
@@ -80,6 +83,7 @@ export function buildWorkQueue(book: Account[], signals: Signal[], csmName: stri
         id: `fc:${a.id}`, accountId: a.id, kind: 'Renewal',
         title: churn ? 'Build a save plan: churn expected at renewal' : 'Firm up the renewal: forecast at risk',
         why: `Renews in ${a.renewalDay} days · health ${a.health}${noticeWhy}`,
+        reason: noticeSoon ? `Notice deadline in ${notice} days` : undefined,
         dueDay: null, urgency: noticeBoost + (churn ? 80 : 62),
       })
     }
@@ -128,8 +132,18 @@ export function buildWorkQueue(book: Account[], signals: Signal[], csmName: stri
   }
 
   return items
-    .map((i) => ({ ...i, score: score(i.urgency, byId.get(i.accountId)!) }))
+    .map((i) => { const a = byId.get(i.accountId)!; return { ...i, score: score(i.urgency, a), reason: i.reason ?? rankReason(i.dueDay, a, medArr) } })
     .sort((x, y) => y.score - x.score)
+}
+
+/** Why an item ranks high, beyond its due date (shown separately): the account's size or risk. */
+export function rankReason(_dueDay: number | null, a: Account, medArr: number): string | undefined {
+  const big = a.arr >= medArr * 2
+  const risky = riskBump(a).health + riskBump(a).renewal > 0
+  if (big && risky) return 'Large, at-risk account'
+  if (big) return 'Large account'
+  if (risky) return 'At-risk account'
+  return undefined
 }
 
 /** Days without CSM contact before a check-in is due, by coverage model. */
@@ -170,7 +184,7 @@ export function taskItems(tasks: CustomTask[], accounts: Account[], now: number)
     const dueDay = t.dueInDays - (now - t.createdAt) / DAY_MS
     const urgency = dueDay < 0 ? 100 + Math.min(30, Math.round(-dueDay)) : dueDay <= 1 ? 85 : 60
 
-    return [{ id: `task:${t.id}`, accountId: a.id, kind: 'Task' as const, title: t.title, why: 'Added by hand', dueDay, urgency, score: priority(urgency, a, medArr), owner: t.owner, assignedFrom: null }]
+    return [{ id: `task:${t.id}`, accountId: a.id, kind: 'Task' as const, title: t.title, why: 'Added by hand', dueDay, urgency, score: priority(urgency, a, medArr), reason: rankReason(dueDay, a, medArr), owner: t.owner, assignedFrom: null }]
   })
 }
 

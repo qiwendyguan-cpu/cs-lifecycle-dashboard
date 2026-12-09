@@ -6,13 +6,13 @@ import {
 import { utilization } from '../data/metrics.ts'
 import { useAppState, ACCOUNT_BY_ID } from '../state.tsx'
 import { fmtDate, fmtMoney, fmtPct, fmtRelDays } from '../format.ts'
-import { AccountTable } from './AccountTable.tsx'
+import { AccountTable, StatusPill } from './AccountTable.tsx'
 import { ActivityTimeline, RecentChanges, TOUCHES_KEY, type Touches } from './AccountActivity.tsx'
 import { useLocalState } from '../localState.ts'
 import { SignalPlaybook } from './Playbook.tsx'
 import { Relationships } from './Relationships.tsx'
 import { HealthWhy } from './HealthWhy.tsx'
-import { BarList, HealthPill, Pill, forecastTone, healthTone } from './ui.tsx'
+import { BarList, Pill, forecastTone, healthTone } from './ui.tsx'
 import { ForecastCallSection, useCallOverrides } from './ForecastCall.tsx'
 import { FORECAST_ORDER, seededCall } from '../data/forecastCall.ts'
 import { SuccessPlanSection } from './SuccessPlan.tsx'
@@ -102,7 +102,7 @@ function AccountHeader({ a }: { a: Account }) {
         {a.segment} · {a.region} · {a.industry} · CSM {a.csm}
       </div>
       <div style={{ display: 'flex', gap: 6, marginTop: 8, flexWrap: 'wrap' }}>
-        {a.stage === 'Churned' ? <Pill tone="critical">Churned</Pill> : <HealthPill score={a.health} />}
+        <StatusPill a={a} />
         <Pill tone="neutral">{a.stage}</Pill>
         {a.forecast && <Pill tone={forecastTone(a.forecast)}>System forecast: {a.forecast}</Pill>}
         {a.partialData && <Pill tone="warning">Partial data</Pill>}

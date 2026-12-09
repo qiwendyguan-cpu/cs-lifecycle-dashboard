@@ -50,14 +50,13 @@ export function Tile({
 }: { label: string; value: ReactNode; foot?: ReactNode; onClick?: () => void; danger?: boolean; hint?: string; emphasis?: boolean /* the one number to read first on the page */ }) {
   const body = (
     <>
-      <span className="tile-label">
-        {label}
-        {onClick && <span className="tile-more" aria-hidden="true">Details ›</span>}
-      </span>
+      <span className="tile-label">{label}</span>
       {/* Red is never the only cue (ui-ux-pro-max color-not-only): a danger value also carries a text flag. */}
       <span className={`tile-value num${danger ? ' danger' : ''}`}>{value}{danger && <span className="tile-flag">Needs action</span>}</span>
       {/* Wraps instead of being cut off (truncation-strategy); the full text is also in the title. */}
       {foot && <span className="tile-foot" title={typeof foot === 'string' ? foot : undefined}>{foot}</span>}
+      {/* Own line at the bottom, so labels never wrap around it. */}
+      {onClick && <span className="tile-more" aria-hidden="true">Details ›</span>}
     </>
   )
   return onClick ? (
