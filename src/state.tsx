@@ -71,8 +71,9 @@ function readHash(): { tab: TabId; filters: Filters; missing: string | null } {
     tab,
     filters: {
       persona,
-      segment: (['Enterprise', 'Mid-Market', 'SMB'].includes(p.get('segment') ?? '') ? p.get('segment') : 'All') as Filters['segment'],
-      region: (['North America', 'EMEA', 'APAC'].includes(p.get('region') ?? '') ? p.get('region') : 'All') as Filters['region'],
+      // My book has no segment or region filter (user, round 21): the whole book is shown.
+      segment: (persona === 'manager' && ['Enterprise', 'Mid-Market', 'SMB'].includes(p.get('segment') ?? '') ? p.get('segment') : 'All') as Filters['segment'],
+      region: (persona === 'manager' && ['North America', 'EMEA', 'APAC'].includes(p.get('region') ?? '') ? p.get('region') : 'All') as Filters['region'],
       csm,
       period: (PERIODS as readonly number[]).includes(period) ? (period as Period) : DEFAULTS.period,
     },
@@ -181,7 +182,8 @@ export function StateProvider({ children }: { children: ReactNode }) {
     const apply = () =>
       setFiltersState((f) => {
         const next = { ...f, ...patch }
-        if (patch.persona === 'csm' && next.csm === 'All') next.csm = DEFAULT_CSM
+        // My book shows only the Trends filter: it is always the signed-in CSM's whole book.
+        if (patch.persona === 'csm' && f.persona !== 'csm') Object.assign(next, { csm: DEFAULT_CSM, segment: 'All', region: 'All' })
         if (patch.persona && patch.persona !== 'csm' && f.persona === 'csm') next.csm = 'All'
         return next
       })

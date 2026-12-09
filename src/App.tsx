@@ -102,20 +102,21 @@ function Shell() {
             { value: 'csm', label: 'My book' },
           ]}
         />
-        <button type="button" className="btn filters-toggle" aria-expanded={filtersOpen} aria-controls="filters" onClick={() => setFiltersOpen((x) => !x)}>
-          Filters{active ? ` (${active})` : ''}
-        </button>
-        <div id="filters" className={`filters${filtersOpen ? ' filters-open' : ''}`}>
-          {filters.persona === 'csm' ? (
-            <Select label="CSM" value={filters.csm} onChange={(csm) => setFilters({ csm })} options={CSMS.map((c) => ({ value: c.name, label: c.name }))} />
-          ) : (
-            <Select
-              label="CSM"
-              value={filters.csm}
-              onChange={(csm) => setFilters({ csm })}
-              options={[{ value: 'All', label: 'All CSMs' }, ...CSMS.map((c) => ({ value: c.name, label: c.name }))]}
-            />
-          )}
+        {/* My book has a single filter (Trends), so it shows directly instead of behind a Filters button. */}
+        {filters.persona === 'manager' && (
+          <button type="button" className="btn filters-toggle" aria-expanded={filtersOpen} aria-controls="filters" onClick={() => setFiltersOpen((x) => !x)}>
+            Filters{active ? ` (${active})` : ''}
+          </button>
+        )}
+        <div id="filters" className={`filters${filtersOpen || filters.persona === 'csm' ? ' filters-open' : ''}`}>
+          {/* CS manager gets CSM, segment and region; My book gets only the Trends period (user, round 21). */}
+          {filters.persona === 'manager' && <>
+          <Select
+            label="CSM"
+            value={filters.csm}
+            onChange={(csm) => setFilters({ csm })}
+            options={[{ value: 'All', label: 'All CSMs' }, ...CSMS.map((c) => ({ value: c.name, label: c.name }))]}
+          />
           <Select
             label="Segment"
             value={filters.segment}
@@ -138,6 +139,7 @@ function Shell() {
               { value: 'APAC', label: 'APAC' },
             ]}
           />
+          </>}
           {/* Only figures whose footnote says "last N days" use this; balances like ARR and health are as of today. */}
           <Select label="Period, for figures marked last N days" value={filters.period} onChange={(period) => setFilters({ period })} options={PERIODS.map((p) => ({ value: p, label: `Trends: last ${p} days` }))} />
         </div>
