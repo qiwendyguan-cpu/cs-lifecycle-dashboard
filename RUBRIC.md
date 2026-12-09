@@ -358,6 +358,14 @@ Keep rule: kept on the third UX run. Usability level (87.5), CS Ops up, the CSM 
 - Verdict: kept. The usability difference (79 vs 81.25) is inside the run-to-run spread; the three other judges held; the order was the user's call.
 - Open for round 25: the focus ring drawn round the whole page after navigation; "83 items overdue" vs "74 overdue signals" unexplained; empty "Signed in the last 30 days" table with no message; the #1 queue item still looks out of place; long cells in Feedback and Overdue promises; no error boundary; arrow direction (▼ better on Time to value, worse on Complete handoffs).
 
+## 3x. Round 25: less wonkiness (9 Dec 2026, commit 6656035)
+
+- Changes: no focus ring on the page area after a page change; Most urgent splits its overdue count (risk signals vs other tasks); an all-accepted "Signed in the last 30 days" says so in a sentence; a notice-deadline item says why it is first where the due date sits; Feedback summaries clamp to two lines with More; overdue promises show only how late they are; a crash shows "This page couldn't load" with Retry instead of blanking the app. Arrows kept as they are: each change already says better or worse in words.
+- Judges: CS Ops 95 (up from 91); Head of CS 4/5, all pages pass; usability 79 and 83 (average 81) vs control on round 24 code 83; front-line CSM "not yet" 4, 5, 3, 4 vs control on round 24 code "not yet" 3, 5, 4, 4 (same total).
+- Method: the front-line judge also gets a control run when its verdict flips; and the control server has its own Vite cache (sharing one broke the dev server in round 24).
+- Verdict: kept. Usability and front-line within run-to-run spread of their controls; CS Ops rose.
+- Open for round 26: save-plan items hidden under "Show N more" (front-line blocker, both runs); health pill means score band or forecast ("60 At risk" next to "57 Watch"); 74 overdue vs "Risk signals (88)" chip; Handoff 72% vs A 70% / B 73%; Contract signed 3 vs 4 not taken over; Near licence cap 90% vs 80–95% chart bands; years-late promises; "mostly X" health-drop label by raw not weighted drop; pre-onboarding accounts scored Healthy; detractor rows identical; no contact details.
+
 ## 4. Usability scorecard
 
 Graded by the UX designer judge. Each item is scored 0–4; **usability score = average × 25** (out of 100). It works as a floor: no step may lower it.
@@ -449,6 +457,7 @@ Each step:
 | 34 | C3, C11, U2–U4, U6 | Round 22: one queue row per account, dated next steps as tasks, one-line subtitles, drops by ARR, clearer totals, navigation fix; forecast tag tried and reverted | Round 21 judges (§3u) | 95.5–97.25 (usability 87.5) | Kept after reverting the forecast tag |
 | 35 | C3, C11, U2, U3 | Round 23: churn and forecast fixes, plan coverage, queue clarity; overdue-first ordering tried and reverted | Round 22 judges (§3v) | 94.25 (usability 70.8–79) | Kept |
 | 36 | U1–U6 | Round 24: Book of business (total and per CSM), at-risk first, phone cards, row names, focus on page change, ranking explainer | Round 23 judges and user (§3w) | 91 (usability 79 vs control 81.25, within noise) | Kept |
+| 37 | U2–U5, C11 | Round 25: focus ring, overdue split, empty states, notice reason inline, clamped cells, page error boundary | Round 24 judges (§3x) | 95 (usability 81 vs control 83, within noise) | Kept |
 
 ## Sources
 
