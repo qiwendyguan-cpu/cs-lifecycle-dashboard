@@ -62,6 +62,7 @@ function HeadlineTiles() {
         onClick={() => openList(D.grrList(accounts))}
       />
       <Tile
+        emphasis
         label="ARR at risk"
         value={fmtMoney(M.totalArr(atRisk))}
         foot={`${plural(atRisk.length, 'account')} · ${fmtPct(M.totalArr(atRisk) / Math.max(1, M.totalArr(active)))} of ARR`}
@@ -209,7 +210,7 @@ function ManagerBody() {
       <WorkQueue />
       <Card title="Team performance" sub="Each CSM's book: accounts, ARR, 12-month retention, health and overdue work. Most overdue first. ▼ = below target (NRR 100%, GRR 90%, checkpoints on time 70%). Click a CSM to see their book everywhere.">
         <div className="table-wrap">
-          <table className="data">
+          <table className="data team-table">
             <thead>
               <tr>
                 <th>CSM</th>
@@ -238,6 +239,8 @@ function ManagerBody() {
                     <td>
                       <div className="acct-name">{b.csm}</div>
                       <div className="acct-sub">{b.coverage}</div>
+                      {/* Shown only when the benchmark column is hidden (narrow screens). */}
+                      <div className="acct-sub team-load">{b.accounts} / {b.benchmark} accounts{b.accounts / b.benchmark > 0.9 ? ' · near limit' : ''}</div>
                     </td>
                     <td>
                       <MiniBar value={b.accounts} max={b.benchmark} label={`${b.accounts} / ${b.benchmark}${b.accounts / b.benchmark > 0.9 ? ' · near limit' : ''}`} width={100} color={b.accounts / b.benchmark > 0.9 ? 'var(--serious)' : 'var(--series-1)'} />

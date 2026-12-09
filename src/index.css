@@ -464,3 +464,37 @@ table.data tr.clickable:focus-visible { outline: 2px solid var(--series-1); outl
 .row-link { all: unset; cursor: pointer; font-weight: 500; color: inherit; }
 .row-link:focus-visible { outline: 2px solid var(--series-1); outline-offset: 2px; border-radius: 3px; }
 table.data tr.clickable:hover .row-link { text-decoration: underline; }
+
+/* ui-ux-pro-max audit (round 17) */
+/* web-target-size: pointer targets at least 24×24 CSS px. */
+.row-link { display: inline-block; min-height: 24px; line-height: 24px; }
+.footer a { display: inline-flex; align-items: center; min-height: 24px; }
+/* truncation-strategy: tile text wraps rather than being cut off. */
+.tile-foot { display: block; -webkit-line-clamp: unset; overflow: visible; }
+/* color-not-only: a red tile value also carries a text flag. */
+.tile-flag { display: inline-block; margin-left: 8px; vertical-align: middle; font-size: 11px; font-weight: 500; letter-spacing: 0.01em; color: var(--critical-text); border: 1px solid currentColor; border-radius: 999px; padding: 1px 7px; }
+/* visual-hierarchy: the page's key number reads first (size and an accent edge, not colour alone). */
+.tile-key { box-shadow: inset 0 3px 0 var(--series-1), 0 0 0 0.5px var(--border); }
+.tile-key .tile-value { font-size: 30px; }
+/* color-not-only / pattern-texture: stage bars differ by shape and pattern as well as colour. */
+.stage-dot { height: 8px; }
+.stage-dot.st-not-started { background: transparent; box-shadow: inset 0 0 0 1px var(--border-strong); }
+.stage-dot.st-overdue { background: repeating-linear-gradient(45deg, var(--critical) 0 2px, transparent 2px 4px); box-shadow: inset 0 0 0 1px var(--critical); }
+.stage-dot.st-due-soon { background: radial-gradient(circle, var(--accent-text) 1px, transparent 1.5px) 0 0 / 4px 4px; box-shadow: inset 0 0 0 1px var(--accent-text); }
+/* Team table below ~1000px: keep names on one line, drop the least-used column. */
+@media (max-width: 1000px) and (min-width: 601px) {
+  .team-table td:first-child .acct-name { white-space: nowrap; }
+  .team-table th:nth-child(2), .team-table td:nth-child(2) { display: none; }
+  .team-table .team-load { display: block; }
+  table.data.team-table th { white-space: normal; }
+  .team-table th, .team-table td { padding-left: 6px; padding-right: 6px; }
+  .team-table .right.num { white-space: nowrap; }
+}
+@media (max-width: 640px) { .tile-key .tile-value { font-size: 24px; } }
+.team-load { display: none; }
+/* horizontal-scroll: the journey strip fits ~800px without sideways scrolling. */
+@media (max-width: 1000px) and (min-width: 641px) {
+  .stage { min-width: 0; padding: 8px 8px; }
+  .stage-count { font-size: 20px; }
+  .stage-name, .stage-flag { overflow-wrap: anywhere; }
+}

@@ -103,7 +103,7 @@ export function AccountTable({
                 {!compact && <td className="small">{a.stage}</td>}
                 {showRenewal && (
                   <td className="small">
-                    {a.renewalDay === null ? '—' : fmtRelDays(a.renewalDay)}
+                    {a.renewalDay === null ? '—' : <span style={{ whiteSpace: 'nowrap' }}>{fmtRelDays(a.renewalDay)}</span>}
                     {/* Multi-year contracts renew more than a year out; say so, or the date looks wrong. */}
                     {a.renewalDay !== null && a.termMonths > 12 && <div className="acct-sub">{a.termMonths / 12}-year term</div>}
                   </td>

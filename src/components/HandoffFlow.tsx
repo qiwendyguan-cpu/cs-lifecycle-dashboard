@@ -55,7 +55,7 @@ export function PendingHandoffs() {
   return (
     <Card
       title="Signed in the last 30 days"
-      sub={`${plural(flows.length, 'account')} signed; ${pending.length} not yet taken over by the CSM${showAll ? '' : ' (shown)'}, ${overdue.length} past a deadline. Click an account to see its stages and checklist.`}
+      sub={`${plural(flows.length, 'account')} signed; ${pending.length} not yet taken over by the CSM${showAll ? '' : ' (shown)'}, ${overdue.length} past a deadline. Stage bars: solid = done (amber if late), hollow = not started, striped = overdue, dotted = due soon. (The Overview journey's "Contract signed" counts only accounts onboarding has not accepted yet.) Click an account to see its stages and checklist.`}
     >
       {flows.length === 0 ? (
         <div className="empty">No accounts signed in the last 30 days for this filter.</div>
@@ -78,8 +78,8 @@ export function PendingHandoffs() {
                     <td className="right num">{fmtMoney(f.account.arr)}</td>
                     <td className="small">{f.account.ae} → {f.account.csm}</td>
                     <td>
-                      <div className="stage-dots" aria-label={f.stages.map((s) => `${STEP_SHORT[s.key]}: ${s.status}`).join(', ')}>
-                        {f.stages.map((s) => <span key={s.key} className={`stage-dot tone-${TONE[s.status]}`} title={`${STEP_SHORT[s.key]}: ${s.status}`} />)}
+                      <div className="stage-dots" role="img" aria-label={f.stages.map((s) => `${STEP_SHORT[s.key]}: ${s.status}`).join(', ')}>
+                        {f.stages.map((s) => <span key={s.key} className={`stage-dot tone-${TONE[s.status]} st-${s.status.replace(/ /g, '-').toLowerCase()}`} title={`${STEP_SHORT[s.key]}: ${s.status}`} />)}
                       </div>
                       <div className="small">{c ? STEP_SHORT[c.key] : 'Taken over'}</div>
                     </td>

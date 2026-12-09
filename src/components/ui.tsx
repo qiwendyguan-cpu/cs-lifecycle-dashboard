@@ -46,24 +46,26 @@ export function Delta({ value, unit = 'pts', goodWhen = 'up', suffix }: { value:
 }
 
 export function Tile({
-  label, value, foot, onClick, danger, hint,
-}: { label: string; value: ReactNode; foot?: ReactNode; onClick?: () => void; danger?: boolean; hint?: string }) {
+  label, value, foot, onClick, danger, hint, emphasis,
+}: { label: string; value: ReactNode; foot?: ReactNode; onClick?: () => void; danger?: boolean; hint?: string; emphasis?: boolean /* the one number to read first on the page */ }) {
   const body = (
     <>
       <span className="tile-label">
         {label}
         {onClick && <span className="tile-more" aria-hidden="true">Details ›</span>}
       </span>
-      <span className={`tile-value num${danger ? ' danger' : ''}`}>{value}</span>
-      {foot && <span className="tile-foot">{foot}</span>}
+      {/* Red is never the only cue (ui-ux-pro-max color-not-only): a danger value also carries a text flag. */}
+      <span className={`tile-value num${danger ? ' danger' : ''}`}>{value}{danger && <span className="tile-flag">Needs action</span>}</span>
+      {/* Wraps instead of being cut off (truncation-strategy); the full text is also in the title. */}
+      {foot && <span className="tile-foot" title={typeof foot === 'string' ? foot : undefined}>{foot}</span>}
     </>
   )
   return onClick ? (
-    <button className="tile" onClick={onClick} title={hint ?? `Show the accounts behind ${label}`}>
+    <button className={`tile${emphasis ? ' tile-key' : ''}`} onClick={onClick} title={hint ?? `Show the accounts behind ${label}`}>
       {body}
     </button>
   ) : (
-    <div className="tile">{body}</div>
+    <div className={`tile${emphasis ? ' tile-key' : ''}`}>{body}</div>
   )
 }
 
