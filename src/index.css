@@ -101,7 +101,8 @@ a { color: var(--accent-text); }
 .app { max-width: 1280px; margin: 0 auto; padding: 20px 24px 48px; }
 .topbar { display: flex; flex-wrap: wrap; align-items: center; gap: 12px 20px; margin-bottom: 8px; }
 .topbar h1 { font-size: 20px; margin-right: auto; }
-.filters { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+/* Filters always sit on their own line under the title row, in both views (user, round 21). */
+.filters { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; flex-basis: 100%; }
 .filters-toggle { display: none; }
 .skip-link { position: absolute; left: -9999px; top: 8px; z-index: 100; background: var(--surface); color: var(--text); padding: 8px 12px; border: 1px solid var(--border-strong); border-radius: var(--radius); }
 .skip-link:focus { left: 8px; }
