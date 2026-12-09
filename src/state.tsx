@@ -158,9 +158,10 @@ export function StateProvider({ children }: { children: ReactNode }) {
     } else if (initial.account) openFromLink(initial)
     else if (d === undefined) window.history.replaceState({ d: 0 }, '', window.location.hash || '#/overview')
   }, [initial])
-  // The URL names the account when an account panel is on top.
-  const top = drawer[drawer.length - 1]
-  const topAccount = top?.kind === 'account' ? top.id : null
+  // The URL names the account whose panel is open, also while a view opened from it (the QBR brief) sits on top
+  // (round 24: the QBR dropped the account from the address).
+  const lastAccount = drawer.findLast((x) => x.kind === 'account')
+  const topAccount = lastAccount?.kind === 'account' ? lastAccount.id : null
   useEffect(() => replaceHash(tab, filters, topAccount), [tab, filters, topAccount])
   useEffect(() => {
     const onPop = (e: PopStateEvent) => {

@@ -29,7 +29,7 @@ export function SignalsView() {
           label="Overdue signals"
           value={overdue.length}
           danger={overdue.length > 0}
-          foot={`Past the response deadline · ${plural(overdueAccts.length, 'account')}, ${fmtMoney(M.totalArr(overdueAccts))} ARR with an overdue signal`}
+          foot={`${plural(overdueAccts.length, 'account')} · ${fmtMoney(M.totalArr(overdueAccts))} ARR`}
           onClick={() => openList({ title: 'Overdue signals', subtitle: 'Past the response deadline with no answer', accounts: overdueAccts, note: (a) => noteFor(a.id, overdue) })}
         />
         <Tile

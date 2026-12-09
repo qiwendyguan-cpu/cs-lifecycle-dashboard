@@ -10,7 +10,7 @@ import { Card, Segmented, Select, Tile } from '../components/ui.tsx'
 import { AccountTable } from '../components/AccountTable.tsx'
 
 type Band = HealthBand | 'All' | 'Churned' | 'Flagged'
-const BAND_LABEL: Record<Band, string> = { All: 'All', Healthy: 'Healthy 70+', Watch: 'Watch 50–69', Poor: 'Poor health (under 50)', Flagged: 'At risk (health or forecast)', Churned: 'Churned' }
+const BAND_LABEL: Record<Band, string> = { All: 'All', Healthy: 'Healthy 70+', Watch: 'Watch 50–69', Poor: 'Poor health (under 50)', Flagged: 'At risk (poor health or system forecast)', Churned: 'Churned' }
 const STAGES: Stage[] = ['Contract signed', 'Onboarding', 'Adopting', 'Mature', 'Renewal window', 'Churned']
 
 export function AccountsView() {

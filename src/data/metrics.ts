@@ -62,9 +62,11 @@ export const isAtRisk = (a: Account) =>
 /** Why an account counts as at risk, as a short pill label. The words match the pill colour:
  *  red for poor health or churn expected, orange for a forecast of At risk alone. */
 export const riskReason = (a: Account) => {
+  // Round 24: the same words as the filters and bands everywhere ("Poor health" is under 50; the forecast is
+  // always the system's, never the CSM call).
   const h = a.health < 50
-  const f = a.forecast === 'Churn expected' ? 'churn expected' : a.forecast === 'At risk' ? 'forecast' : null
-  return `At risk · ${h && f ? `health and ${f}` : h ? 'health' : f}`
+  const f = a.forecast === 'Churn expected' ? 'churn expected' : a.forecast === 'At risk' ? 'system forecast' : null
+  return `At risk · ${h && f ? `poor health + ${f}` : h ? 'poor health' : f}`
 }
 export const arrAtRisk = (accts: Account[]) => sum(accts.filter(isAtRisk).map((a) => a.arr))
 

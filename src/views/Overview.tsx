@@ -4,7 +4,7 @@ import * as D from '../data/drill.ts'
 import { useAppState } from '../state.tsx'
 import { fmtMoney, fmtPct, fmtRelDays, plural } from '../format.ts'
 import { Card, Delta, Pill, Tile, MiniBar } from '../components/ui.tsx'
-import { actionStatus, riskReason } from '../components/actionStatus.ts'
+import { nextAction, riskReason } from '../components/actionStatus.ts'
 import { sortForAttention } from '../components/signals.tsx'
 import { AccountTable } from '../components/AccountTable.tsx'
 import { useLocalState } from '../localState.ts'
@@ -81,7 +81,7 @@ function HeadlineTiles() {
         label="Expansion pipeline"
         hint="Open expansion pipeline"
         value={fmtMoney(pipe.total)}
-        foot={`${plural(pipe.count, 'open deal')} on ${plural(withOpps.length, 'account')}`}
+        foot={`${plural(pipe.count, 'open deal')} · ${fmtMoney(M.sum(withOpps.flatMap((a) => a.opportunities).filter((o) => o.closeDay >= 0 && o.closeDay <= 90).map((o) => o.amount)))} closing in 90 days`}
         onClick={() => openList({ title: 'Accounts with open expansion deals', subtitle: 'Open opportunities, largest account first', accounts: withOpps, note: (a) => a.opportunities.map((o) => `${o.type}, ${fmtMoney(o.amount)} (${o.stage.toLowerCase()})`).join('; ') })}
       />
     </div>
@@ -191,7 +191,23 @@ function TopAtRisk() {
       sub={`Top 5 of ${plural(atRisk.length, 'account')} at risk (${fmtMoney(M.totalArr(atRisk))} ARR), and whether anyone is acting on each`}
       actions={<button className="btn" onClick={() => setTab('signals')}>Risk signals</button>}
     >
-      <AccountTable accounts={atRisk} limit={5} defaultSort="arr" compact noteLabel="Action" note={(a) => `${riskReason(a)} · ${actionStatus(a, signals)}`} />
+      <AccountTable
+        accounts={atRisk}
+        limit={5}
+        defaultSort="arr"
+        compact
+        noteLabel="Who is acting"
+        note={(a) => {
+          const n = nextAction(a, signals)
+          if (!n) return <span className="warn-text">No one assigned</span>
+          return (
+            <>
+              <div>{n.owner} · {n.step}</div>
+              <div className={`acct-sub${n.late ? ' danger-text' : ''}`}>{n.when}{n.others > 0 ? ` · +${n.others} more open` : ''}</div>
+            </>
+          )
+        }}
+      />
       {/* The renewal forecast in one line, no extra tile (Head of CS judge, round 22). */}
       <div className="small" style={{ marginTop: 10 }}>
         Renewing in 120 days: <strong className="num">{fmtMoney(fc.renewing)}</strong>; risk-adjusted <strong className="num">{fmtMoney(fc.riskAdjusted)}</strong> ({fmtPct(M.ratio(fc.riskAdjusted, fc.renewing))}, system forecast).{' '}
@@ -205,73 +221,115 @@ function TopAtRisk() {
 // Manager body: the team, what is overdue, the largest at-risk accounts, then the journey
 
 function ManagerBody() {
-  const { accounts, signals, filters, setFilters } = useAppState()
-  // Most overdue first: the CSM who needs help is the top row.
-  const books = M.csmBooks(accounts, signals).filter((b) => filters.csm === 'All' || b.csm === filters.csm).sort((x, y) => y.overdueSignals - x.overdueSignals || y.atRisk - x.atRisk)
-
   return (
     <>
-      {/* 2026-12-08 order: the largest accounts at risk, then team performance, then the most urgent work. */}
+      {/* Round 24 order (user): the metrics, then the book of business, then who needs help. */}
+      <BookOfBusiness />
       <TopAtRisk />
-      {/* Round 13: who needs help this week sits right under the largest risks. */}
       <WorkQueue />
-      <Card title="Team performance" sub="Each CSM's book: accounts, ARR, 12-month retention, health and overdue work. Most overdue first. ▼ = below target (NRR 100%, GRR 90%, checkpoints on time 70%). Click a CSM to see their book everywhere.">
-        <div className="table-wrap">
-          <table className="data team-table">
-            <thead>
-              <tr>
-                <th>CSM</th>
-                <th>Accounts vs benchmark</th>
-                <th className="right">ARR</th>
-                <th className="right">NRR</th>
-                <th className="right">GRR</th>
-                <th className="right">Avg health</th>
-                <th className="right">At risk</th>
-                <th className="right">Overdue signals</th>
-                <th className="right">Checkpoints on time</th>
-              </tr>
-            </thead>
-            <tbody>
-              {books.map((b) => {
-                const book = M.activeAccounts(accounts).filter((a) => a.csm === b.csm)
-                const hasCheckpoints = book.some((a) => a.checkpoints.some((c) => c.dueDay <= 0))
-                return (
-                  <tr
-                    key={b.csm}
-                    className="clickable"
-                    tabIndex={0}
-                    onClick={() => setFilters({ csm: b.csm })}
-                    onKeyDown={(e) => (e.key === 'Enter' || e.key === ' ') && (e.preventDefault(), setFilters({ csm: b.csm }))}
-                  >
-                    <td>
-                      <div className="acct-name">{b.csm}</div>
-                      <div className="acct-sub">{b.coverage}</div>
-                      {/* Shown only when the benchmark column is hidden (narrow screens). */}
-                      <div className="acct-sub team-load">{b.accounts} / {b.benchmark} accounts{b.accounts / b.benchmark > 0.9 ? ' · near limit' : ''}</div>
-                    </td>
-                    <td>
-                      <MiniBar value={b.accounts} max={b.benchmark} label={`${b.accounts} / ${b.benchmark}${b.accounts / b.benchmark > 0.9 ? ' · near limit' : ''}`} width={100} color={b.accounts / b.benchmark > 0.9 ? 'var(--serious)' : 'var(--series-1)'} />
-                    </td>
-                    <td className="right num">{fmtMoney(b.arr)}</td>
-                    {/* Below target gets a ▼ mark and a screen-reader note as well as red, so colour is not the only cue. */}
-                    <td className={`right num${b.nrr < 1 ? ' danger-text' : ''}`}>{b.nrr < 1 && <span aria-hidden="true">▼ </span>}{fmtPct(b.nrr, 1)}{b.nrr < 1 && <span className="sr-only"> (below 100% target)</span>}</td>
-                    <td className={`right num${b.grr < 0.9 ? ' danger-text' : ''}`}>{b.grr < 0.9 && <span aria-hidden="true">▼ </span>}{fmtPct(b.grr, 1)}{b.grr < 0.9 && <span className="sr-only"> (below 90% target)</span>}</td>
-                    <td className="right num">{b.avgHealth}</td>
-                    <td className="right num">{b.atRisk}</td>
-                    <td className="right">{b.overdueSignals ? <Pill tone="critical">{b.overdueSignals}</Pill> : <span className="num">0</span>}</td>
-                    <td className={`right num${hasCheckpoints && M.checkpointOnTime(book) < 0.7 ? ' danger-text' : ''}`}>{hasCheckpoints ? <>{M.checkpointOnTime(book) < 0.7 && <span aria-hidden="true">▼ </span>}{fmtPct(M.checkpointOnTime(book))}{M.checkpointOnTime(book) < 0.7 && <span className="sr-only"> (below 70% target)</span>}</> : '—'}</td>
-                  </tr>
-                )
-              })}
-            </tbody>
-          </table>
-        </div>
-        <div className="small muted" style={{ marginTop: 8 }}>
-          Accounts against benchmark: about 22 per high-touch CSM, 49 mid-touch, 144 pooled (industry ratio research); orange “near limit” bars are above 90%. NRR and GRR cover the last 12 months of each CSM's book; red is NRR under 100% or GRR under 90%.
-        </div>
-      </Card>
       <Journey />
     </>
+  )
+}
+
+type BookKey = 'csm' | 'accounts' | 'arr' | 'nrr' | 'grr' | 'atRisk' | 'overdueSignals'
+
+/** What is the book of business, in total and for every CSM (user, round 24). Total first, then each CSM by ARR. */
+function BookOfBusiness() {
+  const { accounts, signals, filters, setFilters } = useAppState()
+  const [sort, setSort] = useState<{ key: BookKey; dir: 1 | -1 }>({ key: 'arr', dir: -1 })
+  const books = M.csmBooks(accounts, signals).filter((b) => filters.csm === 'All' || b.csm === filters.csm)
+  const rows = [...books].sort((x, y) => {
+    const d = sort.key === 'csm' ? x.csm.localeCompare(y.csm) : (x[sort.key] as number) - (y[sort.key] as number)
+    return d * sort.dir
+  })
+  const live = M.activeAccounts(accounts).filter((a) => filters.csm === 'All' || a.csm === filters.csm)
+  const totalArr = M.totalArr(live)
+  const team = M.retentionAt(accounts.filter((a) => filters.csm === 'All' || a.csm === filters.csm), 24)
+  const onTime = (book: typeof live) => (book.some((a) => a.checkpoints.some((c) => c.dueDay <= 0)) ? M.checkpointOnTime(book) : null)
+  const below = (bad: boolean, text: string, target: string) => (
+    <>{bad && <span aria-hidden="true">▼ </span>}{text}{bad && <span className="sr-only"> (below {target} target)</span>}</>
+  )
+  const head = (key: BookKey, label: string, right = true) => (
+    <th className={right ? 'right' : ''} aria-sort={sort.key === key ? (sort.dir === 1 ? 'ascending' : 'descending') : 'none'}>
+      <button onClick={() => setSort((p) => ({ key, dir: p.key === key ? (p.dir === 1 ? -1 : 1) : key === 'csm' ? 1 : -1 }))}>
+        {label}{sort.key === key ? (sort.dir === 1 ? ' ↑' : ' ↓') : ''}
+      </button>
+    </th>
+  )
+  const cp = onTime(live)
+  const overdueAll = M.sum(books.map((b) => b.overdueSignals))
+  return (
+    <Card
+      title="Book of business"
+      sub={`${plural(books.length, 'CSM')} · ${plural(live.length, 'account')} · ${fmtMoney(totalArr)} ARR. Click a CSM to see their book everywhere.`}
+    >
+      <div className="table-wrap">
+        <table className="data team-table">
+          <thead>
+            <tr>
+              {head('csm', 'CSM', false)}
+              {head('accounts', 'Accounts')}
+              {head('arr', 'ARR')}
+              <th>Share of ARR</th>
+              {head('nrr', 'NRR')}
+              {head('grr', 'GRR')}
+              {head('atRisk', 'At risk')}
+              {head('overdueSignals', 'Overdue signals')}
+              <th className="right">Checkpoints on time</th>
+            </tr>
+          </thead>
+          <tbody>
+            {books.length > 1 && (
+              <tr className="total-row">
+                <td><div className="acct-name">All CSMs</div></td>
+                <td className="right num">{live.length}</td>
+                <td className="right num">{fmtMoney(totalArr)}</td>
+                <td className="small muted">100%</td>
+                <td className={`right num${team.nrr < 1 ? ' danger-text' : ''}`}>{below(team.nrr < 1, fmtPct(team.nrr, 1), '100%')}</td>
+                <td className={`right num${team.grr < 0.9 ? ' danger-text' : ''}`}>{below(team.grr < 0.9, fmtPct(team.grr, 1), '90%')}</td>
+                <td className="right num">{live.filter(M.isAtRisk).length}</td>
+                <td className="right num">{overdueAll}</td>
+                <td className={`right num${cp !== null && cp < 0.7 ? ' danger-text' : ''}`}>{cp === null ? '—' : below(cp < 0.7, fmtPct(cp), '70%')}</td>
+              </tr>
+            )}
+            {rows.map((b) => {
+              const book = live.filter((a) => a.csm === b.csm)
+              const c = onTime(book)
+              const near = b.accounts / b.benchmark > 0.9
+              return (
+                <tr
+                  key={b.csm}
+                  className="clickable"
+                  tabIndex={0}
+                  onClick={() => setFilters({ csm: b.csm })}
+                  onKeyDown={(e) => (e.key === 'Enter' || e.key === ' ') && (e.preventDefault(), setFilters({ csm: b.csm }))}
+                >
+                  <td>
+                    <div className="acct-name">{b.csm}</div>
+                    <div className="acct-sub">{b.coverage}</div>
+                  </td>
+                  <td className="right">
+                    <div className="num">{b.accounts}</div>
+                    <div className={`acct-sub${near ? ' warn-text' : ''}`}>of {b.benchmark}{near ? ' · near limit' : ''}</div>
+                  </td>
+                  <td className="right num">{fmtMoney(b.arr)}</td>
+                  <td><MiniBar value={b.arr} max={totalArr} label={fmtPct(M.ratio(b.arr, totalArr))} width={90} color="var(--series-1)" /></td>
+                  <td className={`right num${b.nrr < 1 ? ' danger-text' : ''}`}>{below(b.nrr < 1, fmtPct(b.nrr, 1), '100%')}</td>
+                  <td className={`right num${b.grr < 0.9 ? ' danger-text' : ''}`}>{below(b.grr < 0.9, fmtPct(b.grr, 1), '90%')}</td>
+                  <td className="right num">{b.atRisk}</td>
+                  <td className="right">{b.overdueSignals ? <Pill tone="critical">{b.overdueSignals}</Pill> : <span className="num">0</span>}</td>
+                  <td className={`right num${c !== null && c < 0.7 ? ' danger-text' : ''}`}>{c === null ? '—' : below(c < 0.7, fmtPct(c), '70%')}</td>
+                </tr>
+              )
+            })}
+          </tbody>
+        </table>
+      </div>
+      <div className="small muted" style={{ marginTop: 8 }}>
+        Accounts “of N”: the industry benchmark for the CSM's coverage (about 22 high-touch, 49 mid-touch, 144 pooled); “near limit” is above 90%. NRR and GRR cover the last 12 months. ▼ red = below target (NRR 100%, GRR 90%, checkpoints on time 70%).
+      </div>
+    </Card>
   )
 }
 

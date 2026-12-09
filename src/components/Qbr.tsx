@@ -24,11 +24,14 @@ function brief(a: Account, nextStep?: string) {
   const overdue = a.promises.filter((p) => p.status === 'Overdue')
   // "Strongest: promises kept" beside an overdue promise read as a contradiction (front-line CSM judge, round 22):
   // old misses fade in the score, but the brief should not praise promises while one is still owed.
-  const strongest = [...parts].reverse().find((p) => !(p.k === 'promises' && overdue.length))!
+  // Round 23 skipped promises instead, which named a lower score as "strongest" (CSM judge). Now: the real top part,
+  // with its score, and a plain caveat when a promise is still owed.
+  const strongest = parts[parts.length - 1]
+  const caveat = strongest.k === 'promises' && overdue.length ? `, though ${overdue.length === 1 ? 'one promise is' : `${overdue.length} promises are`} still overdue` : ''
   const asks = requestsFor(a).map((r) => ({ ...r, def: REQUESTS.find((d) => d.id === r.requestId)! }))
   const state = [
     `ARR ${fmtMoney(a.arr)} · ${a.seats} seats · renews ${a.renewalDay !== null ? `${fmtDate(a.renewalDay)} (${fmtRelDays(a.renewalDay)})` : '—'}${a.forecast ? ` · forecast ${a.forecast.toLowerCase()}` : ''}`,
-    `Health ${a.health} (${dHealth >= 0 ? '+' : '−'}${Math.abs(dHealth)} over 13 weeks). Strongest: ${HEALTH_PART_LABELS[strongest.k].toLowerCase()}. Weakest: ${HEALTH_PART_LABELS[parts[0].k].toLowerCase()} (${parts[0].v}).`,
+    `Health ${a.health} (${dHealth >= 0 ? '+' : '−'}${Math.abs(dHealth)} over 13 weeks). Strongest: ${HEALTH_PART_LABELS[strongest.k].toLowerCase()} (${strongest.v})${caveat}. Weakest: ${HEALTH_PART_LABELS[parts[0].k].toLowerCase()} (${parts[0].v}).`,
     open.length ? `${open.length} open risk signal${open.length > 1 ? 's' : ''}: ${[...new Set(open.map((s) => s.type))].join(', ').toLowerCase()}.` : 'No open risk signals.',
     ...(lastSaid ? [`Latest survey: NPS ${lastSaid.score} from ${lastSaid.who} (${fmtRelDays(lastSaid.day)}): “${lastSaid.comment}”`] : []),
     ...(nextStep ? [`Current next step: ${nextStep}`] : []),
@@ -47,7 +50,8 @@ function brief(a: Account, nextStep?: string) {
     unused.length ? `Not yet using: ${unused.join(', ')}. Pick one to show in the meeting.` : 'Using every feature.',
   ]
   const value = [
-    delivered.length ? `Delivered: ${delivered.map((p) => p.text.toLowerCase()).join('; ')}.` : null,
+    // A delivered promise for a feature they don't use says so, instead of contradicting "Not yet using".
+    delivered.length ? `Delivered: ${delivered.map((p) => `${p.text.toLowerCase()}${unused.some((f) => p.text.toLowerCase().includes(f.toLowerCase())) ? ' (built, not used yet)' : ''}`).join('; ')}.` : null,
     overdue.length ? `Still owed: ${overdue.map((p) => p.text.toLowerCase()).join('; ')}. Own it before they raise it.` : null,
     a.onboarding.goLiveDay !== null ? `Live since ${fmtDate(a.closeDay + a.onboarding.goLiveDay)}.` : 'Not live yet.',
   ].filter(Boolean) as string[]

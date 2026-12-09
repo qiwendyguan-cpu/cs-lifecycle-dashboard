@@ -3,7 +3,7 @@
 import { HANDOFF_A_ITEMS, HANDOFF_B_ITEMS, type Account, type Handoff } from '../data/generate.ts'
 import * as M from '../data/metrics.ts'
 import { useAppState } from '../state.tsx'
-import { fmtDate, fmtMoney, fmtPct, fmtRelDays, plural } from '../format.ts'
+import { fmtDate, fmtLate, fmtMoney, fmtPct, fmtRelDays, plural } from '../format.ts'
 import { useState } from 'react'
 import { Card, Delta, MiniBar, Pill, Tile, type Tone } from '../components/ui.tsx'
 import { AccountTable } from '../components/AccountTable.tsx'
@@ -27,16 +27,17 @@ export function HandoffView() {
   // My book (round 22, front-line CSM judge): a tile with nothing behind it for this CSM is hidden, and what
   // they owe customers (overdue promises) comes first. The manager's view is unchanged.
   const mine = filters.persona === 'csm'
-  const show = (n: number) => !mine || n > 0
+  // Round 24: in My book a tile needs at least 3 events behind it; "0.0 days" or "−50 pts" from one handoff is noise.
+  const show = (n: number) => !mine || n >= 3
 
   return (
     <div className="stack">
       {mine && <PromisesCard />}
       {[now.n, ttv.n, goLives.length, accepted.length].some(show) && <div className="tiles">
         {show(now.n) && <Tile
-          label="Complete handoffs, A and B together"
+          label="Complete handoffs"
           value={now.n ? fmtPct(now.rate) : '—'}
-          foot={prev.n ? <Delta value={(now.rate - prev.rate) * 100} suffix={`vs prior ${p} days`} /> : `${plural(now.n, 'handoff')}, A and B counted separately`}
+          foot={prev.n >= 5 && now.n >= 5 ? <Delta value={(now.rate - prev.rate) * 100} suffix={`vs prior ${p} days`} /> : `${plural(now.n, 'handoff')}, A and B counted separately`}
           onClick={() =>
             openList({
               title: 'Incomplete handoffs',
@@ -68,8 +69,15 @@ export function HandoffView() {
 
       {/* 2026-12-08: the manager's view is headline, who is waiting, what is stuck, what we owe. The analysis
           charts (completeness trend, items, sender, outcome) were cut; the process explainer is last. */}
-      <PendingHandoffs />
-      <OnboardingProjects />
+      {/* My book with nothing new or onboarding: one line instead of two empty cards (round 24). */}
+      {mine && !accounts.some((a) => a.closeDay >= -30 || a.stage === 'Onboarding' || a.stage === 'Contract signed') ? (
+        <div className="card empty">Nothing signed in the last 30 days and no onboarding projects in your book.</div>
+      ) : (
+        <>
+          <PendingHandoffs />
+          <OnboardingProjects />
+        </>
+      )}
       {!mine && <PromisesCard />}
       <HandoffProcess />
     </div>
@@ -161,7 +169,7 @@ function PromisesCard() {
         accounts={xs}
         limit={10}
         noteLabel="Overdue"
-        note={(a) => a.promises.filter(overdue).map((p) => `${p.text} (due ${fmtDate(p.dueDay)}${p.dueDay < -365 ? ', over a year late' : ''})`).join('; ')}
+        note={(a) => a.promises.filter(overdue).map((p) => `${p.text} (due ${fmtDate(p.dueDay)}, ${fmtLate(p.dueDay)})`).join('; ')}
       />
     </Card>
   )

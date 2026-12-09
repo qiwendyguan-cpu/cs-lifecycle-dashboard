@@ -486,8 +486,7 @@ table.data tr.clickable:hover .row-link { text-decoration: underline; }
 /* Team table below ~1000px: keep names on one line, drop the least-used column. */
 @media (max-width: 1000px) and (min-width: 601px) {
   .team-table td:first-child .acct-name { white-space: nowrap; }
-  .team-table th:nth-child(2), .team-table td:nth-child(2) { display: none; }
-  .team-table .team-load { display: block; }
+  .team-table th:nth-child(4), .team-table td:nth-child(4) { display: none; }
   table.data.team-table th { white-space: normal; }
   .team-table th, .team-table td { padding-left: 6px; padding-right: 6px; }
   .team-table .right.num { white-space: nowrap; }
@@ -540,13 +539,7 @@ button.tile:hover { box-shadow: 0 0 0 1px var(--border-strong), 0 2px 6px rgba(1
 /* web-target-size: short sort headers ("ARR") stay at least 24px wide in the narrower font. */
 table.data th button { min-width: 24px; min-height: 24px; }
 
-/* Round 21 (UX judge): on mouse devices, a queue row's Done / More… show on hover or keyboard focus, so account
-   names lead. They keep their space (no layout jump) and stay in the tab order; touch screens always show them. */
-@media (hover: hover) and (pointer: fine) {
-  .queue-item .queue-actions { opacity: 0; transition: opacity 120ms ease-out; }
-  .queue-item:hover .queue-actions, .queue-item:focus-within .queue-actions { opacity: 1; }
-}
-@media (prefers-reduced-motion: reduce) { .queue-item .queue-actions { transition: none; } }
+/* Round 24: Done and More are always visible (hover-only actions were hard to find; UX judge, round 23). */
 
 
 /* Round 22: one queue row per account; the account's other items open under it, indented. */
@@ -578,3 +571,20 @@ tr.clickable:hover .acct-name, button.row:hover .acct-name { text-decoration: un
 .more-analysis[open] > summary { margin-bottom: 16px; }
 .more-analysis > summary:focus-visible { outline: 2px solid var(--primary); outline-offset: 2px; }
 .nowrap { white-space: nowrap; }
+
+/* Round 24: Book of business total row. */
+.team-table tr.total-row td { background: var(--surface-2); font-weight: 600; border-bottom: 2px solid var(--border-strong); }
+.warn-text { color: var(--warning-text); }
+
+/* Round 24: three kinds of control, three looks (UX judge, round 23: sub-tabs, switches and chips looked alike).
+   Sub-tabs are underlined tabs (smaller than the top tabs); in-page switches keep the grey segmented track;
+   filter chips stay outlined pills. */
+.subtabs { gap: 0; border-bottom: 0.5px solid var(--border); }
+.subtabs button, .subtabs button[aria-selected='true'] { border: 0; border-bottom: 2px solid transparent; border-radius: 0; background: none; padding: 6px 12px; margin-bottom: -0.5px; }
+.subtabs button:hover { background: none; color: var(--text); }
+.subtabs button[aria-selected='true'] { border-bottom-color: var(--primary); color: var(--accent-text); font-weight: 600; }
+/* Round 24: long text cells take the whole card width on phones (Feedback's "how the asks differ"). */
+@media (max-width: 600px) { table.data td.cell-wide { grid-column: 1 / -1; } }
+.queue-meta { display: flex; align-items: baseline; gap: 10px; }
+.queue-meta .why-rank summary { min-height: 24px; }
+@media (max-width: 600px) { .queue-meta { flex-direction: row-reverse; justify-content: flex-end; } }

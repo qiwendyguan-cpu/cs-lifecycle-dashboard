@@ -7,7 +7,8 @@ import { riskBump, taskItems, teamQueue, type CustomTask, type TeamItem, type Wo
 import { ACCOUNT_BY_ID, useAppState } from '../state.tsx'
 import { useLocalState } from '../localState.ts'
 import { fmtMoney, fmtRelDays, plural } from '../format.ts'
-import { Card, Pill, Segmented, type Tone } from './ui.tsx'
+import { Card, Pill, Select, type Tone } from './ui.tsx'
+import * as M from '../data/metrics.ts'
 import { playProgress, usePlays, type Outcome } from './Playbook.tsx'
 import { isSavePlay } from '../data/playbooks.ts'
 import { TOUCHES_KEY, type Touches } from './AccountActivity.tsx'
@@ -72,7 +73,7 @@ function dueText(i: TeamItem): { text: string; overdue: boolean } | null {
 
 /** `csmName` set: that CSM's queue. Not set: the whole team's (narrowed by the CSM, segment and region filters). */
 export function WorkQueue({ csmName }: { csmName?: string }) {
-  const { openAccount, filters } = useAppState()
+  const { openAccount, filters, accounts: visible } = useAppState()
   const team = !csmName
   const [marks, setMarks] = useLocalState<Record<string, Mark>>('work-queue', {})
   const [reassigned, setReassigned] = useLocalState<Record<string, string>>(REASSIGN_KEY, {})
@@ -119,7 +120,11 @@ export function WorkQueue({ csmName }: { csmName?: string }) {
   // leads; its other items open under it. Filter-chip counts stay per item.
   const groupKey = (i: TeamItem) => `${i.accountId}|${i.owner}`
   const others = new Map<string, typeof rows>()
-  const leads = rows.filter((i) => {
+  // Manager view: accounts already in "Largest accounts at risk" just above are left out here (round 24, user:
+  // the two lists repeated the same accounts).
+  const above = new Set(team ? M.activeAccounts(visible).filter(M.isAtRisk).sort((x, y) => y.arr - x.arr).slice(0, 5).map((a) => a.id) : [])
+  const skipped = new Set(rows.filter((i) => above.has(i.accountId)).map((i) => i.accountId)).size
+  const leads = rows.filter((i) => !above.has(i.accountId)).filter((i) => {
     const k = groupKey(i)
     if (others.has(k)) { others.get(k)!.push(i); return false }
     others.set(k, [])
@@ -131,7 +136,6 @@ export function WorkQueue({ csmName }: { csmName?: string }) {
   const shown = showAll ? leads : leads.slice(0, top)
   const count = (k: WorkKind) => open.filter((i) => i.kind === k).length
   const overdue = open.filter((i) => i.dueDay !== null && i.dueDay < 0).length
-  const overdueSignals = open.filter((i) => i.kind === 'Risk signal' && i.dueDay !== null && i.dueDay < 0).length
 
   const [toast, setToast] = useState<{ undo: () => void; text: string } | null>(null)
   useEffect(() => {
@@ -215,21 +219,23 @@ export function WorkQueue({ csmName }: { csmName?: string }) {
       <li key={i.id} className={`queue-item${sub ? ' queue-sub' : ''}`}>
         <span className="queue-rank num" aria-hidden="true">{sub ? '' : n + 1}</span>
         <button className="queue-main" onClick={() => openAccount(a.id)} aria-label={`${i.title}, ${a.name}. Open the account.`}>
+          {/* Round 24 (user: too cluttered): line 1 says what to do where; line 2 is the context, lighter. */}
           <span className="queue-line">
             <Pill tone={i.tone}>{i.pill}</Pill>
             <span className="acct-name">{a.name}</span>
-            <span className="acct-sub">{fmtMoney(a.arr)} · health {a.health}</span>
+            <span className="queue-title">{i.title}</span>
           </span>
-          <span className="queue-title">{i.title}{i.reason && <span className="rank-reason">Ranked up: {i.reason}</span>}</span>
           <span className="acct-sub">
-            {team && <strong>{i.owner} · </strong>}
+            {team && `${i.owner} · `}
             {i.assignedFrom && `Reassigned from ${i.assignedFrom} · `}
-            {i.why}
+            {fmtMoney(a.arr)} · health {a.health}{i.kind === 'Risk signal' && (i as { stepsTotal?: number }).stepsTotal ? ` · ${(i as { stepsDone?: number }).stepsDone} of ${(i as { stepsTotal?: number }).stepsTotal} playbook steps done` : ''}
           </span>
         </button>
         <span className="queue-side">
-          {due && <span className={`small ${due.overdue ? 'danger' : 'muted'}`}>{due.text}{due.overdue && (i as { stepsDone?: number }).stepsDone ? ` · ${(i as { stepsDone?: number }).stepsDone} of ${(i as { stepsTotal?: number }).stepsTotal} steps done` : ''}</span>}
-          <WhyRanked i={i} />
+          <span className="queue-meta">
+            <WhyRanked i={i} />
+            {due && <span className={`small ${due.overdue ? 'danger' : 'muted'}`}>{due.text}</span>}
+          </span>
           <span className="queue-actions">
             <button className="btn" onClick={() => markDone(i, Date.now())} aria-label={`Mark done: ${label(i)}`}>Done</button>
             {/* One compact menu for the less common actions: snooze for a chosen time, or hand to another CSM. */}
@@ -243,7 +249,7 @@ export function WorkQueue({ csmName }: { csmName?: string }) {
                 else if (v) reassign(i, v)
               }}
             >
-              <option value="">More…</option>
+              <option value="">⋯ More</option>
               <optgroup label="Snooze">
                 {SNOOZE_OPTIONS.map((o) => <option key={o.days} value={`snooze:${o.days}`}>{o.label}</option>)}
               </optgroup>
@@ -268,21 +274,21 @@ export function WorkQueue({ csmName }: { csmName?: string }) {
     <Card
       title={team ? 'Most urgent this week' : "Today's work"}
       // The subtitle follows the type filter (UX judge, round 22: "Handoffs 0" still said "8 items overdue").
-      sub={filter !== 'All' ? `${plural(rows.length, 'item')} of this type, ${rows.filter((i) => i.dueDay !== null && i.dueDay < 0).length} overdue.` : team ? `The ${Math.min(top, leads.length)} most urgent accounts of ${leads.length}, with ${plural(open.length, 'open item')} across the team; ${overdue} overdue: ${overdueSignals} risk signals plus ${overdue - overdueSignals} renewals, handoffs and check-ins.` : `Everything that needs you, highest priority first: ${plural(overdue, 'item')} overdue.`}
+      sub={filter !== 'All' ? `${plural(rows.length, 'item')} of this type, ${rows.filter((i) => i.dueDay !== null && i.dueDay < 0).length} overdue.` : team ? `Top ${Math.min(top, leads.length)} of ${plural(leads.length, 'account')} needing action, ${overdue} items overdue.${skipped ? ` ${plural(skipped, 'account')} in the table above ${skipped === 1 ? 'is' : 'are'} left out.` : ''}` : `Everything that needs you, highest priority first: ${plural(overdue, 'item')} overdue.`}
       actions={
-        <Segmented<Filter>
+        <Select<Filter>
           label="Show work of type"
           value={filter}
           onChange={(f) => { setFilter(f); setShowAll(false) }}
           options={[
-            { value: 'All', label: `All ${open.length}` },
-            { value: 'Risk signal', label: `Signals ${count('Risk signal')}` },
-            { value: 'Handoff', label: `Handoffs ${count('Handoff')}` },
-            { value: 'Renewal', label: `Renewals ${count('Renewal')}` },
-            ...(count('Promise') ? [{ value: 'Promise' as const, label: `Promises ${count('Promise')}` }] : []),
-            { value: 'Health drop', label: `Drops ${count('Health drop')}` },
-            { value: 'Outreach', label: `Outreach ${count('Outreach')}` },
-            ...(count('Task') ? [{ value: 'Task' as const, label: `Tasks ${count('Task')}` }] : []),
+            { value: 'All', label: `All types (${open.length})` },
+            { value: 'Risk signal', label: `Risk signals (${count('Risk signal')})` },
+            { value: 'Handoff', label: `Handoffs (${count('Handoff')})` },
+            { value: 'Renewal', label: `Renewals (${count('Renewal')})` },
+            ...(count('Promise') ? [{ value: 'Promise' as const, label: `Promises (${count('Promise')})` }] : []),
+            { value: 'Health drop', label: `Health drops (${count('Health drop')})` },
+            { value: 'Outreach', label: `Outreach (${count('Outreach')})` },
+            ...(count('Task') ? [{ value: 'Task' as const, label: `Tasks (${count('Task')})` }] : []),
           ]}
         />
       }
@@ -364,8 +370,10 @@ function WhyRanked({ i }: { i: TeamItem }) {
   const size = i.urgency ? (i.score - b.health - b.renewal) / i.urgency : 1
   return (
     <details className="why-rank small muted">
-      <summary>Priority {Math.round(i.score)}</summary>
+      <summary>Why here?</summary>
       <span>
+        {i.reason && `${i.reason}. `}
+        Priority {Math.round(i.score)} = 
         Urgency {Math.round(i.urgency)} × size {size.toFixed(1)}
         {b.health > 0 && ` + ${b.health} poor health`}
         {b.renewal > 0 && ` + ${b.renewal} ${a.forecast === 'Churn expected' ? 'churn expected' : 'renewal at risk'}`}

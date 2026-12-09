@@ -28,3 +28,9 @@ export function signalDeadline(s: Signal): { text: string; tone: 'critical' | 'w
 }
 
 export const plural = (n: number, word: string, many = `${word}s`) => `${n} ${n === 1 ? word : many}`
+
+/** How late, in plain words: "40 days late", "1.4 years late" (round 24: "over a year late" hid 3-year-old misses). */
+export const fmtLate = (dueDay: number) => {
+  const d = Math.round(-dueDay)
+  return d < 365 ? `${d} ${d === 1 ? 'day' : 'days'} late` : `${(d / 365).toFixed(1)} years late`
+}

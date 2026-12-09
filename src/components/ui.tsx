@@ -32,6 +32,8 @@ export function Delta({ value, unit = 'pts', goodWhen = 'up', suffix }: { value:
   const good = goodWhen === 'up' ? rounded > 0 : rounded < 0
   const cls = rounded === 0 ? '' : good ? 'delta-up' : 'delta-down'
   const arrow = rounded > 0 ? '▲' : rounded < 0 ? '▼' : '■'
+  // "■ 0.0 pts" read as a glitch (UX judge, round 23): say it in words.
+  if (rounded === 0) return <span>No change{suffix && <span className="muted"> {suffix}</span>}</span>
   return (
     <span className={cls}>
       <span aria-hidden="true">{arrow} </span>

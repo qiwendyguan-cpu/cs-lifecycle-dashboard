@@ -220,7 +220,7 @@ export function AccountPanel({ a }: { a: Account }) {
           <EditableField
             id={a.id}
             field="forecast"
-            label="Forecast (CSM call)"
+            label="CSM call"
             value={calls[a.id] ?? seededCall(a) ?? a.forecast}
             options={FORECAST_ORDER}
             binding={{
