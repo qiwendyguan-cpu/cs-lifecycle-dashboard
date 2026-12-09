@@ -245,6 +245,19 @@ Onboarding touches by the onboarding specialist (last touch matches the timeline
 
 Keep rule: met. CS Ops up 8.2 (best so far), usability up 4, the CSM held, and the Head of CS held at 4/5; its one soft fail is the user's own placement choice.
 
+## 3n. Round 15: one definition per number, opened-from context, accessibility (8 Dec 2026, commit eb19ec5)
+
+Churned tile uses the ARR bridge definition ($722K on both); Renewals uses the ARR-at-risk rule everywhere and drops its duplicate column and CSM picker; success-plan counts say what they count; Billing shows the overlap of its two tiles; the account panel says which row it was opened from; ▼ and screen-reader text for below-target team numbers; a polite live region for filter results; compact phone tiles; the queue lifts renewal work near the notice deadline; Requests logged drills down.
+
+| Judge | Round 14 | Round 15 | Notes (round 15) |
+|---|---|---|---|
+| CS Ops lead | 95.5 | 95.5 | Same scores (C7 3, C10 2). "No numeric disagreements." Flags: notice deadlines shown on contracts that need a signature; overdue promises over a year late left off the list (Oakhurst); 17 signed vs journey "Contract signed 3" unexplained; "1 contacts" typo |
+| UX designer | 75 | 75 | All six at 3. Flags: Team performance below the fold; tile sublines cut off on phones; two pills per at-risk row; CSM vs system forecast side by side in the panel; clickable rows without a role; stage dots explained only on hover |
+| Front-line CSM | Yes for triage and call prep (4, 5, 4, 4) | Yes, with caveats (4, 4, 4, 4) | Call prep 5 → 4 (no contact details; success plan missing from the QBR brief). Orchard Robotics moved from #8 to #5 but still below smaller detractors; "Saved to Salesforce" wording vs browser-only saving; overdue promises not in Today's work |
+| Head of CS | 4/5, 1 soft fail | 4/5, 1 fail | Expansion order (user's placement). Wants the risk-adjusted forecast on Overview, overdue signals by CSM on Signals, NPS moved off the bottom of Health; "Overdue" means three things across tabs |
+
+Keep rule: kept. CS Ops and usability held, the Head of CS held; the CSM's one-point drop on call prep is within judge spread and points to features (contact details, success plan in the QBR brief), not to a regression from this round. Scores have plateaued on fixes alone; the remaining gains need new features (tech-touch view, relationship rollup, forecast tile and accuracy).
+
 ## 4. Usability scorecard
 
 Graded by the UX designer judge. Each item is scored 0–4; **usability score = average × 25** (out of 100). It works as a floor: no step may lower it.
@@ -326,6 +339,7 @@ Each step:
 | 24 | C4, C5, C8, U1, U2 | Round 12 (user-requested): journey on Overview, All accounts tiles restored, Health & risk merged, coverage and digital programs removed, Handoff trimmed, Adoption time range, Feedback summaries editable, shorter lists | User request (§3k) | 94.3 (usability 71) | Kept (user's call); usability and Head of CS down |
 | 25 | U1, U2, C9, C11 | Round 13: urgent work up on Overview, short tile labels, system forecast labelled, lists before charts, Renewals chips, Adoption 4 numbers, About updated | Head of CS and UX flags (§3k) | 87.3 (usability 71) | Kept: Head of CS 5 fails to 0; CS Ops down 7 on panel data contradictions |
 | 26 | C1, C5, C11, U2 | Round 14: data contradictions and cross-tab label mismatches fixed (see §3m) | CS Ops and Head of CS flags (§3l) | 95.5 (usability 75) | Kept: all judges up or level |
+| 27 | C6, C11, U3, U4, U5, U6 | Round 15: one churn and at-risk definition, opened-from context, below-target marks, live region, phone tiles, notice-deadline boost | Round 14 flags (§3m) | 95.5 (usability 75) | Kept: level; plateau on fixes |
 
 ## Sources
 
