@@ -62,7 +62,6 @@ function HeadlineTiles() {
         onClick={() => openList(D.grrList(accounts))}
       />
       <Tile
-        emphasis
         label="ARR at risk"
         value={fmtMoney(M.totalArr(atRisk))}
         foot={`${plural(atRisk.length, 'account')} · ${fmtPct(M.totalArr(atRisk) / Math.max(1, M.totalArr(active)))} of ARR`}

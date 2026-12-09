@@ -1,7 +1,7 @@
 import { lazy, Suspense, useEffect, useState, type ComponentType, type KeyboardEvent } from 'react'
 import { watchTableLabels } from './tableLabels.ts'
 import { StateProvider, useAppState, TOP_TABS, SUB_TABS, topOf, PERIODS, type Persona, type TabId } from './state.tsx'
-import { AS_OF, CSMS, CS_MANAGER } from './data/generate.ts'
+import { AS_OF, CSMS } from './data/generate.ts'
 import { Segmented, Select } from './components/ui.tsx'
 import { AccountSearch } from './components/AccountSearch.tsx'
 import { Drawer } from './components/Drawer.tsx'
@@ -24,34 +24,6 @@ const VIEWS: Record<TabId, ComponentType> = {
   feedback: view(() => import('./views/Feedback.tsx'), 'FeedbackView'),
   billing: view(() => import('./views/Billing.tsx'), 'BillingView'),
   about: view(() => import('./views/About.tsx'), 'AboutView'),
-}
-
-/** The one question each tab answers, by view, shown under the tabs (round 7 panel: one subtitle everywhere didn't orient). */
-const TAB_QUESTION: Record<Persona, Record<Exclude<TabId, 'about'>, string>> = {
-  manager: {
-    overview: `CS manager (${CS_MANAGER}): are we keeping revenue, and who needs help this week?`,
-    handoff: 'Are new customers handed off completely and live on time?',
-    adoption: 'Are customers using what they bought?',
-    health: 'Which accounts are getting healthier or worse, and why?',
-    signals: 'Is every risk answered within its deadline, and do saves work?',
-    renewals: 'What renews soon, what is at risk, and does the forecast hold?',
-    expansion: 'Where will growth come from?',
-    accounts: 'How big is the book, what renews when, and where is growth? Open any account.',
-    feedback: 'What are customers asking for, and how much ARR is behind each ask?',
-    billing: 'Which invoices are overdue, and which ones touch a renewal or a risky account?',
-  },
-  csm: {
-    overview: 'My book: what needs doing today?',
-    handoff: 'My book: which of my new customers are stuck?',
-    adoption: 'My book: who is not using what they bought?',
-    health: 'My book: which accounts are slipping, and why?',
-    signals: 'My book: which risks need an answer, and by when?',
-    renewals: 'My book: what renews soon, and is my call right?',
-    expansion: 'My book: where can I grow ARR?',
-    accounts: 'My book: find any account.',
-    feedback: 'My book: what are my customers asking for?',
-    billing: 'My book: which of my customers are late paying?',
-  },
 }
 
 /** Announces filter results to screen readers (an always-present polite region, so changes are read out). */
@@ -218,13 +190,6 @@ function Shell() {
             </div>
           )}
         </>
-      )}
-      {tab !== 'about' && (
-        <p className="persona-note">
-          {TAB_QUESTION[filters.persona][tab as Exclude<TabId, 'about'>]}{' '}
-          {/* "Today" in the data is the as-of date, not the visitor's clock; say so where dates are read. */}
-          <span className="muted">Data as of {AS_OF.toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' })}, which is "today" here.</span>
-        </p>
       )}
       <UnknownPage />
       {tab !== 'about' && <FilterChips />}

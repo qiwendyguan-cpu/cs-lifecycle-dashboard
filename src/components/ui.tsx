@@ -46,8 +46,8 @@ export function Delta({ value, unit = 'pts', goodWhen = 'up', suffix }: { value:
 }
 
 export function Tile({
-  label, value, foot, onClick, danger, hint, emphasis,
-}: { label: string; value: ReactNode; foot?: ReactNode; onClick?: () => void; danger?: boolean; hint?: string; emphasis?: boolean /* the one number to read first on the page */ }) {
+  label, value, foot, onClick, danger, hint,
+}: { label: string; value: ReactNode; foot?: ReactNode; onClick?: () => void; danger?: boolean; hint?: string }) {
   const body = (
     <>
       <span className="tile-label">{label}</span>
@@ -60,11 +60,11 @@ export function Tile({
     </>
   )
   return onClick ? (
-    <button className={`tile${emphasis ? ' tile-key' : ''}`} onClick={onClick} title={hint ?? `Show the accounts behind ${label}`}>
+    <button className="tile" onClick={onClick} title={hint ?? `Show the accounts behind ${label}`}>
       {body}
     </button>
   ) : (
-    <div className={`tile${emphasis ? ' tile-key' : ''}`}>{body}</div>
+    <div className="tile">{body}</div>
   )
 }
 
