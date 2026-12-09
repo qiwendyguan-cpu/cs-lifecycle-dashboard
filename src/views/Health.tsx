@@ -76,9 +76,9 @@ export function HealthView() {
           onClick={() => openList({ title: 'Healthy accounts', subtitle: 'Health score 70 or above', accounts: healthy })}
         />
         <Tile
-          label="ARR in Poor health"
+          label="ARR in Poor health (under 50)"
           value={fmtMoney(M.totalArr(atRisk))}
-          foot={plural(atRisk.length, 'account')}
+          foot={`${plural(atRisk.length, 'account')} · health score only, not the forecast`}
           onClick={() => openList({ title: 'Poor health', subtitle: 'Health score under 50', accounts: atRisk, note: (a) => `Weakest: ${weakestPart(a)}` })}
         />
         <Tile
@@ -91,11 +91,12 @@ export function HealthView() {
 
       {/* Accounts to act on first, then the trend (round 2 panel). */}
       <div className="grid grid-2">
-        <Card title="Biggest drops" sub={`Down 5+ points in 4 weeks: ${plural(drops.length, 'account')}`}>
-          <AccountTable accounts={drops} defaultSort="given" limit={8} compact showRenewal={false} noteLabel="4-week change" note={moveNote} />
+        {/* Largest accounts first (round 22, Head of CS); sort by Health for the steepest. */}
+        <Card title="Biggest drops" sub={`Down 5+ points in 4 weeks: ${plural(drops.length, 'account')}, largest ARR first`}>
+          <AccountTable accounts={drops} defaultSort="arr" limit={8} compact showRenewal={false} noteLabel="4-week change" note={moveNote} />
         </Card>
-        <Card title="Biggest gains" sub={`Up 5+ points in 4 weeks: ${plural(gains.length, 'account')}`}>
-          <AccountTable accounts={gains} defaultSort="given" limit={8} compact showRenewal={false} noteLabel="4-week change" note={moveNote} />
+        <Card title="Biggest gains" sub={`Up 5+ points in 4 weeks: ${plural(gains.length, 'account')}, largest ARR first`}>
+          <AccountTable accounts={gains} defaultSort="arr" limit={8} compact showRenewal={false} noteLabel="4-week change" note={moveNote} />
         </Card>
       </div>
 

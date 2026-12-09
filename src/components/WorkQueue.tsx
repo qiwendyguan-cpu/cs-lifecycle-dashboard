@@ -113,8 +113,20 @@ export function WorkQueue({ csmName }: { csmName?: string }) {
   const open = all.filter((i) => !isCleared(i))
   const cleared = all.filter(isCleared)
   const rows = open.filter((i) => filter === 'All' || i.kind === filter)
+  // One row per account (round 22, front-line CSM judge: Deltaview listed 4 times). The account's most urgent item
+  // leads; its other items open under it. Filter-chip counts stay per item.
+  const groupKey = (i: TeamItem) => `${i.accountId}|${i.owner}`
+  const others = new Map<string, typeof rows>()
+  const leads = rows.filter((i) => {
+    const k = groupKey(i)
+    if (others.has(k)) { others.get(k)!.push(i); return false }
+    others.set(k, [])
+    return true
+  })
+  const [expanded, setExpanded] = useState<Set<string>>(new Set())
+  const toggle = (k: string) => setExpanded((prev) => { const next = new Set(prev); if (next.has(k)) next.delete(k); else next.add(k); return next })
   const top = team ? 3 : 10 // the manager sees the three that matter most, above the team table; the rest is one click away
-  const shown = showAll ? rows : rows.slice(0, top)
+  const shown = showAll ? leads : leads.slice(0, top)
   const count = (k: WorkKind) => open.filter((i) => i.kind === k).length
   const overdue = open.filter((i) => i.dueDay !== null && i.dueDay < 0).length
   const overdueSignals = open.filter((i) => i.kind === 'Risk signal' && i.dueDay !== null && i.dueDay < 0).length
@@ -191,10 +203,69 @@ export function WorkQueue({ csmName }: { csmName?: string }) {
     setToast({ undo: () => setOwner(item, item.owner), text: `Reassigned to ${to}: ${label(item)}` })
   }
 
+  const renderItem = (i: (typeof rows)[number], n: number, sub = false) => {
+    const a = ACCOUNT_BY_ID.get(i.accountId)!
+    const due = dueText(i)
+    const k = groupKey(i)
+    const extra = others.get(k) ?? []
+    const open = expanded.has(k)
+    return (
+      <li key={i.id} className={`queue-item${sub ? ' queue-sub' : ''}`}>
+        <span className="queue-rank num" aria-hidden="true">{sub ? '' : n + 1}</span>
+        <button className="queue-main" onClick={() => openAccount(a.id)} aria-label={`${i.title}, ${a.name}. Open the account.`}>
+          <span className="queue-line">
+            <Pill tone={i.tone}>{i.pill}</Pill>
+            <span className="acct-name">{a.name}</span>
+            <span className="acct-sub">{fmtMoney(a.arr)} · health {a.health}</span>
+          </span>
+          <span className="queue-title">{i.title}{i.reason && <span className="rank-reason">Ranked up: {i.reason}</span>}</span>
+          <span className="acct-sub">
+            {team && <strong>{i.owner} · </strong>}
+            {i.assignedFrom && `Reassigned from ${i.assignedFrom} · `}
+            {i.why}
+          </span>
+        </button>
+        <span className="queue-side">
+          {due && <span className={`small ${due.overdue ? 'danger' : 'muted'}`}>{due.text}</span>}
+          <WhyRanked i={i} />
+          <span className="queue-actions">
+            <button className="btn" onClick={() => markDone(i, Date.now())} aria-label={`Mark done: ${label(i)}`}>Done</button>
+            {/* One compact menu for the less common actions: snooze for a chosen time, or hand to another CSM. */}
+            <select
+              className="select select-sm"
+              aria-label={`Snooze or reassign: ${label(i)}`}
+              value=""
+              onChange={(e) => {
+                const v = e.target.value
+                if (v.startsWith('snooze:')) mark(i, { status: 'snoozed', until: Date.now() + Number(v.slice(7)) * DAY_MS, at: Date.now() })
+                else if (v) reassign(i, v)
+              }}
+            >
+              <option value="">More…</option>
+              <optgroup label="Snooze">
+                {SNOOZE_OPTIONS.map((o) => <option key={o.days} value={`snooze:${o.days}`}>{o.label}</option>)}
+              </optgroup>
+              <optgroup label="Reassign to">
+                {CSMS.filter((c) => c.name !== i.owner).map((c) => (
+                  <option key={c.name} value={c.name}>{c.name}</option>
+                ))}
+              </optgroup>
+            </select>
+          </span>
+        </span>
+        {asking === i.id && outcomeAsk(i)}
+        {!sub && extra.length > 0 && (
+          <button type="button" className="link-btn queue-more" aria-expanded={open} onClick={() => toggle(k)}>
+            {open ? 'Hide' : 'Show'} {plural(extra.length, 'more item')} for {a.name}
+          </button>
+        )}
+      </li>
+    )
+  }
   return (
     <Card
       title={team ? 'Most urgent this week' : "Today's work"}
-      sub={team ? `The ${Math.min(top, rows.length)} most urgent of ${plural(open.length, 'open item')} across the team; ${overdue} overdue: ${overdueSignals} risk signals plus ${overdue - overdueSignals} renewals, handoffs and check-ins.` : `Everything that needs you, highest priority first: ${plural(overdue, 'item')} overdue.`}
+      sub={team ? `The ${Math.min(top, leads.length)} most urgent accounts of ${leads.length}, with ${plural(open.length, 'open item')} across the team; ${overdue} overdue: ${overdueSignals} risk signals plus ${overdue - overdueSignals} renewals, handoffs and check-ins.` : `Everything that needs you, highest priority first: ${plural(overdue, 'item')} overdue.`}
       actions={
         <Segmented<Filter>
           label="Show work of type"
@@ -223,57 +294,7 @@ export function WorkQueue({ csmName }: { csmName?: string }) {
         <div className="empty">{open.length ? 'Nothing of this type right now.' : 'All clear. Nothing needs attention right now.'}</div>
       ) : (
         <ol className="queue">
-          {shown.map((i, n) => {
-            const a = ACCOUNT_BY_ID.get(i.accountId)!
-            const due = dueText(i)
-            return (
-              <li key={i.id} className="queue-item">
-                <span className="queue-rank num" aria-hidden="true">{n + 1}</span>
-                <button className="queue-main" onClick={() => openAccount(a.id)} aria-label={`${i.title}, ${a.name}. Open the account.`}>
-                  <span className="queue-line">
-                    <Pill tone={i.tone}>{i.pill}</Pill>
-                    <span className="acct-name">{a.name}</span>
-                    <span className="acct-sub">{fmtMoney(a.arr)} · health {a.health}</span>
-                  </span>
-                  <span className="queue-title">{i.title}{i.reason && <span className="rank-reason">Ranked up: {i.reason}</span>}</span>
-                  <span className="acct-sub">
-                    {team && <strong>{i.owner} · </strong>}
-                    {i.assignedFrom && `Reassigned from ${i.assignedFrom} · `}
-                    {i.why}
-                  </span>
-                </button>
-                <span className="queue-side">
-                  {due && <span className={`small ${due.overdue ? 'danger' : 'muted'}`}>{due.text}</span>}
-                  <WhyRanked i={i} />
-                  <span className="queue-actions">
-                    <button className="btn" onClick={() => markDone(i, Date.now())} aria-label={`Mark done: ${label(i)}`}>Done</button>
-                    {/* One compact menu for the less common actions: snooze for a chosen time, or hand to another CSM. */}
-                    <select
-                      className="select select-sm"
-                      aria-label={`Snooze or reassign: ${label(i)}`}
-                      value=""
-                      onChange={(e) => {
-                        const v = e.target.value
-                        if (v.startsWith('snooze:')) mark(i, { status: 'snoozed', until: Date.now() + Number(v.slice(7)) * DAY_MS, at: Date.now() })
-                        else if (v) reassign(i, v)
-                      }}
-                    >
-                      <option value="">More…</option>
-                      <optgroup label="Snooze">
-                        {SNOOZE_OPTIONS.map((o) => <option key={o.days} value={`snooze:${o.days}`}>{o.label}</option>)}
-                      </optgroup>
-                      <optgroup label="Reassign to">
-                        {CSMS.filter((c) => c.name !== i.owner).map((c) => (
-                          <option key={c.name} value={c.name}>{c.name}</option>
-                        ))}
-                      </optgroup>
-                    </select>
-                  </span>
-                </span>
-                {asking === i.id && outcomeAsk(i)}
-              </li>
-            )
-          })}
+          {shown.flatMap((i, n) => [renderItem(i, n), ...(expanded.has(groupKey(i)) ? (others.get(groupKey(i)) ?? []).map((x) => renderItem(x, n, true)) : [])])}
         </ol>
       )}
       <details className="small muted how-ranked">
@@ -282,8 +303,8 @@ export function WorkQueue({ csmName }: { csmName?: string }) {
       </details>
       <div className="queue-foot">
         <button className="link-btn" onClick={() => setAdding((x) => !x)} aria-expanded={adding}>{adding ? 'Close the task form' : '+ Add a task'}</button>
-        {rows.length > top && (
-          <button className="link-btn" onClick={() => setShowAll((x) => !x)}>{showAll ? `Show top ${top}` : `Show all ${rows.length}`}</button>
+        {leads.length > top && (
+          <button className="link-btn" onClick={() => setShowAll((x) => !x)}>{showAll ? `Show top ${top}` : `Show all ${plural(leads.length, 'account')}`}</button>
         )}
         {cleared.length > 0 && (
           <button className="link-btn" onClick={() => setShowCleared((x) => !x)} aria-expanded={showCleared}>

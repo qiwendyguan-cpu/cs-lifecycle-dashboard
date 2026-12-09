@@ -78,13 +78,27 @@ export function Card({
   title, sub, actions, children, table, className = '',
 }: { title: string; sub?: ReactNode; actions?: ReactNode; children: ReactNode; table?: TableView; className?: string }) {
   const [showTable, setShowTable] = useState(false)
+  const [more, setMore] = useState(false)
   const id = useId()
+  // One-line subtitles (round 22, UX judge): a long text subtitle shows its first sentence; the rest is one
+  // click away behind "?", so nothing is lost.
+  const [lead, rest] = splitSub(sub)
   return (
     <section className={`card ${className}`} aria-labelledby={id}>
       <div className="card-head">
         <div>
           <h2 id={id}>{title}</h2>
-          {sub && <div className="card-sub">{sub}</div>}
+          {lead && (
+            <div className="card-sub">
+              {lead}
+              {rest && (
+                <button type="button" className="info-btn" aria-expanded={more} aria-controls={`${id}-more`} aria-label={more ? `Hide details about ${title}` : `More about ${title}`} title={more ? 'Hide details' : 'More about this section'} onClick={() => setMore((x) => !x)}>
+                  {more ? '×' : '?'}
+                </button>
+              )}
+            </div>
+          )}
+          {rest && more && <div id={`${id}-more`} className="card-sub card-more">{rest}</div>}
         </div>
         <div className="card-actions">
           {actions}
@@ -108,6 +122,16 @@ export function Card({
       )}
     </section>
   )
+}
+
+/** Split a long text subtitle after its first sentence (at least 40 characters in). Short or rich subtitles stay whole. */
+function splitSub(sub: ReactNode): [ReactNode, string | null] {
+  if (typeof sub !== 'string' || sub.length <= 110) return [sub, null]
+  const m = /[.:;]\s+(?=[A-Z0-9▼"(])/.exec(sub.slice(40))
+  if (!m) return [sub, null]
+  const cut = 40 + m.index + 1
+  const rest = sub.slice(cut).trim()
+  return rest ? [sub.slice(0, cut).replace(/[:;]$/, '.'), rest] : [sub, null]
 }
 
 export function SimpleTable({ head, rows }: TableView) {

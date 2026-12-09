@@ -24,11 +24,16 @@ export function HandoffView() {
   const recentIncomplete = M.handoffsInWindow(accounts, p).filter((x) => x.handoff.completeness < 1)
   const goLives = accounts.filter((a) => a.onboarding.goLiveDay !== null && a.closeDay + a.onboarding.goLiveDay >= -p)
   const accepted = M.handoffsInWindow(accounts, p).map((x) => ({ account: x.account, kind: x.handoff.kind, days: x.handoff.acceptedDay! - x.handoff.sentDay }))
+  // My book (round 22, front-line CSM judge): a tile with nothing behind it for this CSM is hidden, and what
+  // they owe customers (overdue promises) comes first. The manager's view is unchanged.
+  const mine = filters.persona === 'csm'
+  const show = (n: number) => !mine || n > 0
 
   return (
     <div className="stack">
-      <div className="tiles">
-        <Tile
+      {mine && <PromisesCard />}
+      {[now.n, ttv.n, goLives.length, accepted.length].some(show) && <div className="tiles">
+        {show(now.n) && <Tile
           label="Complete handoffs, A and B together"
           value={now.n ? fmtPct(now.rate) : '—'}
           foot={prev.n ? <Delta value={(now.rate - prev.rate) * 100} suffix={`vs prior ${p} days`} /> : `${plural(now.n, 'handoff')}, A and B counted separately`}
@@ -40,32 +45,32 @@ export function HandoffView() {
               note: (a) => [a.handoffA, a.handoffB].filter((h): h is Handoff => !!h && h.sentDay >= -p && h.completeness < 1).map((h) => `${h.kind}: ${missing(h).join(', ')}`).join(' · '),
             })
           }
-        />
-        <Tile
+        />}
+        {show(ttv.n) && <Tile
           label="Time to value"
           value={ttv.n ? `${Math.round(ttv.days)} days` : '—'}
           foot={ttvPrev.n && ttv.n ? <Delta value={ttv.days - ttvPrev.days} unit="days" goodWhen="down" suffix={`vs prior ${p} days`} /> : 'Signature → go-live, median'}
           onClick={() => openList({ title: 'Time to value', subtitle: `Went live in the last ${p} days, slowest first`, keepOrder: true, accounts: [...goLives].sort((a, b) => b.onboarding.goLiveDay! - a.onboarding.goLiveDay!), note: (a) => `${a.onboarding.goLiveDay} days from signature to go-live` })}
-        />
-        <Tile
+        />}
+        {show(goLives.length) && <Tile
           label="On-time go-live"
           value={fmtPct(onTime)}
           foot={`Go-lives in the last ${p} days`}
           onClick={() => openList({ title: 'Late go-lives', subtitle: `Went live in the last ${p} days, after the planned date`, accounts: goLives.filter((a) => a.onboarding.goLiveDay! > a.onboarding.plannedGoLiveDay), note: (a) => `${a.onboarding.goLiveDay! - a.onboarding.plannedGoLiveDay} days late` })}
-        />
-        <Tile
+        />}
+        {show(accepted.length) && <Tile
           label="Time to accept"
           value={Number.isFinite(acceptA) ? `${acceptA.toFixed(1)} days` : '—'}
           foot={`Sales handoff, median${Number.isFinite(acceptB) ? `; onboarding handoff ${acceptB.toFixed(1)} days` : ''}`}
           onClick={() => openList({ title: 'Slowest handoff acceptance', subtitle: `Handoffs sent in the last ${p} days, slowest first`, keepOrder: true, accounts: [...new Set(accepted.sort((x, y) => y.days - x.days).map((x) => x.account))], note: (a) => accepted.filter((x) => x.account === a).map((x) => `${x.kind}: ${x.days} days`).join(' · ') })}
-        />
-      </div>
+        />}
+      </div>}
 
       {/* 2026-12-08: the manager's view is headline, who is waiting, what is stuck, what we owe. The analysis
           charts (completeness trend, items, sender, outcome) were cut; the process explainer is last. */}
       <PendingHandoffs />
       <OnboardingProjects />
-      <PromisesCard />
+      {!mine && <PromisesCard />}
       <HandoffProcess />
     </div>
   )

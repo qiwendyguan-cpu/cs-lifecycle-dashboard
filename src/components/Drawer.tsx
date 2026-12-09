@@ -11,6 +11,7 @@ import { ActivityTimeline, RecentChanges, TOUCHES_KEY, type Touches } from './Ac
 import { useLocalState } from '../localState.ts'
 import { SignalPlaybook } from './Playbook.tsx'
 import { Relationships } from './Relationships.tsx'
+import { NextStepField } from './NextStep.tsx'
 import { HealthWhy } from './HealthWhy.tsx'
 import { BarList, Pill, forecastTone, healthTone } from './ui.tsx'
 import { ForecastCallSection, useCallOverrides } from './ForecastCall.tsx'
@@ -102,7 +103,7 @@ function AccountHeader({ a }: { a: Account }) {
         {a.segment} · {a.region} · {a.industry} · CSM {a.csm}
       </div>
       <div style={{ display: 'flex', gap: 6, marginTop: 8, flexWrap: 'wrap' }}>
-        <StatusPill a={a} />
+        <StatusPill a={a} forecast={false} />
         <Pill tone="neutral">{a.stage}</Pill>
         {a.forecast && <Pill tone={forecastTone(a.forecast)}>System forecast: {a.forecast}</Pill>}
         {a.partialData && <Pill tone="warning">Partial data</Pill>}
@@ -158,7 +159,6 @@ function HandoffChecklist({ h, items, title }: { h: Handoff | null; items: reado
 }
 
 export function AccountPanel({ a }: { a: Account }) {
-  const [edits] = useLocalState<EditStore>(EDITS_KEY, {})
   const [calls, setCalls] = useCallOverrides()
   const { openView } = useAppState()
   const signals = SIGNALS.filter((s) => s.accountId === a.id)
@@ -225,7 +225,7 @@ export function AccountPanel({ a }: { a: Account }) {
             }}
           />
         )}
-        {a.stage !== 'Churned' && <EditableField id={a.id} field="nextStep" label="Next step" value={edits[a.id]?.nextStep ?? ''} placeholder="Add a next step" />}
+        {a.stage !== 'Churned' && <NextStepField a={a} />}
         <EditableField id={a.id} field="champion" label="Champion" value={a.champion} />
         <EditableField id={a.id} field="sponsor" label="Exec sponsor" value={a.sponsor ?? ''} placeholder="Name the exec sponsor" />
         <ReadOnlyField label="ARR" source="arr"><span className="num">{fmtMoney(a.arr)}</span></ReadOnlyField>

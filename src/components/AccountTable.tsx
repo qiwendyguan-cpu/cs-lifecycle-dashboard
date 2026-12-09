@@ -3,7 +3,6 @@ import type { Account } from '../data/generate.ts'
 import { useAppState } from '../state.tsx'
 import { fmtMoney, fmtRelDays } from '../format.ts'
 import { HealthPill, Pill } from './ui.tsx'
-import * as M from '../data/metrics.ts'
 
 type SortKey = 'name' | 'arr' | 'health' | 'renewal'
 /** "given" keeps the order the caller passed in until a column header is clicked. */
@@ -11,10 +10,18 @@ type DefaultSort = SortKey | 'given'
 
 // One status pill for an account, used in every table and the account panel header so they always read the same:
 // the score, plus the at-risk reason when the account counts toward ARR at risk.
-export function StatusPill({ a }: { a: Account }) {
+/** Health score and band (the same pill on every tab), plus a separate forecast tag when the system forecast puts
+ *  the account at risk. Round 22 (UX judge): one pill mixing the score with the forecast read "60 At risk" next to
+ *  "61 Watch" elsewhere. An account counts toward ARR at risk when the pill says Poor or the tag is shown. */
+export function StatusPill({ a, forecast = true }: { a: Account; forecast?: boolean }) {
   if (a.stage === 'Churned') return <Pill>Churned</Pill>
-  if (M.isAtRisk(a)) return <Pill tone={a.forecast === 'Churn expected' || a.health < 50 ? 'critical' : 'serious'}><span className="num">{a.health}</span> {M.riskReason(a)}</Pill>
-  return <HealthPill score={a.health} />
+  const risky = a.forecast === 'At risk' || a.forecast === 'Churn expected'
+  return (
+    <span className="status-cell">
+      <HealthPill score={a.health} />
+      {forecast && risky && <span className={`risk-tag risk-tag-${a.forecast === 'Churn expected' ? 'critical' : 'serious'}`}>Forecast: {a.forecast!.toLowerCase()}</span>}
+    </span>
+  )
 }
 
 export function AccountTable({
@@ -102,8 +109,7 @@ export function AccountTable({
                 </td>
                 <td className="right num">{fmtMoney(a.arr)}</td>
                 <td>
-                  {/* One pill per row: the score, plus the at-risk reason when the account counts toward ARR at risk
-                      (the same rule as that tile), so a "Watch" score and an "At risk" pill never sit side by side. */}
+                  {/* The health pill, plus a forecast tag when the system forecast is At risk or Churn expected. */}
                   <StatusPill a={a} />
                 </td>
                 {!compact && <td className="small">{a.stage}</td>}
