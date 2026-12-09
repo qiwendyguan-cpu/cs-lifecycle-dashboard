@@ -578,3 +578,5 @@ tr.clickable:hover .acct-name, button.row:hover .acct-name { text-decoration: un
 .more-analysis[open] > summary { margin-bottom: 16px; }
 .more-analysis > summary:focus-visible { outline: 2px solid var(--primary); outline-offset: 2px; }
 .nowrap { white-space: nowrap; }
+.queue-group { list-style: none; font-size: 13px; font-weight: 600; color: var(--text-2); padding: 10px 0 4px; border-bottom: 1px solid var(--border); }
+.queue-group:first-child { padding-top: 0; }

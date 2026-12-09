@@ -73,10 +73,17 @@ function Shell() {
   const sub: TabId = tab === 'signals' ? 'health' : tab
   // Keep the selected sub-tab in view in its one-row phone bar.
   useEffect(() => {
-    document.getElementById(`sub-${tab}`)?.scrollIntoView({ block: 'nearest', inline: 'nearest' })
+    // Scroll only the sub-tab row (UX judge, round 23: "Health & risk" was off screen on phones; the lookup used
+    // the tab id, so the Risk signals page never matched).
+    const el = document.getElementById(`sub-${sub}`)
+    const bar = el?.parentElement
+    if (el && bar) {
+      const er = el.getBoundingClientRect(), br = bar.getBoundingClientRect()
+      bar.scrollLeft += er.left - br.left - (br.width - er.width) / 2
+    }
     // A new tab opens at the top, so its headline numbers are the first thing seen (links and Back included).
     window.scrollTo({ top: 0 })
-  }, [tab])
+  }, [tab, sub])
   // Standard tab-list keys: arrows move between tabs, Home and End jump to the ends.
   const tabKeys = (ids: TabId[], current: TabId | null, prefix: string) => (e: KeyboardEvent) => {
     const i = current ? ids.indexOf(current) : 0

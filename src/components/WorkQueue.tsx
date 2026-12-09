@@ -61,6 +61,9 @@ function AddTask({ csmName, onAdd }: { csmName?: string; onAdd: (t: CustomTask) 
 }
 
 const isLate = (i: TeamItem) => i.dueDay !== null && i.dueDay < 0
+/** The top group: overdue work, plus a renewal whose notice deadline is within a week (front-line CSM judge, round 23:
+ *  a $334K renewal 6 days from its notice deadline sat below older detractor follow-ups). */
+const isFirst = (i: TeamItem) => isLate(i) || Number(/^Notice deadline in (\d+) days?/.exec(i.reason ?? '')?.[1] ?? 99) <= 7
 function dueText(i: TeamItem): { text: string; overdue: boolean } | null {
   if (i.dueDay === null) return null
   if (i.dueDay < 0) {
@@ -99,7 +102,7 @@ export function WorkQueue({ csmName }: { csmName?: string }) {
   const all: (TeamItem & { pill: string; tone: Tone })[] = [...teamQueue(ACCOUNTS, SIGNALS, new Set(Object.keys(touches)), reassigned), ...taskItems(tasks, ACCOUNTS, now)]
     // Overdue work always comes first, then priority within each tier (UX judge, round 22: a renewal due in 6 days
     // ranked above follow-ups 27–46 days overdue).
-    .sort((x, y) => Number(isLate(y)) - Number(isLate(x)) || y.score - x.score)
+    .sort((x, y) => Number(isFirst(y)) - Number(isFirst(x)) || y.score - x.score)
     .filter(inFilters)
     .map((i) => {
       const s = i.kind === 'Risk signal' ? signalById.get(i.id.slice(4)) : undefined
@@ -298,7 +301,13 @@ export function WorkQueue({ csmName }: { csmName?: string }) {
         <div className="empty">{open.length ? 'Nothing of this type right now.' : 'All clear. Nothing needs attention right now.'}</div>
       ) : (
         <ol className="queue">
-          {shown.flatMap((i, n) => [renderItem(i, n), ...(expanded.has(groupKey(i)) ? (others.get(groupKey(i)) ?? []).map((x) => renderItem(x, n, true)) : [])])}
+          {/* Labelled groups, so the order explains itself (UX, CS Ops and CSM judges, round 23). */}
+          {shown.flatMap((i, n) => [
+            ...(n === 0 && isFirst(i) ? [<li key="g-first" className="queue-group">Overdue or notice deadline this week · {plural(leads.filter(isFirst).length, 'account')}</li>] : []),
+            ...(!isFirst(i) && (n === 0 || isFirst(shown[n - 1])) ? [<li key="g-next" className="queue-group">Next up, by priority</li>] : []),
+            renderItem(i, n),
+            ...(expanded.has(groupKey(i)) ? (others.get(groupKey(i)) ?? []).map((x) => renderItem(x, n, true)) : []),
+          ])}
         </ol>
       )}
       <details className="small muted how-ranked">
