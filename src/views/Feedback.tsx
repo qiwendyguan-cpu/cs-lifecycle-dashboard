@@ -76,7 +76,7 @@ export function FeedbackView() {
   return (
     <div className="stack">
       <div className="tiles">
-        <Tile label="Requests logged" value={asks.length} foot={`${board.length} distinct requests, from ${plural(new Set(asks.map((x) => x.account.id)).size, 'customer')}`} />
+        <Tile label="Requests logged" value={asks.length} foot={`${board.length} distinct requests, from ${plural(new Set(asks.map((x) => x.account.id)).size, 'customer')}`} onClick={() => { const accts = [...new Map(asks.map((x) => [x.account.id, x.account])).values()]; openList({ title: 'Customers with a feature request', subtitle: 'Largest first; the requests each one logged', accounts: accts, note: (a) => [...new Set(asks.filter((x) => x.account === a).map((x) => board.find((g) => g.def.id === x.requestId)!.def.title))].join(', ') }) }} />
         <Tile label="ARR asking for the top request" value={board[0] ? fmtMoney(board[0].arr) : '—'} foot={board[0] ? `${board[0].def.title} · ${plural(board[0].accounts, 'customer')}` : ''} onClick={board[0] ? () => open(board[0]) : undefined} />
         <Tile label="Customers with a renewal blocker" value={blockerAccts.length} foot={`${fmtMoney(M.totalArr(blockerAccts))} ARR · ${plural(blockers.length, 'request')} called a blocker (some customers name more than one)`} onClick={() => openList({ title: 'Requests called a renewal blocker', accounts: blockerAccts, note: (a) => blockers.filter((x) => x.account === a).map((x) => board.find((g) => g.def.id === x.requestId)!.def.title).join(', ') })} />
       </div>

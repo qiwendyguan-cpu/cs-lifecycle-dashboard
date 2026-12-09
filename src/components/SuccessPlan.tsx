@@ -56,10 +56,10 @@ export function PlanCoverageCard() {
   return (
     <Card
       title="Success plans"
-      sub={`${fmtPct(M.ratio(M.totalArr(withPlan), M.totalArr(live)))} of live ARR has a plan with customer goals; ${fmtPct(M.ratio(M.totalArr(onTrack), M.totalArr(withPlan)))} of that is on track. Below: renewals in ${M.RENEWAL_WINDOW} days whose plan is behind or missing.`}
+      sub={`${fmtPct(M.ratio(M.totalArr(withPlan), M.totalArr(live)))} of live ARR has a plan with customer goals; ${fmtPct(M.ratio(M.totalArr(onTrack), M.totalArr(withPlan)))} of that is on track. Below: the ${plural(renewing.length, 'account')} renewing in ${M.RENEWAL_WINDOW} days whose plan is behind or missing.`}
       actions={
         <button className="btn" onClick={() => openList({ title: 'No success plan', subtitle: 'Live accounts with no customer goals agreed', accounts: live.filter((a) => !successPlanFor(a)) })}>
-          {plural(live.length - withPlan.length, 'account')} with no plan
+          All {live.length - withPlan.length} with no plan (any renewal date)
         </button>
       }
     >

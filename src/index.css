@@ -138,7 +138,7 @@ a { color: var(--accent-text); }
 @media (max-width: 1100px) { .grid-2, .grid-3 { grid-template-columns: minmax(0, 1fr); } .span-2 { grid-column: auto; } }
 
 /* ---------- tiles ---------- */
-.tiles { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 12px; margin-bottom: 16px; }
+.tiles { display: grid; grid-template-columns: repeat(auto-fit, minmax(132px, 1fr)); gap: 12px; margin-bottom: 16px; }
 .tile { text-align: left; border: 0; background: var(--surface); box-shadow: 0 0 0 0.5px var(--border); border-radius: var(--radius-lg); padding: 14px 16px; display: flex; flex-direction: column; gap: 2px; min-height: 104px; }
 button.tile { cursor: pointer; }
 button.tile:hover { box-shadow: 0 0 0 0.5px var(--border-strong); background: var(--surface-2); }
@@ -452,3 +452,12 @@ table.data tr.clickable:focus-visible { outline: 2px solid var(--series-1); outl
 .level-bar .level-0 { background: var(--good); }
 .level-bar .level-1 { background: var(--warning); }
 .level-bar .level-2 { background: var(--critical); }
+
+/* Round 15: compact tiles on phones so the first list shows on the first screen. */
+@media (max-width: 640px) {
+  .tile { min-height: 0; padding: 10px 12px; }
+  .tile-foot { -webkit-line-clamp: 1; font-size: 12px; }
+  .tiles { gap: 8px; }
+  .tiles > .tile:last-child:nth-child(odd) { grid-column: 1 / -1; }
+}
+.opened-from { font-size: 13px; background: var(--surface-2); border-left: 3px solid var(--accent, var(--series-1)); border-radius: 6px; padding: 8px 10px; margin-bottom: 12px; }

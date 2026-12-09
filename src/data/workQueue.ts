@@ -4,6 +4,7 @@
 // risk; see priority() below.
 import { CSMS, type Account, type Csm, type Signal } from './generate.ts'
 import { healthChange4w, median } from './metrics.ts'
+import { contractFor } from './contract.ts'
 
 export type WorkKind = 'Risk signal' | 'Handoff' | 'Renewal' | 'Health drop' | 'Outreach' | 'Task'
 
@@ -45,6 +46,13 @@ export function buildWorkQueue(book: Account[], signals: Signal[], csmName: stri
       })
     }
 
+    // A notice deadline in the next 21 days lifts renewal work: after it passes the customer can leave without a
+    // conversation (front-line CSM judge, round 14).
+    const notice = a.renewalDay !== null ? contractFor(a).noticeDay : null
+    const noticeSoon = notice !== null && notice >= 0 && notice <= 21
+    const noticeBoost = noticeSoon ? 45 - notice! : 0
+    const noticeWhy = noticeSoon ? ` · notice deadline in ${notice} days` : ''
+
     // A missed checkpoint no longer needs catching up once a later one (closer to renewal) is done.
     const laterDone = (t: number) => a.checkpoints.some((d) => d.t < t && (d.status === 'Done' || d.status === 'Done late'))
     const due = a.checkpoints.filter((c) => (c.status === 'Missed' && !laterDone(c.t)) || c.status === 'Due soon')
@@ -56,8 +64,8 @@ export function buildWorkQueue(book: Account[], signals: Signal[], csmName: stri
       items.push({
         id: `cp:${a.id}:${next.t}`, accountId: a.id, kind: 'Renewal',
         title: missed ? `Catch up on the T-${missed.t} renewal checkpoint` : `T-${next.t} renewal checkpoint`,
-        why: `Renews in ${a.renewalDay} days · health ${a.health}`,
-        dueDay: next.dueDay, urgency: missed ? 90 + Math.min(30, Math.round(-missed.dueDay)) : 60 + Math.max(0, 14 - next.dueDay) * 2 + (a.health < 50 ? 10 : 0),
+        why: `Renews in ${a.renewalDay} days · health ${a.health}${noticeWhy}`,
+        dueDay: next.dueDay, urgency: noticeBoost + (missed ? 90 + Math.min(30, Math.round(-missed.dueDay)) : 60 + Math.max(0, 14 - next.dueDay) * 2 + (a.health < 50 ? 10 : 0)),
       })
     }
 
@@ -68,8 +76,8 @@ export function buildWorkQueue(book: Account[], signals: Signal[], csmName: stri
       items.push({
         id: `fc:${a.id}`, accountId: a.id, kind: 'Renewal',
         title: churn ? 'Build a save plan: churn expected at renewal' : 'Firm up the renewal: forecast at risk',
-        why: `Renews in ${a.renewalDay} days · health ${a.health}`,
-        dueDay: null, urgency: churn ? 80 : 62,
+        why: `Renews in ${a.renewalDay} days · health ${a.health}${noticeWhy}`,
+        dueDay: null, urgency: noticeBoost + (churn ? 80 : 62),
       })
     }
 

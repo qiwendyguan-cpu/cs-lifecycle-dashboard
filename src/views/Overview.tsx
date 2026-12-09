@@ -207,7 +207,7 @@ function ManagerBody() {
       <TopAtRisk />
       {/* Round 13: who needs help this week sits right under the largest risks. */}
       <WorkQueue />
-      <Card title="Team performance" sub="Each CSM's book: accounts, ARR, 12-month retention, health and overdue work. Most overdue first. Click a CSM to see their book everywhere.">
+      <Card title="Team performance" sub="Each CSM's book: accounts, ARR, 12-month retention, health and overdue work. Most overdue first. ▼ = below target (NRR 100%, GRR 90%, checkpoints on time 70%). Click a CSM to see their book everywhere.">
         <div className="table-wrap">
           <table className="data">
             <thead>
@@ -243,12 +243,13 @@ function ManagerBody() {
                       <MiniBar value={b.accounts} max={b.benchmark} label={`${b.accounts} / ${b.benchmark}${b.accounts / b.benchmark > 0.9 ? ' · near limit' : ''}`} width={100} color={b.accounts / b.benchmark > 0.9 ? 'var(--serious)' : 'var(--series-1)'} />
                     </td>
                     <td className="right num">{fmtMoney(b.arr)}</td>
-                    <td className={`right num${b.nrr < 1 ? ' danger-text' : ''}`}>{fmtPct(b.nrr, 1)}</td>
-                    <td className={`right num${b.grr < 0.9 ? ' danger-text' : ''}`}>{fmtPct(b.grr, 1)}</td>
+                    {/* Below target gets a ▼ mark and a screen-reader note as well as red, so colour is not the only cue. */}
+                    <td className={`right num${b.nrr < 1 ? ' danger-text' : ''}`}>{b.nrr < 1 && <span aria-hidden="true">▼ </span>}{fmtPct(b.nrr, 1)}{b.nrr < 1 && <span className="sr-only"> (below 100% target)</span>}</td>
+                    <td className={`right num${b.grr < 0.9 ? ' danger-text' : ''}`}>{b.grr < 0.9 && <span aria-hidden="true">▼ </span>}{fmtPct(b.grr, 1)}{b.grr < 0.9 && <span className="sr-only"> (below 90% target)</span>}</td>
                     <td className="right num">{b.avgHealth}</td>
                     <td className="right num">{b.atRisk}</td>
                     <td className="right">{b.overdueSignals ? <Pill tone="critical">{b.overdueSignals}</Pill> : <span className="num">0</span>}</td>
-                    <td className="right num">{hasCheckpoints ? fmtPct(M.checkpointOnTime(book)) : '—'}</td>
+                    <td className={`right num${hasCheckpoints && M.checkpointOnTime(book) < 0.7 ? ' danger-text' : ''}`}>{hasCheckpoints ? <>{M.checkpointOnTime(book) < 0.7 && <span aria-hidden="true">▼ </span>}{fmtPct(M.checkpointOnTime(book))}{M.checkpointOnTime(book) < 0.7 && <span className="sr-only"> (below 70% target)</span>}</> : '—'}</td>
                   </tr>
                 )
               })}

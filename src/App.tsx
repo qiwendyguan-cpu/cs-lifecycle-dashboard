@@ -54,6 +54,14 @@ const TAB_QUESTION: Record<Persona, Record<Exclude<TabId, 'about'>, string>> = {
   },
 }
 
+/** Announces filter results to screen readers (an always-present polite region, so changes are read out). */
+function FilterAnnouncer() {
+  const { accounts, filters } = useAppState()
+  const n = accounts.filter((a) => a.stage !== 'Churned').length
+  const parts = [filters.csm !== 'All' ? `${filters.csm}'s book` : null, filters.segment !== 'All' ? filters.segment : null, filters.region !== 'All' ? filters.region : null].filter(Boolean)
+  return <div className="sr-only" role="status" aria-live="polite">{`Showing ${n} active accounts${parts.length ? `: ${parts.join(', ')}` : ', all filters cleared'}.`}</div>
+}
+
 /** Says what the numbers are filtered to, with a way to undo each filter (a CSM picked from the Team table is otherwise easy to miss). */
 function FilterChips() {
   const { filters, setFilters } = useAppState()
@@ -64,7 +72,7 @@ function FilterChips() {
   const mine = filters.persona === 'csm' && filters.csm !== 'All'
   if (!chips.length && !mine) return null
   return (
-    <div className="filter-chips" role="status">
+    <div className="filter-chips">
       <span className="small muted">Showing only:</span>
       {/* In My book the scope is the view itself, so it is a label, not a removable filter. */}
       {mine && <span className="chip chip-static">{filters.csm}'s book</span>}
@@ -220,6 +228,7 @@ function Shell() {
       )}
       <UnknownPage />
       {tab !== 'about' && <FilterChips />}
+      <FilterAnnouncer />
 
       <main id="tabpanel" role="tabpanel" tabIndex={-1} aria-labelledby={top === 'accounts' ? `sub-${sub}` : `tab-${top ?? 'overview'}`}>
         <Suspense fallback={<div className="card" aria-busy="true"><span className="sr-only">Loading…</span><div className="skeleton" style={{ width: '40%' }} /><div className="skeleton" /><div className="skeleton" style={{ width: '80%' }} /></div>}>

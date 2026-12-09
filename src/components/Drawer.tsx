@@ -87,7 +87,7 @@ export function Drawer() {
           </button>
         </div>
         <div className="drawer-body">
-          {top.kind === 'view' ? top.body() : top.kind === 'list' ? <AccountTable accounts={top.accounts} note={top.note} limit={50} compact defaultSort={top.keepOrder ? 'given' : 'arr'} /> : account ? <AccountPanel a={account} /> : null}
+          {top.kind === 'view' ? top.body() : top.kind === 'list' ? <AccountTable accounts={top.accounts} note={top.note} limit={50} compact defaultSort={top.keepOrder ? 'given' : 'arr'} /> : account ? <>{top.context && <div className="opened-from" role="note"><span className="muted">Opened from </span>{top.context}</div>}<AccountPanel a={account} /></> : null}
         </div>
       </div>
     </>

@@ -26,6 +26,8 @@ export function AccountTable({
     })
   }, [accounts, sort])
   const shown = showAll ? sorted : sorted.slice(0, limit)
+  // The row's note travels with the account, so the panel can say why it was opened.
+  const ctx = (a: Account) => { const n = note?.(a); return typeof n === 'string' && n ? `${noteLabel}: ${n}` : undefined }
 
   const header = (key: SortKey, label: string, right = false) => (
     <th className={right ? 'right' : ''} aria-sort={sort.key === key ? (sort.dir === 1 ? 'ascending' : 'descending') : 'none'}>
@@ -84,8 +86,8 @@ export function AccountTable({
                 key={a.id}
                 className="clickable"
                 tabIndex={0}
-                onClick={() => openAccount(a.id)}
-                onKeyDown={(e) => (e.key === 'Enter' || e.key === ' ') && (e.preventDefault(), openAccount(a.id))}
+                onClick={() => openAccount(a.id, ctx(a))}
+                onKeyDown={(e) => (e.key === 'Enter' || e.key === ' ') && (e.preventDefault(), openAccount(a.id, ctx(a)))}
               >
                 <td>
                   <div className="acct-name">{a.name}</div>
