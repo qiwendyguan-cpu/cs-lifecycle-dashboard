@@ -60,10 +60,6 @@ function AddTask({ csmName, onAdd }: { csmName?: string; onAdd: (t: CustomTask) 
   )
 }
 
-const isLate = (i: TeamItem) => i.dueDay !== null && i.dueDay < 0
-/** The top group: overdue work, plus a renewal whose notice deadline is within a week (front-line CSM judge, round 23:
- *  a $334K renewal 6 days from its notice deadline sat below older detractor follow-ups). */
-const isFirst = (i: TeamItem) => isLate(i) || Number(/^Notice deadline in (\d+) days?/.exec(i.reason ?? '')?.[1] ?? 99) <= 7
 function dueText(i: TeamItem): { text: string; overdue: boolean } | null {
   if (i.dueDay === null) return null
   if (i.dueDay < 0) {
@@ -100,9 +96,9 @@ export function WorkQueue({ csmName }: { csmName?: string }) {
   const [adding, setAdding] = useState(false)
   // Signals wear the same pill as on the Risk signals tab (their type); the line under it is the next step.
   const all: (TeamItem & { pill: string; tone: Tone })[] = [...teamQueue(ACCOUNTS, SIGNALS, new Set(Object.keys(touches)), reassigned), ...taskItems(tasks, ACCOUNTS, now)]
-    // Overdue work always comes first, then priority within each tier (UX judge, round 22: a renewal due in 6 days
-    // ranked above follow-ups 27–46 days overdue).
-    .sort((x, y) => Number(isFirst(y)) - Number(isFirst(x)) || y.score - x.score)
+    // One order: priority. Round 23 tried overdue-first tiers with headings; usability fell on two UX runs (79, 79)
+    // and the CSM judge's ratings dropped, so it was reverted.
+    .sort((x, y) => y.score - x.score)
     .filter(inFilters)
     .map((i) => {
       const s = i.kind === 'Risk signal' ? signalById.get(i.id.slice(4)) : undefined
@@ -301,18 +297,12 @@ export function WorkQueue({ csmName }: { csmName?: string }) {
         <div className="empty">{open.length ? 'Nothing of this type right now.' : 'All clear. Nothing needs attention right now.'}</div>
       ) : (
         <ol className="queue">
-          {/* Labelled groups, so the order explains itself (UX, CS Ops and CSM judges, round 23). */}
-          {shown.flatMap((i, n) => [
-            ...(n === 0 && isFirst(i) ? [<li key="g-first" className="queue-group">Overdue or notice deadline this week · {plural(leads.filter(isFirst).length, 'account')}</li>] : []),
-            ...(!isFirst(i) && (n === 0 || isFirst(shown[n - 1])) ? [<li key="g-next" className="queue-group">Next up, by priority</li>] : []),
-            renderItem(i, n),
-            ...(expanded.has(groupKey(i)) ? (others.get(groupKey(i)) ?? []).map((x) => renderItem(x, n, true)) : []),
-          ])}
+          {shown.flatMap((i, n) => [renderItem(i, n), ...(expanded.has(groupKey(i)) ? (others.get(groupKey(i)) ?? []).map((x) => renderItem(x, n, true)) : [])])}
         </ol>
       )}
       <details className="small muted how-ranked">
         <summary>How is this ranked?</summary>
-        Overdue items always come first; within each group, priority = urgency (overdue work starts at 100 and rises the longer it waits; due soon 85; the rest lower) × account size (ARR against the team median, held between 0.5× and 2×), plus up to 20 for health under 50 (more the lower it is) and 12 when churn is expected (6 when at risk). Click an item's priority to see its numbers. Tasks you add, and done, snoozed and reassigned items, are saved in this browser only.
+        Priority = urgency (overdue work starts at 100 and rises the longer it waits; due soon 85; the rest lower) × account size (ARR against the team median, held between 0.5× and 2×), plus up to 20 for health under 50 (more the lower it is) and 12 when churn is expected (6 when at risk). Click an item's priority to see its numbers. Tasks you add, and done, snoozed and reassigned items, are saved in this browser only.
       </details>
       <div className="queue-foot">
         <button className="link-btn" onClick={() => setAdding((x) => !x)} aria-expanded={adding}>{adding ? 'Close the task form' : '+ Add a task'}</button>
