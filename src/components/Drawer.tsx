@@ -108,6 +108,11 @@ function AccountHeader({ a }: { a: Account }) {
         {a.forecast && <Pill tone={forecastTone(a.forecast)}>System forecast: {a.forecast}</Pill>}
         {a.partialData && <Pill tone="warning">Partial data</Pill>}
       </div>
+      {a.renewsByContract && (
+        <div className="small muted" style={{ marginTop: 6 }}>
+          Forecast is Likely, not Churn expected: the notice deadline on this auto-renewing contract passed with no notice, so it renews by contract. The health score still shows the risk.
+        </div>
+      )}
     </>
   )
 }

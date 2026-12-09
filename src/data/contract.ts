@@ -17,14 +17,16 @@ export interface Contract {
 }
 
 /** Paid add-ons and their price as a share of ARR; `feature` links to usage (FEATURES index). */
-const ADDONS: { name: string; share: number; feature: number | null }[] = [
+// Built on first use, not at load: generate.ts imports this module, so FEATURES may not be ready yet.
+let addonList: { name: string; share: number; feature: number | null }[] | null = null
+const addons = () => (addonList ??= [
   { name: 'Integrations pack', share: 0.08, feature: FEATURES.indexOf('Integrations') },
   { name: 'Advanced analytics', share: 0.1, feature: FEATURES.indexOf('Analytics') },
   { name: 'AI assistant', share: 0.12, feature: FEATURES.indexOf('AI assistant') },
   { name: 'SSO / SCIM', share: 0.06, feature: FEATURES.indexOf('SSO / SCIM') },
   { name: 'Public API', share: 0.07, feature: FEATURES.indexOf('Public API') },
   { name: 'Premium support', share: 0.1, feature: null },
-]
+])
 export const NOTICE_DAYS = 60
 
 function seeded(id: string) {
@@ -48,6 +50,7 @@ export function contractFor(a: Account): Contract {
   const r = seeded(a.id)
   const big = a.segment === 'Enterprise' ? 0.35 : a.segment === 'Mid-Market' ? 0.15 : 0
   // Bought = in use, or bought and left idle (a renewal risk worth seeing).
+  const ADDONS = addons()
   const bought = ADDONS.filter((m) => (m.feature !== null && a.features[m.feature]) || r() < 0.12 + big * 0.5)
   let shares = bought.map((m) => m.share)
   const total = shares.reduce((s, x) => s + x, 0)

@@ -274,11 +274,12 @@ function CheckpointCard() {
 function ChurnCard() {
   const { accounts, openList } = useAppState()
   const rows = M.churnReasons(accounts)
-  const churned = accounts.filter((a) => a.churnDay !== null && a.churnDay >= -365)
+  const churned = M.churned12m(accounts)
+  const brief = M.joinedAndLeft12m(accounts)
   return (
     <Card
       title="Why customers left"
-      sub={`Churned in the last 12 months: ${plural(churned.length, 'account')} (${fmtPct(M.logoChurn(accounts), 1)} logo churn), ${fmtMoney(M.sum(rows.map((r) => r.arr)))} ARR lost, counted at each account's last ARR. The ARR bridge on Expansion counts churn at ARR 12 months ago (${fmtMoney(M.arrBridge(accounts).churn)}); the difference is growth or contraction before they left, and customers who joined and left within the year. Click a reason to see the accounts.`}
+      sub={`Churned in the last 12 months: ${plural(churned.length, 'account')} (${fmtPct(M.logoChurn(accounts), 1)} logo churn), ${fmtMoney(M.sum(rows.map((r) => r.arr)))} ARR, the same figure as Churn in the ARR bridge and the Churned tile (ARR 12 months ago). ${brief.length ? `Not counted: ${plural(brief.length, 'customer')} who joined and left within the year (${fmtMoney(M.sum(brief.map((a) => a.arrHistory.findLast((x) => x > 0) ?? 0)))}), as in the bridge. ` : ''}Click a reason to see the accounts.`}
       table={{ head: ['Reason', 'Accounts', 'ARR lost'], rows: rows.map((r) => [r.reason, r.accounts, fmtMoney(r.arr)]) }}
     >
       {rows.length === 0 ? (
@@ -289,7 +290,7 @@ function ChurnCard() {
             label: (
               <button
                 className="link-btn"
-                onClick={() => openList({ title: `Churned: ${r.reason}`, subtitle: 'Last 12 months', accounts: churned.filter((a) => (a.churnReason ?? 'Unknown') === r.reason), note: (a) => `Left ${fmtRelDays(a.churnDay!)}` })}
+                onClick={() => openList({ title: `Churned: ${r.reason}`, subtitle: 'Last 12 months', accounts: churned.filter((a) => (a.churnReason ?? 'Unknown') === r.reason), note: (a) => `Left ${a.churnDay !== null ? fmtRelDays(a.churnDay) : 'this year'} · ${fmtMoney(a.arrHistory[12])} a year ago` })}
               >
                 {r.reason} ({r.accounts})
               </button>

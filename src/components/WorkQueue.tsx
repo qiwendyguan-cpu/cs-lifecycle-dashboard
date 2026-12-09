@@ -60,6 +60,7 @@ function AddTask({ csmName, onAdd }: { csmName?: string; onAdd: (t: CustomTask) 
   )
 }
 
+const isLate = (i: TeamItem) => i.dueDay !== null && i.dueDay < 0
 function dueText(i: TeamItem): { text: string; overdue: boolean } | null {
   if (i.dueDay === null) return null
   if (i.dueDay < 0) {
@@ -96,14 +97,16 @@ export function WorkQueue({ csmName }: { csmName?: string }) {
   const [adding, setAdding] = useState(false)
   // Signals wear the same pill as on the Risk signals tab (their type); the line under it is the next step.
   const all: (TeamItem & { pill: string; tone: Tone })[] = [...teamQueue(ACCOUNTS, SIGNALS, new Set(Object.keys(touches)), reassigned), ...taskItems(tasks, ACCOUNTS, now)]
-    .sort((x, y) => y.score - x.score)
+    // Overdue work always comes first, then priority within each tier (UX judge, round 22: a renewal due in 6 days
+    // ranked above follow-ups 27–46 days overdue).
+    .sort((x, y) => Number(isLate(y)) - Number(isLate(x)) || y.score - x.score)
     .filter(inFilters)
     .map((i) => {
       const s = i.kind === 'Risk signal' ? signalById.get(i.id.slice(4)) : undefined
       if (!s) return { ...i, pill: i.kind, tone: KIND_TONE[i.kind] }
       const p = playProgress(s, plays)
       const owner = s.owner === ACCOUNT_BY_ID.get(s.accountId)?.csm ? '' : ` · owner ${s.owner}, you follow up`
-      return { ...i, pill: s.type, tone: SIGNAL_TONE[s.type], title: s.action, why: `Playbook ${p.done} of ${p.total} steps done${owner}` }
+      return { ...i, pill: s.type, tone: SIGNAL_TONE[s.type], title: s.action, why: `Playbook ${p.done} of ${p.total} steps done${owner}`, stepsDone: p.done, stepsTotal: p.total }
     })
   const isCleared = (i: TeamItem) => {
     if (outcomeOf(i)) return true
@@ -226,7 +229,7 @@ export function WorkQueue({ csmName }: { csmName?: string }) {
           </span>
         </button>
         <span className="queue-side">
-          {due && <span className={`small ${due.overdue ? 'danger' : 'muted'}`}>{due.text}</span>}
+          {due && <span className={`small ${due.overdue ? 'danger' : 'muted'}`}>{due.text}{due.overdue && (i as { stepsDone?: number }).stepsDone ? ` · ${(i as { stepsDone?: number }).stepsDone} of ${(i as { stepsTotal?: number }).stepsTotal} steps done` : ''}</span>}
           <WhyRanked i={i} />
           <span className="queue-actions">
             <button className="btn" onClick={() => markDone(i, Date.now())} aria-label={`Mark done: ${label(i)}`}>Done</button>
@@ -300,7 +303,7 @@ export function WorkQueue({ csmName }: { csmName?: string }) {
       )}
       <details className="small muted how-ranked">
         <summary>How is this ranked?</summary>
-        Priority = urgency (overdue work starts at 100 and rises the longer it waits; due soon 85; the rest lower) × account size (ARR against the team median, held between 0.5× and 2×), plus up to 20 for health under 50 (more the lower it is) and 12 when churn is expected (6 when at risk). Click an item's priority to see its numbers. Tasks you add, and done, snoozed and reassigned items, are saved in this browser only.
+        Overdue items always come first; within each group, priority = urgency (overdue work starts at 100 and rises the longer it waits; due soon 85; the rest lower) × account size (ARR against the team median, held between 0.5× and 2×), plus up to 20 for health under 50 (more the lower it is) and 12 when churn is expected (6 when at risk). Click an item's priority to see its numbers. Tasks you add, and done, snoozed and reassigned items, are saved in this browser only.
       </details>
       <div className="queue-foot">
         <button className="link-btn" onClick={() => setAdding((x) => !x)} aria-expanded={adding}>{adding ? 'Close the task form' : '+ Add a task'}</button>

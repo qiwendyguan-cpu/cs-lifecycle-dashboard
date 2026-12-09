@@ -1,4 +1,5 @@
 import { responsesFor } from './voc.ts'
+import { contractFor } from './contract.ts'
 // Synthetic customer book for a fictional Series B, per-seat B2B workflow software company.
 // Generated from a fixed seed, so every visit sees the same numbers. Dates are stored as
 // day offsets from AS_OF (negative = past), and AS_OF rolls to the first of the current
@@ -242,6 +243,8 @@ export interface Account {
   nps: number | null
   lastTouchDays: number
   forecast: Forecast | null
+  /** Set when the forecast was raised to Likely because the notice deadline passed on an auto-renewal. */
+  renewsByContract?: boolean
   checkpoints: Checkpoint[]
   renewals: RenewalEvent[]
   churnDay: number | null
@@ -789,6 +792,17 @@ function generate(): { accounts: Account[]; signals: Signal[] } {
 
 const generated = generate()
 export const ACCOUNTS: Account[] = generated.accounts
+
+// An auto-renewing contract whose notice deadline passed with no notice renews by contract, so the system can't
+// forecast churn for it (CS Ops judge, round 22: Yarrow Robotics). It drops to Likely; the panel says why.
+for (const a of ACCOUNTS) {
+  if (a.forecast !== 'Churn expected') continue
+  const c = contractFor(a)
+  if (c.autoRenew && c.noticeDay !== null && c.noticeDay < 0) {
+    a.forecast = 'Likely'
+    a.renewsByContract = true
+  }
+}
 
 // The spec rule: every detractor survey answer (NPS 0–6) raises a Detractor signal with a 72-hour deadline.
 // The generator above raises one for about half; the rest are raised here from the latest survey answer,

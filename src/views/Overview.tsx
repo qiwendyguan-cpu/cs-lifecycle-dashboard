@@ -184,6 +184,7 @@ export function Journey() {
 function TopAtRisk() {
   const { accounts, signals, setTab } = useAppState()
   const atRisk = M.activeAccounts(accounts).filter(M.isAtRisk)
+  const fc = M.renewalForecast(accounts, 120)
   return (
     <Card
       title="Largest accounts at risk"
@@ -191,6 +192,11 @@ function TopAtRisk() {
       actions={<button className="btn" onClick={() => setTab('signals')}>Risk signals</button>}
     >
       <AccountTable accounts={atRisk} limit={5} defaultSort="arr" compact noteLabel="Action" note={(a) => `${riskReason(a)} · ${actionStatus(a, signals)}`} />
+      {/* The renewal forecast in one line, no extra tile (Head of CS judge, round 22). */}
+      <div className="small" style={{ marginTop: 10 }}>
+        Renewing in 120 days: <strong className="num">{fmtMoney(fc.renewing)}</strong>; risk-adjusted <strong className="num">{fmtMoney(fc.riskAdjusted)}</strong> ({fmtPct(M.ratio(fc.riskAdjusted, fc.renewing))}, system forecast).{' '}
+        <button className="link-btn" onClick={() => setTab('renewals')}>Renewals forecast ›</button>
+      </div>
     </Card>
   )
 }

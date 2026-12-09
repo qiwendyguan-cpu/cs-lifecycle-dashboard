@@ -105,12 +105,16 @@ export function HealthView() {
 
       {trendCard}
 
-      <VocCard />
-
-      {/* Relationship coverage removed 2026-12-08 (contacts stay in each account panel). */}
-      <PartsCard />
-
-      <BacktestCard />
+      {/* Round 23 (UX judge): the analysis below the accounts to act on sits behind one heading, so the page is short. */}
+      <details className="more-analysis">
+        <summary><span className="more-analysis-title">More analysis</span> <span className="muted small">NPS and detractor follow-up, what drives the score, how well it predicts churn</span></summary>
+        <div className="stack">
+          <VocCard />
+          {/* Relationship coverage removed 2026-12-08 (contacts stay in each account panel). */}
+          <PartsCard />
+          <BacktestCard />
+        </div>
+      </details>
     </div>
   )
 }

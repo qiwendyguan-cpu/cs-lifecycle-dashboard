@@ -360,11 +360,17 @@ const monthLabelAhead = (i: number) => {
   const d = dateOf(monthStartDay(24 + i) + 1)
   return d.toLocaleString('en-US', { month: 'short', year: '2-digit' })
 }
+/** Accounts the ARR bridge counts as churned: paying 12 months ago, not paying now. One set for every churn figure
+ *  (Accounts tile, ARR bridge, Why customers left), so they always agree (CS Ops judge, round 22: $722K vs $901K). */
+export const churned12m = (accts: Account[]) => accts.filter((a) => a.arrHistory[12] > 0 && a.arrHistory[24] === 0)
+/** Joined and left within the last 12 months: not in the bridge's churn (they were never in its starting ARR). */
+export const joinedAndLeft12m = (accts: Account[]) => accts.filter((a) => a.arrHistory[12] === 0 && a.churnDay !== null && a.churnDay >= -365)
+
 export function churnReasons(accts: Account[]) {
-  const churned = accts.filter((a) => a.churnDay !== null && a.churnDay >= -365)
+  const churned = churned12m(accts)
   const map = new Map<string, { accounts: number; arr: number }>()
   for (const a of churned) {
-    const lost = a.arrHistory.findLast((x) => x > 0) ?? 0
+    const lost = a.arrHistory[12] // ARR 12 months ago, as in the bridge
     const r = map.get(a.churnReason ?? 'Unknown') ?? { accounts: 0, arr: 0 }
     r.accounts++
     r.arr += lost

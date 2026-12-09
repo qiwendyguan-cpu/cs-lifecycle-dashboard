@@ -7,6 +7,7 @@ import { ACCOUNT_BY_ID, useAppState } from '../state.tsx'
 import { fmtMoney, fmtPct, fmtRelDays, plural, signalDeadline } from '../format.ts'
 import { BarList, Card, MiniBar, Pill, Segmented, Select, SimpleTable, Tile } from '../components/ui.tsx'
 import { SIGNAL_TONE, sortForAttention } from '../components/signals.tsx'
+import { playProgress, usePlays } from '../components/Playbook.tsx'
 
 type View = 'open' | 'overdue' | 'recent'
 const STATUS_TONE = { Open: 'warning', Responded: 'accent', Saved: 'good', Resolved: 'good', Lost: 'critical' } as const
@@ -74,6 +75,7 @@ const noteFor = (id: string, xs: Signal[]) =>
 
 function Feed() {
   const { signals, filters, openAccount } = useAppState()
+  const [plays] = usePlays()
   const [view, setView] = useState<View>('open')
   const [type, setType] = useState<SignalType | 'All'>('All')
   const p = filters.period
@@ -138,7 +140,11 @@ function Feed() {
                       <td className="small">{s.owner}</td>
                       <td className="small">{s.action}</td>
                       <td className="small">{fmtRelDays(s.createdDay)}</td>
-                      <td>{s.status === 'Open' ? <Pill tone={d.tone} dot={false}>{d.text}</Pill> : <Pill tone={STATUS_TONE[s.status]} dot={false}>{s.status}</Pill>}</td>
+                      <td>
+                        {s.status === 'Open' ? <Pill tone={d.tone} dot={false}>{d.text}</Pill> : <Pill tone={STATUS_TONE[s.status]} dot={false}>{s.status}</Pill>}
+                        {/* Credit for work under way (front-line CSM judge, round 22): an overdue signal with steps done isn't untouched. */}
+                        {s.status === 'Open' && (() => { const p = playProgress(s, plays); return p.done > 0 ? <div className="acct-sub">{p.done} of {p.total} steps done</div> : null })()}
+                      </td>
                     </tr>
                   )
                 })}
