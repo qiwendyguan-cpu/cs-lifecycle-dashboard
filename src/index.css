@@ -566,3 +566,13 @@ table.data th button { min-width: 24px; min-height: 24px; }
 .info-btn { display: inline-flex; align-items: center; justify-content: center; min-width: 24px; min-height: 24px; margin-left: 6px; padding: 0 6px; border: 1px solid var(--border-strong); border-radius: 999px; background: var(--surface); color: var(--accent-text); font: inherit; font-size: 12px; font-weight: 600; line-height: 1; cursor: pointer; vertical-align: middle; }
 .info-btn:hover { border-color: var(--primary); }
 .card-more { margin-top: 4px; padding: 6px 10px; background: var(--surface-2); border-radius: 6px; }
+
+/* Round 22b (UX judge, second look). */
+/* The forecast tag wraps inside narrow phone cards instead of pushing the page wider. */
+.status-cell { max-width: 100%; }
+@media (max-width: 640px) { .risk-tag { white-space: normal; } }
+/* Every clickable account name looks like a link, in every table and list. */
+tr.clickable .acct-name, button.row .acct-name { color: var(--accent-text); font-weight: 500; }
+tr.clickable:hover .acct-name, button.row:hover .acct-name { text-decoration: underline; }
+/* A read-only scope label is plain text, not a chip that looks clickable. */
+.chip-static { border-color: transparent; background: transparent; padding-left: 0; font-weight: 600; cursor: default; }

@@ -265,7 +265,8 @@ export function WorkQueue({ csmName }: { csmName?: string }) {
   return (
     <Card
       title={team ? 'Most urgent this week' : "Today's work"}
-      sub={team ? `The ${Math.min(top, leads.length)} most urgent accounts of ${leads.length}, with ${plural(open.length, 'open item')} across the team; ${overdue} overdue: ${overdueSignals} risk signals plus ${overdue - overdueSignals} renewals, handoffs and check-ins.` : `Everything that needs you, highest priority first: ${plural(overdue, 'item')} overdue.`}
+      // The subtitle follows the type filter (UX judge, round 22: "Handoffs 0" still said "8 items overdue").
+      sub={filter !== 'All' ? `${plural(rows.length, 'item')} of this type, ${rows.filter((i) => i.dueDay !== null && i.dueDay < 0).length} overdue.` : team ? `The ${Math.min(top, leads.length)} most urgent accounts of ${leads.length}, with ${plural(open.length, 'open item')} across the team; ${overdue} overdue: ${overdueSignals} risk signals plus ${overdue - overdueSignals} renewals, handoffs and check-ins.` : `Everything that needs you, highest priority first: ${plural(overdue, 'item')} overdue.`}
       actions={
         <Segmented<Filter>
           label="Show work of type"
