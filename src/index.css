@@ -377,6 +377,7 @@ details.ref p { font-size: 13px; line-height: 1.6; max-width: 80ch; }
   .tabs button { padding: 8px 10px; }
   .tabs-hint { display: block; margin-bottom: 14px; }
   .pill { white-space: normal; max-width: 100%; }
+  .pill .num { white-space: nowrap; flex-shrink: 0; }
 }
 @media (min-width: 601px) { .tabs-hint { display: none; } }
 

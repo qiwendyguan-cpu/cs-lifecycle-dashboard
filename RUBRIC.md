@@ -271,6 +271,19 @@ Inline edits say "saved in this browser"; notice deadlines only on auto-renewing
 
 Keep rule: kept. Usability up 4 (best so far), the CSM up, the Head of CS level; CS Ops down 1.5, within spread, on a criterion this round did not touch. Follow-up in the same commit range (not judged): promises over a year late rank low as "Close out with the customer"; "Opened from" only for drill-down lists; 30-day card empty text.
 
+## 3p. Round 17: ui-ux-pro-max audit (8 Dec 2026, commit da7ee66)
+
+Audit against the ui-ux-pro-max skill's rules (its search script would not run here, so its rule reference was read directly). Click targets at least 24px; tile text wraps instead of being cut off; red tile values carry a "Needs action" flag; handoff stage bars differ by pattern (solid, hollow, striped, dotted) with a key; ARR at risk is the lead tile on Overview; Team table and journey strip fit ~800px, with the benchmark as text when its bar column hides; renewal dates on one line.
+
+| Judge | Round 16 | Round 17 | Notes (round 17) |
+|---|---|---|---|
+| CS Ops lead | 94.0 | 95.5 | C10 still 2 (tech-touch), C7 3 (book-wide relationships). Flags: "Watch" pill in What changed clashes with the health band; a T-60 checkpoint due today shows Missed; utilisation axis skips a label |
+| UX designer | 79 | 83 | U1 and U4 at 4; U2, U3, U5, U6 at 3. Flags: health pill number splits on phones ("3 / 8"); #1 queue item's reason hidden; table pill vs panel header wording; stage bars small; tile labels wrap at 800px. Saw numbers move mid-run (caused by a fix in progress, reverted) |
+| Front-line CSM | Yes, mostly (4, 5, 4, 4) | Yes (5, 5, 4, 4) | Priorities up to 5. Flags: no email/call from a playbook step; clearing an inline edit is fiddly; QBR suggests demoing paid-but-unused SSO and omits the notice deadline; Renewals opens on an empty 30-day tile |
+| Head of CS | 4/5, 1 fail | 4/5, 1 fail | Expansion order (user's placement). Wants a quarter forecast on Overview; 23 of 31 promise accounts over a year late; Billing "Owed by" tiles looked identical |
+
+Keep rule: kept. CS Ops up 1.5, usability up 4 (best so far), the CSM up, the Head of CS level. Follow-up in the same commit range (not judged): Billing tiles split so no invoice counts twice (they matched by coincidence); a checkpoint due today is "Due soon", not Missed, as a post-process so other numbers stay put; "Watch" in What changed reads "Worse"; pill numbers never split on phones.
+
 ## 4. Usability scorecard
 
 Graded by the UX designer judge. Each item is scored 0–4; **usability score = average × 25** (out of 100). It works as a floor: no step may lower it.
@@ -354,6 +367,7 @@ Each step:
 | 26 | C1, C5, C11, U2 | Round 14: data contradictions and cross-tab label mismatches fixed (see §3m) | CS Ops and Head of CS flags (§3l) | 95.5 (usability 75) | Kept: all judges up or level |
 | 27 | C6, C11, U3, U4, U5, U6 | Round 15: one churn and at-risk definition, opened-from context, below-target marks, live region, phone tiles, notice-deadline boost | Round 14 flags (§3m) | 95.5 (usability 75) | Kept: level; plateau on fixes |
 | 28 | C3, C11, U4, U5, U6 | Round 16: honest save wording, notice rule, promises in the queue, one pill per row, accessible row names, QBR success plan | Round 15 flags (§3n) | 94.0 (usability 79) | Kept: usability best so far; CS Ops within spread |
+| 29 | U2, U5, U6 | Round 17: ui-ux-pro-max audit: 24px targets, wrapping tile text, non-colour cues, lead tile, no sideways scroll at 800px | Skill rules (§3p) | 95.5 (usability 83) | Kept: all judges up or level |
 
 ## Sources
 

@@ -23,7 +23,7 @@ export function RecentChanges({ a, signals }: { a: Account; signals: Signal[] })
         <ul className="changes">
           {changes.map((c) => (
             <li key={c.text}>
-              <Pill tone={c.tone} dot={c.tone !== 'neutral'}>{c.tone === 'good' ? 'Better' : c.tone === 'neutral' ? 'Note' : c.tone === 'critical' ? 'Act' : 'Watch'}</Pill>
+              <Pill tone={c.tone} dot={c.tone !== 'neutral'}>{c.tone === 'good' ? 'Better' : c.tone === 'neutral' ? 'Note' : c.tone === 'critical' ? 'Act' : 'Worse'}</Pill>
               <span>{c.text}</span>
             </li>
           ))}

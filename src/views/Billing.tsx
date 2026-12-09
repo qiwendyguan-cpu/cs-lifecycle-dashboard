@@ -14,7 +14,9 @@ export function BillingView() {
   const total = inv.reduce((s, x) => s + x.amount, 0)
   const csm = inv.filter((x) => x.csmNeeded)
   const atRenewal = inv.filter((x) => x.account.renewalDay !== null && x.account.renewalDay <= M.RENEWAL_WINDOW)
-  const risky = inv.filter((x) => M.isAtRisk(x.account))
+  // Kept apart from atRenewal so the two tiles never count the same invoice twice.
+  const risky = inv.filter((x) => M.isAtRisk(x.account) && !atRenewal.includes(x))
+  const riskyRenewing = atRenewal.filter((x) => M.isAtRisk(x.account)).length
   const invCtx = (x: Invoice) => `Overdue invoice ${x.number} · ${fmtMoney(x.amount)} · ${x.daysPastDue} days late · ${x.stage} (Finance: ${x.owner})`
   const list = (title: string, xs: Invoice[]) => openList({ title, keepOrder: true, accounts: xs.map((x) => x.account), note: (a) => { const x = xs.find((i) => i.account === a)!; return `${x.number} · ${fmtMoney(x.amount)} · ${x.daysPastDue} days late · ${x.stage}` } })
   const byBucket = BUCKETS.map((b) => { const xs = inv.filter((x) => x.bucket === b); return { b, xs, amount: xs.reduce((s, x) => s + x.amount, 0) } })
@@ -23,8 +25,8 @@ export function BillingView() {
       <div className="tiles">
         <Tile label="Overdue" value={fmtMoney(total)} foot={`${plural(inv.length, 'invoice')}, oldest first`} onClick={() => list('Overdue invoices', inv)} />
         <Tile label="Needs the CSM" value={csm.length} foot={`${fmtMoney(csm.reduce((s, x) => s + x.amount, 0))} · over 30 days, Finance has asked for help`} danger={csm.length > 0} onClick={() => list('Over 30 days: CSM help needed', csm)} />
-        <Tile label="Owed by accounts renewing soon" value={fmtMoney(atRenewal.reduce((s, x) => s + x.amount, 0))} foot={`${plural(atRenewal.length, 'invoice')} on accounts renewing in 120 days: settle before the renewal call`} onClick={() => list('Overdue and renewing in 120 days', atRenewal)} />
-        <Tile label="Owed by at-risk accounts" value={fmtMoney(risky.reduce((s, x) => s + x.amount, 0))} foot={`${plural(risky.length, 'invoice')}; ${risky.filter((x) => atRenewal.includes(x)).length} also renewing soon. Late payment on an at-risk account often means they are leaving`} onClick={() => list('Overdue and at risk', risky)} />
+        <Tile label="Owed by accounts renewing soon" value={fmtMoney(atRenewal.reduce((s, x) => s + x.amount, 0))} foot={`${plural(atRenewal.length, 'invoice')} on accounts renewing in 120 days (${riskyRenewing} of them at risk): settle before the renewal call`} onClick={() => list('Overdue and renewing in 120 days', atRenewal)} />
+        <Tile label="Owed by at-risk accounts, renewal later" value={fmtMoney(risky.reduce((s, x) => s + x.amount, 0))} foot={`${plural(risky.length, 'invoice')} not in the renewing-soon tile. Late payment on an at-risk account often means they are leaving`} onClick={() => list('Overdue, at risk, renewal more than 120 days out', risky)} />
       </div>
       <Card title="Overdue invoices" sub={`${plural(inv.length, 'invoice')}, oldest first${showAll ? '' : '; the 5 oldest shown'}. Click a row to open the account.`}>
         {inv.length === 0 ? <div className="empty">No overdue invoices for this filter.</div> : (

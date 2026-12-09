@@ -772,6 +772,18 @@ function generate(): { accounts: Account[]; signals: Signal[] } {
       }
     }
   }
+  // A checkpoint due today is not missed yet. Post-process with no random draws, so every other number stays the same.
+  for (const a of accounts) {
+    const today = a.checkpoints.filter((c) => c.dueDay === 0 && c.status === 'Missed')
+    if (!today.length) continue
+    for (const c of today) c.status = 'Due soon'
+    if (!a.checkpoints.some((c) => c.status === 'Missed')) {
+      for (let i = signals.length - 1; i >= 0; i--) {
+        const s = signals[i]
+        if (s.accountId === a.id && s.type === 'Renewal checkpoint missed' && s.status === 'Open') signals.splice(i, 1)
+      }
+    }
+  }
   return { accounts, signals }
 }
 
