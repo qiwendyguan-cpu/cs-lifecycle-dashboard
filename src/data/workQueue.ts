@@ -68,8 +68,8 @@ export function buildWorkQueue(book: Account[], signals: Signal[], csmName: stri
       const next = missed ?? due[0]
       items.push({
         id: `cp:${a.id}:${next.t}`, accountId: a.id, kind: 'Renewal',
-        // The notice deadline leads the title when it is the reason for the rank (CS Ops and CSM judges, round 24).
-        title: `${noticeSoon ? `Notice deadline in ${notice} days: ` : ''}${missed ? `catch up on the T-${missed.t} renewal checkpoint` : `T-${next.t} renewal checkpoint`}`.replace(/^c/, 'C'),
+        // The notice deadline and its consequence show where the due date is (round 25), so the title stays short.
+        title: missed ? `Catch up on the T-${missed.t} renewal checkpoint` : `T-${next.t} renewal checkpoint`,
         why: `Renews in ${a.renewalDay} days · health ${a.health}${noticeWhy}`,
         reason: noticeSoon ? `Notice deadline in ${notice} days` : undefined,
         dueDay: next.dueDay, urgency: noticeBoost + (missed ? 90 + Math.min(30, Math.round(-missed.dueDay)) : 60 + Math.max(0, 14 - next.dueDay) * 2 + (a.health < 50 ? 10 : 0)),

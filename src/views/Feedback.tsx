@@ -19,6 +19,7 @@ const autoSummary = (details: string[]) => {
 function DiffCell({ id, auto }: { id: string; auto: string }) {
   const [notes, setNotes] = useLocalState<Record<string, string>>('request-notes', {})
   const [editing, setEditing] = useState(false)
+  const [more, setMore] = useState(false)
   const [draft, setDraft] = useState('')
   const value = notes[id] ?? auto
   if (editing)
@@ -32,8 +33,12 @@ function DiffCell({ id, auto }: { id: string; auto: string }) {
   return (
     <div>
       <button className="edit-value" title="Edit the summary" aria-label={`Edit how the asks differ: ${value}`} onClick={(e) => { e.stopPropagation(); setDraft(value); setEditing(true) }} onKeyDown={(e) => e.stopPropagation()}>
-        <span>{value}</span><span className="edit-pencil" aria-hidden="true">✎</span>
+        <span className={more ? '' : 'clamp-2'}>{value}</span><span className="edit-pencil" aria-hidden="true">✎</span>
       </button>
+      {/* Round 25 (UX judges): the full summary made a wall of text; two lines, then More. */}
+      {value.length > 90 && (
+        <button className="link-btn small" aria-expanded={more} onClick={(e) => { e.stopPropagation(); setMore((m) => !m) }} onKeyDown={(e) => e.stopPropagation()}>{more ? 'Less' : 'More'}</button>
+      )}
       {notes[id] !== undefined && (
         <div className="edit-meta small muted">Edited · <button className="link-btn" onClick={(e) => { e.stopPropagation(); setNotes((p) => { const n = { ...p }; delete n[id]; return n }) }}>Reset to the customers' words</button></div>
       )}

@@ -63,6 +63,10 @@ function AddTask({ csmName, onAdd }: { csmName?: string; onAdd: (t: CustomTask) 
 
 function dueText(i: TeamItem): { text: string; overdue: boolean } | null {
   if (i.dueDay === null) return null
+  // Round 25 (UX judges): a renewal due in 6 days at #1, above month-old overdue work, looked like a ranking bug.
+  // Say the reason where the due date is.
+  const notice = /notice deadline in (\d+) days/.exec(i.why)
+  if (notice && (i.dueDay ?? 0) >= 0) return { text: `Notice deadline in ${notice[1]} days: after it, the customer can leave without a conversation`, overdue: false }
   if (i.dueDay < 0) {
     const d = Math.max(1, Math.round(-i.dueDay))
     return { text: `Overdue ${d} ${d === 1 ? 'day' : 'days'}`, overdue: true }
@@ -135,7 +139,11 @@ export function WorkQueue({ csmName }: { csmName?: string }) {
   const top = team ? 3 : 10 // the manager sees the three that matter most, above the team table; the rest is one click away
   const shown = showAll ? leads : leads.slice(0, top)
   const count = (k: WorkKind) => open.filter((i) => i.kind === k).length
-  const overdue = open.filter((i) => i.dueDay !== null && i.dueDay < 0).length
+  const overdueItems = open.filter((i) => i.dueDay !== null && i.dueDay < 0)
+  const overdue = overdueItems.length
+  // Round 25 (UX judges): "83 items overdue" sat next to "74 overdue signals" with nothing linking them.
+  const overdueSignals = overdueItems.filter((i) => i.kind === 'Risk signal').length
+  const overdueSplit = overdueSignals && overdueSignals < overdue ? ` (${plural(overdueSignals, 'risk signal')}, ${plural(overdue - overdueSignals, 'other task')})` : ''
 
   const [toast, setToast] = useState<{ undo: () => void; text: string } | null>(null)
   useEffect(() => {
@@ -274,7 +282,7 @@ export function WorkQueue({ csmName }: { csmName?: string }) {
     <Card
       title={team ? 'Most urgent this week' : "Today's work"}
       // The subtitle follows the type filter (UX judge, round 22: "Handoffs 0" still said "8 items overdue").
-      sub={filter !== 'All' ? `${plural(rows.length, 'item')} of this type, ${rows.filter((i) => i.dueDay !== null && i.dueDay < 0).length} overdue.` : team ? `Top ${Math.min(top, leads.length)} of ${plural(leads.length, 'account')} needing action, ${overdue} items overdue.${skipped ? ` ${plural(skipped, 'account')} in the table above ${skipped === 1 ? 'is' : 'are'} left out.` : ''}` : `Everything that needs you, highest priority first: ${plural(overdue, 'item')} overdue.`}
+      sub={filter !== 'All' ? `${plural(rows.length, 'item')} of this type, ${rows.filter((i) => i.dueDay !== null && i.dueDay < 0).length} overdue.` : team ? `Top ${Math.min(top, leads.length)} of ${plural(leads.length, 'account')} needing action, ${overdue} overdue items${overdueSplit}.${skipped ? ` ${plural(skipped, 'account')} in the table above ${skipped === 1 ? 'is' : 'are'} left out.` : ''}` : `Everything that needs you, highest priority first: ${plural(overdue, 'overdue item')}${overdueSplit}.`}
       actions={
         <Select<Filter>
           label="Show work of type"

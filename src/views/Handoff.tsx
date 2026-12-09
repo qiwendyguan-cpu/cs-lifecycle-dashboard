@@ -3,7 +3,7 @@
 import { HANDOFF_A_ITEMS, HANDOFF_B_ITEMS, type Account, type Handoff } from '../data/generate.ts'
 import * as M from '../data/metrics.ts'
 import { useAppState } from '../state.tsx'
-import { fmtDate, fmtLate, fmtMoney, fmtPct, fmtRelDays, plural } from '../format.ts'
+import { fmtLate, fmtMoney, fmtPct, fmtRelDays, plural } from '../format.ts'
 import { useState } from 'react'
 import { Card, Delta, MiniBar, Pill, Tile, type Tone } from '../components/ui.tsx'
 import { AccountTable } from '../components/AccountTable.tsx'
@@ -169,7 +169,8 @@ function PromisesCard() {
         accounts={xs}
         limit={10}
         noteLabel="Overdue"
-        note={(a) => a.promises.filter(overdue).map((p) => `${p.text} (due ${fmtDate(p.dueDay)}, ${fmtLate(p.dueDay)})`).join('; ')}
+        // Round 25: the due date stays on one line with its promise.
+        note={(a) => a.promises.filter(overdue).map((p, i) => <div key={i}>{p.text} <span className="nowrap muted">({fmtLate(p.dueDay)})</span></div>)}
       />
     </Card>
   )

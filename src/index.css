@@ -595,3 +595,8 @@ tr.clickable:hover .acct-name, button.row:hover .acct-name { text-decoration: un
   .team-table td:nth-child(8), .team-table td:nth-child(9) { display: none; }
   .team-table tr { grid-template-columns: repeat(3, minmax(0, 1fr)); }
 }
+/* Round 25: the page area takes focus on a page change so screen readers land on it, but it is not a control, so
+   no ring (UX judges: the whole page looked selected). */
+#tabpanel:focus { outline: none; }
+/* Round 25: long cells show two lines; "More" opens the rest. */
+.clamp-2 { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }

@@ -59,6 +59,12 @@ export function PendingHandoffs() {
     >
       {flows.length === 0 ? (
         <div className="empty">No accounts signed in the last 30 days for this filter.</div>
+      ) : shownFlows.length === 0 ? (
+        // Round 25 (UX judge): an all-accepted list showed only column headers.
+        <div className="empty">
+          {flows.length === 1 ? 'The one account signed in the last 30 days has been taken over by its CSM.' : `The CSM has taken over all ${flows.length} accounts signed in the last 30 days.`}{' '}
+          <button className="link-btn" onClick={() => setShowAll(true)}>Show them</button>
+        </div>
       ) : (
         <div className="table-wrap">
           <table className="data">

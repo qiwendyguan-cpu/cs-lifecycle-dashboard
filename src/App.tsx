@@ -5,6 +5,7 @@ import { AS_OF, CSMS } from './data/generate.ts'
 import { Segmented, Select } from './components/ui.tsx'
 import { AccountSearch } from './components/AccountSearch.tsx'
 import { Drawer } from './components/Drawer.tsx'
+import { PageBoundary } from './components/PageBoundary.tsx'
 import { Overview } from './views/Overview.tsx'
 import { SOURCES, fmtAgo, isLate } from './data/sources.ts'
 
@@ -209,7 +210,9 @@ function Shell() {
 
       <main id="tabpanel" role="tabpanel" tabIndex={-1} aria-labelledby={top === 'accounts' ? `sub-${sub}` : `tab-${top ?? 'overview'}`}>
         <Suspense fallback={<div className="card" aria-busy="true"><span className="sr-only">Loading…</span><div className="skeleton" style={{ width: '40%' }} /><div className="skeleton" /><div className="skeleton" style={{ width: '80%' }} /></div>}>
-          <View />
+          <PageBoundary page={`${tab}:${sub}`}>
+            <View />
+          </PageBoundary>
         </Suspense>
       </main>
 
