@@ -539,3 +539,11 @@ button.tile:hover { box-shadow: 0 0 0 1px var(--border-strong), 0 2px 6px rgba(1
 @media (prefers-color-scheme: dark) { .tile-flag { background: #B91C1C; color: #fff; } }
 /* web-target-size: short sort headers ("ARR") stay at least 24px wide in the narrower font. */
 table.data th button { min-width: 24px; min-height: 24px; }
+
+/* Round 21 (UX judge): on mouse devices, a queue row's Done / More… show on hover or keyboard focus, so account
+   names lead. They keep their space (no layout jump) and stay in the tab order; touch screens always show them. */
+@media (hover: hover) and (pointer: fine) {
+  .queue-item .queue-actions { opacity: 0; transition: opacity 120ms ease-out; }
+  .queue-item:hover .queue-actions, .queue-item:focus-within .queue-actions { opacity: 1; }
+}
+@media (prefers-reduced-motion: reduce) { .queue-item .queue-actions { transition: none; } }

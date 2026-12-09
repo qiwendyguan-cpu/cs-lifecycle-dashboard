@@ -82,8 +82,6 @@ function ThisMonthCard() {
           limit={10}
           compact
           defaultSort="given"
-          noteLabel="Group"
-          note={(a) => `${bandOf(a)}${filters.csm === 'All' ? ` · ${a.csm}` : ''}`}
         />
       )}
       {xs.length === 0 && <div className="empty">No renewals in the next 30 days for {who}.</div>}

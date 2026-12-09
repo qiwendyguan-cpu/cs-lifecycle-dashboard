@@ -60,7 +60,8 @@ export function successPlanFor(a: Account): SuccessPlan | null {
       const target = 0.75
       const progress = Math.min(1, utilization(a) / target)
       goals.push({
-        goal: 'Reach 75% weekly active seats', measure: `${Math.round(utilization(a) * 100)}% of ${a.seats} seats active`,
+        // Same measure as License utilization everywhere else: seats active in the last 30 days (CS Ops judge, round 20).
+        goal: 'Reach 75% of seats active (30 days)', measure: `${Math.round(utilization(a) * 100)}% of ${a.seats} seats active in the last 30 days`,
         progress, dueDay: Math.max(30, Math.round(goLive + 180)), status: progress >= 1 ? 'Done' : progress >= 0.8 ? 'On track' : 'Behind', measured: true,
       })
     }

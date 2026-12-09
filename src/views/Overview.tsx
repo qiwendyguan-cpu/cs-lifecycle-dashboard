@@ -53,12 +53,14 @@ function HeadlineTiles() {
         label="NRR, 12 months"
         value={fmtPct(now.nrr, 1)}
         foot={<Delta value={(now.nrr - before.nrr) * 100} suffix={M.trendSuffix(filters.period)} />}
+        hint={`Always the last 12 months. Only the change below follows the Trends filter (vs ${filters.period} days ago). Click for the accounts behind NRR.`}
         onClick={() => openList(D.nrrList(accounts))}
       />
       <Tile
         label="GRR, 12 months"
         value={fmtPct(now.grr, 1)}
         foot={<Delta value={(now.grr - before.grr) * 100} suffix={M.trendSuffix(filters.period)} />}
+        hint={`Always the last 12 months. Only the change below follows the Trends filter (vs ${filters.period} days ago). Click for the accounts behind GRR.`}
         onClick={() => openList(D.grrList(accounts))}
       />
       <Tile

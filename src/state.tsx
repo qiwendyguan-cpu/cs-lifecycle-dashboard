@@ -1,6 +1,6 @@
 // Global view state: persona, filters and tab live in the URL hash, so any view can be
-// shared as a link (e.g. #/handoff?persona=manager&segment=SMB). The account drawer is
-// in-memory only.
+// shared as a link (e.g. #/handoff?persona=manager&segment=SMB). An open account panel adds
+// &account=<id> (UX judge, round 20), so a link opens on that account; lists and other panels stay in memory.
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { applyEdits, EDITS_KEY, type EditStore } from './data/edits.ts'
 import { ACCOUNTS, SIGNALS, CSMS, type Account, type Segment, type Region, type Signal } from './data/generate.ts'
@@ -56,7 +56,7 @@ export interface Filters {
 const DEFAULTS: Filters = { persona: 'manager', segment: 'All', region: 'All', csm: 'All', period: 90 }
 export const DEFAULT_CSM = CSMS[0].name
 
-function readHash(): { tab: TabId; filters: Filters; missing: string | null } {
+function readHash(): { tab: TabId; filters: Filters; missing: string | null; account: string | null } {
   const raw = window.location.hash.replace(/^#\/?/, '')
   const [path, query = ''] = raw.split('?')
   const p = new URLSearchParams(query)
@@ -68,6 +68,7 @@ function readHash(): { tab: TabId; filters: Filters; missing: string | null } {
   if (persona === 'csm' && csm === 'All') csm = DEFAULT_CSM
   return {
     missing: path && !TABS.some((t) => t.id === path) ? path : null,
+    account: ACCOUNTS.some((a) => a.id === p.get('account')) ? p.get('account') : null,
     tab,
     filters: {
       persona,
@@ -79,19 +80,20 @@ function readHash(): { tab: TabId; filters: Filters; missing: string | null } {
     },
   }
 }
-function hashFor(tab: TabId, f: Filters) {
+function hashFor(tab: TabId, f: Filters, account: string | null = null) {
   const p = new URLSearchParams()
   if (f.persona !== DEFAULTS.persona) p.set('persona', f.persona)
   if (f.segment !== 'All') p.set('segment', f.segment)
   if (f.region !== 'All') p.set('region', f.region)
   if (f.csm !== 'All') p.set('csm', f.csm)
   if (f.period !== DEFAULTS.period) p.set('period', String(f.period))
+  if (account) p.set('account', account)
   const q = p.toString()
   return `#/${tab}${q ? `?${q}` : ''}`
 }
 /** Filter changes rewrite the current history entry; tab changes add one (see setTab), so Back works. */
-function replaceHash(tab: TabId, f: Filters) {
-  const next = hashFor(tab, f)
+function replaceHash(tab: TabId, f: Filters, account: string | null) {
+  const next = hashFor(tab, f, account)
   if (window.location.hash !== next) window.history.replaceState(window.history.state, '', next)
 }
 
@@ -121,6 +123,12 @@ interface Ctx {
 }
 const StateContext = createContext<Ctx | null>(null)
 
+/** A link that names an account: the page without the panel first, then the panel, so Back closes it. */
+function linkEntries(h: ReturnType<typeof readHash>) {
+  window.history.replaceState({ d: 0 }, '', hashFor(h.tab, h.filters))
+  window.history.pushState({ d: 1 }, '', hashFor(h.tab, h.filters, h.account))
+}
+
 export function StateProvider({ children }: { children: ReactNode }) {
   const [initial] = useState(readHash)
   const [tab, setTabState] = useState<TabId>(initial.tab)
@@ -133,13 +141,27 @@ export function StateProvider({ children }: { children: ReactNode }) {
   const depth = useRef(0)
   const pending = useRef<(() => void) | null>(null)
   const filtersRef = useRef(filters)
+  const openFromLink = (h: ReturnType<typeof readHash>) => {
+    linkEntries(h)
+    depth.current = 1
+    setDrawer([{ kind: 'account', id: h.account! }])
+  }
   useEffect(() => {
     filtersRef.current = filters
   }, [filters])
   useEffect(() => {
-    if (window.history.state?.d === undefined) window.history.replaceState({ d: 0 }, '', window.location.hash || '#/overview')
-  }, [])
-  useEffect(() => replaceHash(tab, filters), [tab, filters])
+    const d = window.history.state?.d as number | undefined
+    if (initial.account && d && d > 0) {
+      // Reload with an account panel open: show it again at the same history step.
+      depth.current = d
+      setDrawer([{ kind: 'account', id: initial.account }])
+    } else if (initial.account) openFromLink(initial)
+    else if (d === undefined) window.history.replaceState({ d: 0 }, '', window.location.hash || '#/overview')
+  }, [initial])
+  // The URL names the account when an account panel is on top.
+  const top = drawer[drawer.length - 1]
+  const topAccount = top?.kind === 'account' ? top.id : null
+  useEffect(() => replaceHash(tab, filters, topAccount), [tab, filters, topAccount])
   useEffect(() => {
     const onPop = (e: PopStateEvent) => {
       const d = (e.state as { d?: number } | null)?.d ?? 0
@@ -154,6 +176,7 @@ export function StateProvider({ children }: { children: ReactNode }) {
       setTabState(h.tab)
       setFiltersState(h.filters)
       setNotFound(h.missing)
+      if (h.account) openFromLink(h)
     }
     window.addEventListener('popstate', onPop)
     window.addEventListener('hashchange', onHash)

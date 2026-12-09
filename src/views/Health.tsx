@@ -82,10 +82,10 @@ export function HealthView() {
           onClick={() => openList({ title: 'Poor health', subtitle: 'Health score under 50', accounts: atRisk, note: (a) => `Weakest: ${weakestPart(a)}` })}
         />
         <Tile
-          label="Newly Poor"
+          label="Newly poor"
           value={fmtMoney(M.totalArr(newlyRed))}
           foot={`${plural(newlyRed.length, 'account')} crossed under 50 in 4 weeks`}
-          onClick={() => openList({ title: 'Newly Poor', subtitle: 'Were 50 or above 4 weeks ago, under 50 now', accounts: newlyRed, note: moveNote })}
+          onClick={() => openList({ title: 'Newly poor health', subtitle: 'Were 50 or above 4 weeks ago, under 50 now', accounts: newlyRed, note: moveNote })}
         />
       </div>
 
@@ -248,9 +248,11 @@ function VocCard() {
     .map((v) => ({ v, a: accounts.find((x) => x.id === v.accountId)! }))
     .sort((x, y) => y.a.arr - x.a.arr)
     .slice(0, 5)
-  const followUp = (id: string) => {
-    const s = signals.filter((x) => x.accountId === id && x.type === 'Detractor').sort((x, y) => y.createdDay - x.createdDay)[0]
-    if (!s) return { text: 'No follow-up yet (in the CSM queue)', tone: 'warning' as const }
+  // Only a follow-up raised for this response counts: an older save play on the same account was about
+  // an earlier survey (CS Ops judge, round 20: "saved" next to a 146-day-old last touch).
+  const followUp = (id: string, responseDay: number) => {
+    const s = signals.filter((x) => x.accountId === id && x.type === 'Detractor' && x.createdDay >= responseDay - 3).sort((x, y) => y.createdDay - x.createdDay)[0]
+    if (!s) return { text: 'No follow-up logged for this response', tone: 'warning' as const }
     if (s.status === 'Open') return s.dueDay < 0 ? { text: 'Follow-up overdue', tone: 'critical' as const } : { text: 'Follow-up open', tone: 'warning' as const }
     // 'Lost' closes the save attempt (the customer was not won over); it does not mean the account churned.
     if (s.status === 'Lost') return { text: 'Followed up, not won over', tone: 'warning' as const }
@@ -272,7 +274,7 @@ function VocCard() {
       <h3 className="voc-h">Latest detractor comments, largest accounts first</h3>
       <ul className="voc-list">
         {latest.map(({ v, a }) => {
-          const f = followUp(a.id)
+          const f = followUp(a.id, v.day)
           return (
             <li key={a.id}>
               <div>

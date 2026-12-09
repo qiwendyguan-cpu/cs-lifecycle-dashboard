@@ -139,16 +139,18 @@ function OnboardingProjects() {
 }
 
 function PromisesCard() {
-  const { accounts } = useAppState()
+  const { accounts, signals } = useAppState()
   // Every overdue promise is listed: an old one still matters at renewal (CS Ops judge, round 15).
   // Ones more than a year late are marked, since the fix is often to close them out with the customer.
   const overdue = (p: Account['promises'][number]) => p.status === 'Overdue'
   const xs = M.activeAccounts(accounts).filter((a) => a.promises.some(overdue))
   const stale = xs.filter((a) => a.promises.every((p) => !overdue(p) || p.dueDay < -365))
+  // The work queue lists these under Risk signals when a "Promise overdue" signal is open, so its Promises count is lower.
+  const asSignal = xs.filter((a) => signals.some((s) => s.accountId === a.id && s.status === 'Open' && s.type === 'Promise overdue')).length
   return (
     <Card
       title="Overdue promises"
-      sub={`Commitments made during the sale and still not delivered: ${plural(xs.length, 'account')}, ${fmtMoney(M.totalArr(xs))} ARR. ${stale.length ? `For ${plural(stale.length, 'account')} every overdue promise is over a year late: deliver it or agree with the customer to close it out.` : ''}`}
+      sub={`Commitments made during the sale and still not delivered: ${plural(xs.length, 'account')}, ${fmtMoney(M.totalArr(xs))} ARR. ${stale.length ? `For ${plural(stale.length, 'account')} every overdue promise is over a year late: deliver it or agree with the customer to close it out. ` : ''}${asSignal ? `${asSignal} of these have an open "Promise overdue" signal, so the work queue lists them under Signals, not Promises.` : ''}`}
     >
       <AccountTable
         accounts={xs}

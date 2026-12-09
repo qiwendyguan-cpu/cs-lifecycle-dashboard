@@ -21,7 +21,7 @@ const fmtSpan = (days: number) => {
 export function signalDeadline(s: Signal): { text: string; tone: 'critical' | 'warning' | 'good' | 'neutral' } {
   if (s.status === 'Open') {
     // Overdue is always in days (so "1d" and "15d" compare at a glance); time left keeps hours for short deadlines.
-    return s.dueDay < 0 ? { text: `Overdue ${Math.max(1, Math.round(-s.dueDay))}d`, tone: 'critical' } : { text: `${fmtSpan(s.dueDay)} left`, tone: 'warning' }
+    return s.dueDay < 0 ? { text: `Overdue ${plural(Math.max(1, Math.round(-s.dueDay)), 'day')}`, tone: 'critical' } : { text: `${fmtSpan(s.dueDay)} left`, tone: 'warning' }
   }
   if (s.status === 'Responded') return { text: 'Responded', tone: 'good' }
   return { text: s.status, tone: s.status === 'Saved' || s.status === 'Resolved' ? 'good' : 'neutral' }
