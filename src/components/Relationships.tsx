@@ -19,7 +19,7 @@ export function Relationships({ a }: { a: Account }) {
       <h3>Relationships</h3>
       <div className="cov">
         <Pill tone={cov.singleThreaded ? 'critical' : cov.engaged < cov.target ? 'warning' : 'good'}>
-          {cov.engaged} contacts engaged in 90 days (target {cov.target})
+          {cov.engaged} {cov.engaged === 1 ? 'contact' : 'contacts'} engaged in 90 days (target {cov.target})
         </Pill>
         <Pill tone={cov.hasSponsor ? 'good' : 'warning'}>{cov.hasSponsor ? 'Exec sponsor in place' : 'No exec sponsor'}</Pill>
         {a.championLeftDay !== null && <Pill tone="critical">Champion changed {fmtRelDays(a.championLeftDay)}</Pill>}

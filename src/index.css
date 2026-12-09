@@ -456,8 +456,11 @@ table.data tr.clickable:focus-visible { outline: 2px solid var(--series-1); outl
 /* Round 15: compact tiles on phones so the first list shows on the first screen. */
 @media (max-width: 640px) {
   .tile { min-height: 0; padding: 10px 12px; }
-  .tile-foot { -webkit-line-clamp: 1; font-size: 12px; }
+  .tile-foot { -webkit-line-clamp: 3; font-size: 12px; }
   .tiles { gap: 8px; }
   .tiles > .tile:last-child:nth-child(odd) { grid-column: 1 / -1; }
 }
 .opened-from { font-size: 13px; background: var(--surface-2); border-left: 3px solid var(--accent, var(--series-1)); border-radius: 6px; padding: 8px 10px; margin-bottom: 12px; }
+.row-link { all: unset; cursor: pointer; font-weight: 500; color: inherit; }
+.row-link:focus-visible { outline: 2px solid var(--series-1); outline-offset: 2px; border-radius: 3px; }
+table.data tr.clickable:hover .row-link { text-decoration: underline; }

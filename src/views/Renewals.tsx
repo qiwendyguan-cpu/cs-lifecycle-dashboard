@@ -25,7 +25,7 @@ function NoticeCard() {
   return (
     <Card
       title="Notice deadlines in the next 90 days"
-      sub={`Customers can give notice up to ${NOTICE_DAYS} days before renewal, so this list covers renewals 60–150 days out, a different window from the ${M.RENEWAL_WINDOW}-day renewal tiles. ${plural(xs.length, 'account')}, ${fmtMoney(M.totalArr(xs))}; ${beyond.length} renew after the ${M.RENEWAL_WINDOW}-day window, and ${risky.length} are at risk or expected to churn. Soonest first.`}
+      sub={`Contracts that renew automatically: the customer can give notice up to ${NOTICE_DAYS} days before renewal, so this list covers renewals 60–150 days out, a different window from the ${M.RENEWAL_WINDOW}-day renewal tiles. ${plural(xs.length, 'account')}, ${fmtMoney(M.totalArr(xs))}; ${beyond.length} renew after the ${M.RENEWAL_WINDOW}-day window, and ${risky.length} are at risk or expected to churn. Soonest first.`}
     >
       <AccountTable
         accounts={xs}
@@ -33,7 +33,7 @@ function NoticeCard() {
         compact
         defaultSort="given"
         noteLabel="Notice deadline"
-        note={(a) => { const c = contractFor(a); return `${fmtRelDays(c.noticeDay!)} · ${c.autoRenew ? 'renews automatically unless they give notice' : 'needs a signature'}${a.forecast ? ` · ${a.forecast.toLowerCase()}` : ''}` }}
+        note={(a) => { const c = contractFor(a); return `${fmtRelDays(c.noticeDay!)} · renews ${fmtRelDays(a.renewalDay!)} unless they give notice${a.forecast ? ` · ${a.forecast.toLowerCase()}` : ''}` }}
       />
     </Card>
   )

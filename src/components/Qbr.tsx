@@ -6,9 +6,14 @@ import { FEATURES, HEALTH_PART_LABELS, SIGNALS, type Account, type HealthParts }
 import * as M from '../data/metrics.ts'
 import { REQUESTS, requestsFor } from '../data/requests.ts'
 import { useLocalState } from '../localState.ts'
+import { successPlanFor } from '../data/successPlan.ts'
+import { responsesFor } from '../data/voc.ts'
+import { EDITS_KEY, type EditStore } from '../data/edits.ts'
 import { fmtDate, fmtMoney, fmtPct, fmtRelDays } from '../format.ts'
 
-function brief(a: Account) {
+function brief(a: Account, nextStep?: string) {
+  const plan = successPlanFor(a)
+  const lastSaid = responsesFor(a).sort((x, y) => y.day - x.day)[0]
   const parts = (Object.keys(HEALTH_PART_LABELS) as (keyof HealthParts)[]).map((k) => ({ k, v: a.healthParts[k] })).sort((x, y) => x.v - y.v)
   const dHealth = a.healthWeekly[12] - a.healthWeekly[0]
   const seats4w = a.activeSeatsWeekly[12] - a.activeSeatsWeekly[8]
@@ -22,7 +27,13 @@ function brief(a: Account) {
     `ARR ${fmtMoney(a.arr)} · ${a.seats} seats · renews ${a.renewalDay !== null ? `${fmtDate(a.renewalDay)} (${fmtRelDays(a.renewalDay)})` : '—'}${a.forecast ? ` · forecast ${a.forecast.toLowerCase()}` : ''}`,
     `Health ${a.health} (${dHealth >= 0 ? '+' : '−'}${Math.abs(dHealth)} over 13 weeks). Strongest: ${HEALTH_PART_LABELS[parts.at(-1)!.k].toLowerCase()}. Weakest: ${HEALTH_PART_LABELS[parts[0].k].toLowerCase()} (${parts[0].v}).`,
     open.length ? `${open.length} open risk signal${open.length > 1 ? 's' : ''}: ${[...new Set(open.map((s) => s.type))].join(', ').toLowerCase()}.` : 'No open risk signals.',
+    ...(lastSaid ? [`Latest survey: NPS ${lastSaid.score} from ${lastSaid.who} (${fmtRelDays(lastSaid.day)}): “${lastSaid.comment}”`] : []),
+    ...(nextStep ? [`Current next step: ${nextStep}`] : []),
   ]
+  // Their success plan, goal by goal (front-line CSM judge, round 15): the heart of a business review.
+  const goals = plan
+    ? plan.goals.map((g) => `${g.goal}: ${g.status.toLowerCase()} (${fmtPct(Math.min(1, g.progress))} of “${g.measure}”${g.measured ? ', from product data' : ''}, due ${fmtDate(g.dueDay)})`)
+    : ['No success plan agreed yet. Use this meeting to agree two or three goals and how to measure them.']
   const usage = [
     `${a.activeSeats} of ${a.seats} seats active (${fmtPct(M.utilization(a))}), ${seats4w === 0 ? 'flat' : `${seats4w > 0 ? 'up' : 'down'} ${Math.abs(seats4w)}`} in the last 4 weeks.`,
     `Using ${used.length} of ${FEATURES.length} features: ${used.join(', ') || 'none'}.`,
@@ -38,22 +49,24 @@ function brief(a: Account) {
     : ['They have not logged a feature request. Ask what would make the next quarter a success.']
   const agenda = [
     'Their goals for next quarter, and whether they changed',
-    `Results so far against their success criteria`,
+    plan ? `Results against their success plan: ${plan.goals.filter((g) => g.status === 'Done').length} done, ${plan.goals.filter((g) => g.status === 'On track').length} on track, ${plan.goals.filter((g) => g.status === 'Behind').length} behind` : 'Agree a success plan: two or three goals and how to measure them',
     unused.length ? `Short demo: ${unused[0]}` : null,
     asks.some((x) => x.def.status === 'Planned next quarter' || x.def.status === 'Shipped (beta)') ? 'Roadmap: what they asked for that is coming' : 'Roadmap preview',
     overdue.length ? 'Open commitments from our side' : null,
     a.renewalDay !== null && a.renewalDay <= 180 ? 'Renewal: timeline and who signs' : null,
     'Next steps and owners',
   ].filter(Boolean) as string[]
-  return { state, usage, value, roadmap, agenda }
+  return { state, usage, value, goals, roadmap, agenda }
 }
 
 export function QbrPrep({ a }: { a: Account }) {
-  const b = brief(a)
+  const [edits] = useLocalState<EditStore>(EDITS_KEY, {})
+  const b = brief(a, edits[a.id]?.nextStep)
   const [theirs, setTheirs] = useLocalState<string>(`qbr-agenda:${a.id}`, '')
   const [copied, setCopied] = useState(false)
   const sections: [string, string[]][] = [
     ['Where the account stands', b.state],
+    ['Their success plan', b.goals],
     ['How they use the product', b.usage],
     ['Value delivered', b.value],
     ['Roadmap: what they asked for', b.roadmap],

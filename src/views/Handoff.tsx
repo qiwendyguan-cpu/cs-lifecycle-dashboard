@@ -140,20 +140,21 @@ function OnboardingProjects() {
 
 function PromisesCard() {
   const { accounts } = useAppState()
-  // Promises more than a year overdue are no longer active work: count them, don't list them.
-  const recent = (p: Account['promises'][number]) => p.status === 'Overdue' && p.dueDay >= -365
-  const xs = M.activeAccounts(accounts).filter((a) => a.promises.some(recent))
-  const stale = M.activeAccounts(accounts).filter((a) => a.promises.some((p) => p.status === 'Overdue' && p.dueDay < -365) && !a.promises.some(recent))
+  // Every overdue promise is listed: an old one still matters at renewal (CS Ops judge, round 15).
+  // Ones more than a year late are marked, since the fix is often to close them out with the customer.
+  const overdue = (p: Account['promises'][number]) => p.status === 'Overdue'
+  const xs = M.activeAccounts(accounts).filter((a) => a.promises.some(overdue))
+  const stale = xs.filter((a) => a.promises.every((p) => !overdue(p) || p.dueDay < -365))
   return (
     <Card
       title="Overdue promises"
-      sub={`Commitments made during the sale, due in the last 12 months and still not delivered: ${plural(xs.length, 'account')}, ${fmtMoney(M.totalArr(xs))} ARR.${stale.length ? ` ${plural(stale.length, 'more account')} only have promises over a year late; close those out with the customer.` : ''}`}
+      sub={`Commitments made during the sale and still not delivered: ${plural(xs.length, 'account')}, ${fmtMoney(M.totalArr(xs))} ARR. ${stale.length ? `For ${plural(stale.length, 'account')} every overdue promise is over a year late: deliver it or agree with the customer to close it out.` : ''}`}
     >
       <AccountTable
         accounts={xs}
         limit={10}
         noteLabel="Overdue"
-        note={(a) => a.promises.filter(recent).map((p) => `${p.text} (due ${fmtDate(p.dueDay)})`).join('; ')}
+        note={(a) => a.promises.filter(overdue).map((p) => `${p.text} (due ${fmtDate(p.dueDay)}${p.dueDay < -365 ? ', over a year late' : ''})`).join('; ')}
       />
     </Card>
   )

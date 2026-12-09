@@ -85,21 +85,20 @@ export function AccountTable({
               <tr
                 key={a.id}
                 className="clickable"
-                tabIndex={0}
                 onClick={() => openAccount(a.id, ctx(a))}
-                onKeyDown={(e) => (e.key === 'Enter' || e.key === ' ') && (e.preventDefault(), openAccount(a.id, ctx(a)))}
               >
                 <td>
-                  <div className="acct-name">{a.name}</div>
+                  {/* The name is a real button (one tab stop, announced as "Open …"); the whole row stays clickable for the mouse. */}
+                  <button type="button" className="row-link acct-name" aria-label={`Open ${a.name}`} onClick={(e) => { e.stopPropagation(); openAccount(a.id, ctx(a)) }}>{a.name}</button>
                   <div className="acct-sub">{compact ? a.csm : `${a.segment} · ${a.csm}`}</div>
                 </td>
                 <td className="right num">{fmtMoney(a.arr)}</td>
                 <td>
-                  {a.stage === 'Churned' ? <Pill>Churned</Pill> : <HealthPill score={a.health} />}
-                  {/* The same "at risk" rule as the ARR at risk tile, with the reason, so a "Watch" account counted there says why. */}
-                  {M.isAtRisk(a) && (
-                    <div style={{ marginTop: 4 }}><Pill tone={a.forecast === 'Churn expected' || a.health < 50 ? 'critical' : 'serious'} dot={false}>{M.riskReason(a)}</Pill></div>
-                  )}
+                  {/* One pill per row: the score, plus the at-risk reason when the account counts toward ARR at risk
+                      (the same rule as that tile), so a "Watch" score and an "At risk" pill never sit side by side. */}
+                  {a.stage === 'Churned' ? <Pill>Churned</Pill> : M.isAtRisk(a) ? (
+                    <Pill tone={a.forecast === 'Churn expected' || a.health < 50 ? 'critical' : 'serious'}><span className="num">{a.health}</span> {M.riskReason(a)}</Pill>
+                  ) : <HealthPill score={a.health} />}
                 </td>
                 {!compact && <td className="small">{a.stage}</td>}
                 {showRenewal && (

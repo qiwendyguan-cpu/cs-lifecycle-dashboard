@@ -16,7 +16,7 @@ import { SIGNAL_TONE } from './signals.tsx'
 type Mark = { status: 'done' | 'snoozed'; until?: number; at: number }
 type Filter = 'All' | WorkKind
 const DAY_MS = 86_400_000
-const KIND_TONE: Record<WorkKind, Tone> = { 'Risk signal': 'critical', Handoff: 'accent', Renewal: 'warning', 'Health drop': 'serious', Outreach: 'neutral', Task: 'accent' }
+const KIND_TONE: Record<WorkKind, Tone> = { 'Risk signal': 'critical', Handoff: 'accent', Renewal: 'warning', Promise: 'serious', 'Health drop': 'serious', Outreach: 'neutral', Task: 'accent' }
 const REASSIGN_KEY = 'reassigned'
 export const TASKS_KEY = 'my-tasks'
 const SNOOZE_OPTIONS = [
@@ -205,6 +205,7 @@ export function WorkQueue({ csmName }: { csmName?: string }) {
             { value: 'Risk signal', label: `Signals ${count('Risk signal')}` },
             { value: 'Handoff', label: `Handoffs ${count('Handoff')}` },
             { value: 'Renewal', label: `Renewals ${count('Renewal')}` },
+            ...(count('Promise') ? [{ value: 'Promise' as const, label: `Promises ${count('Promise')}` }] : []),
             { value: 'Health drop', label: `Drops ${count('Health drop')}` },
             { value: 'Outreach', label: `Outreach ${count('Outreach')}` },
             ...(count('Task') ? [{ value: 'Task' as const, label: `Tasks ${count('Task')}` }] : []),

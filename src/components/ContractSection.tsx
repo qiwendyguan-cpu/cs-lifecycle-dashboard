@@ -35,7 +35,7 @@ export function ContractSection({ a }: { a: Account }) {
         <div>
           <dt>Notice deadline</dt>
           <dd className="small">
-            {c.noticeDay === null ? '—' : `${fmtDate(c.noticeDay)} (${fmtRelDays(c.noticeDay)})`}
+            {c.noticeDay === null ? (c.autoRenew ? '—' : 'None: renews only when signed') : `${fmtDate(c.noticeDay)} (${fmtRelDays(c.noticeDay)})`}
             {noticeSoon && <div><Pill tone="serious" dot={false}>Within 60 days</Pill></div>}
           </dd>
         </div>

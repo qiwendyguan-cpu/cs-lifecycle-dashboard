@@ -33,8 +33,8 @@ export function BillingView() {
               <thead><tr><th>Account</th><th>Invoice</th><th className="right">Amount</th><th>Late</th><th>Finance owner · status</th><th>Also</th></tr></thead>
               <tbody>
                 {(showAll ? inv : inv.slice(0, 5)).map((x) => (
-                  <tr key={x.account.id} className="clickable" tabIndex={0} onClick={() => openAccount(x.account.id, invCtx(x))} onKeyDown={(e) => (e.key === 'Enter' || e.key === ' ') && (e.preventDefault(), openAccount(x.account.id, invCtx(x)))}>
-                    <td><div className="acct-name">{x.account.name}</div><div className="acct-sub">{x.account.csm}</div></td>
+                  <tr key={x.account.id} className="clickable" onClick={() => openAccount(x.account.id, invCtx(x))}>
+                    <td><button type="button" className="row-link acct-name" aria-label={`Open ${x.account.name}, invoice ${x.number}`} onClick={(e) => { e.stopPropagation(); openAccount(x.account.id, invCtx(x)) }}>{x.account.name}</button><div className="acct-sub">{x.account.csm}</div></td>
                     <td className="small">{x.number}</td>
                     <td className="right num">{fmtMoney(x.amount)}</td>
                     <td><Pill tone={x.daysPastDue > 60 ? 'critical' : x.daysPastDue > 30 ? 'serious' : 'warning'}>{x.daysPastDue} days</Pill></td>

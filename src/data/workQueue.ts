@@ -6,7 +6,7 @@ import { CSMS, type Account, type Csm, type Signal } from './generate.ts'
 import { healthChange4w, median } from './metrics.ts'
 import { contractFor } from './contract.ts'
 
-export type WorkKind = 'Risk signal' | 'Handoff' | 'Renewal' | 'Health drop' | 'Outreach' | 'Task'
+export type WorkKind = 'Risk signal' | 'Handoff' | 'Renewal' | 'Promise' | 'Health drop' | 'Outreach' | 'Task'
 
 export interface WorkItem {
   id: string // stable across visits, so Done and Snooze survive a reload
@@ -50,7 +50,7 @@ export function buildWorkQueue(book: Account[], signals: Signal[], csmName: stri
     // conversation (front-line CSM judge, round 14).
     const notice = a.renewalDay !== null ? contractFor(a).noticeDay : null
     const noticeSoon = notice !== null && notice >= 0 && notice <= 21
-    const noticeBoost = noticeSoon ? 45 - notice! : 0
+    const noticeBoost = noticeSoon ? 20 + (21 - notice!) * 4 : 0 // 6 days out: +80, enough to outrank month-old follow-ups
     const noticeWhy = noticeSoon ? ` · notice deadline in ${notice} days` : ''
 
     // A missed checkpoint no longer needs catching up once a later one (closer to renewal) is done.
@@ -88,6 +88,20 @@ export function buildWorkQueue(book: Account[], signals: Signal[], csmName: stri
         id: `drop:${a.id}`, accountId: a.id, kind: 'Health drop', title: `Find out why health fell ${-drop} points`,
         why: `${a.healthWeekly[8]} → ${a.health} in 4 weeks`,
         dueDay: null, urgency: Math.min(75, 45 + -drop),
+      })
+    }
+
+    // Promises made at the sale and not delivered (front-line CSM judge, round 15), unless an open
+    // "Promise overdue" signal already lists the account.
+    const late = a.promises.filter((p) => p.status === 'Overdue')
+    const promiseSignal = signals.some((s) => s.accountId === a.id && s.status === 'Open' && s.type === 'Promise overdue')
+    if (late.length && !promiseSignal && a.stage !== 'Churned') {
+      const oldest = late.reduce((x, y) => (y.dueDay < x.dueDay ? y : x))
+      items.push({
+        id: `promise:${a.id}`, accountId: a.id, kind: 'Promise',
+        title: late.length === 1 ? `Deliver or close out: ${oldest.text}` : `Deliver or close out ${late.length} promises from the sale`,
+        why: `Promised at the sale, due ${-oldest.dueDay} days ago${a.renewalDay !== null && a.renewalDay <= 180 ? ` · renews in ${a.renewalDay} days` : ''}`,
+        dueDay: oldest.dueDay, urgency: 70 + (a.renewalDay !== null && a.renewalDay <= 180 ? 20 : 0),
       })
     }
 

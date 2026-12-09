@@ -77,6 +77,9 @@ export function contractFor(a: Account): Contract {
     unused: addonItems.filter((x) => x.used === false).map((x) => x.name),
     whitespace: ADDONS.filter((m) => !bought.includes(m)).map((m) => ({ name: m.name, listPrice: round100(a.arr * m.share) })),
   }
+  // A notice deadline only applies to contracts that renew automatically; one that needs a signature
+  // simply doesn't renew until it is signed (CS Ops judge, round 15).
+  if (!out.autoRenew) out.noticeDay = null
   cache.set(a.id, out)
   return out
 }

@@ -45,14 +45,14 @@ export function EditableField({ id, field, label, value, options, placeholder, b
             <button className="link-btn" type="button" onClick={() => setEditing(false)}>Cancel</button>
           </form>
         ) : (
-          <button className="edit-value" title={`Edit · writes back to Salesforce ${SF_FIELD[field]}`} onClick={() => { setDraft(value); setEditing(true) }} aria-label={`Edit ${label}: ${value || 'empty'}`}>
+          <button className="edit-value" title={`Edit · saved in this browser; in production it writes back to Salesforce ${SF_FIELD[field]}`} onClick={() => { setDraft(value); setEditing(true) }} aria-label={`Edit ${label}: ${value || 'empty'}`}>
             <span>{value || <span className="muted">{placeholder ?? 'Add'}</span>}</span>
             <span className="edit-pencil" aria-hidden="true">✎</span>
           </button>
         )}
         {edited && (
           <div className="edit-meta small muted" title={`Writes back to Salesforce ${SF_FIELD[field]}`}>
-            Saved to Salesforce · <button className="link-btn" onClick={revert}>Undo</button>
+            Saved in this browser (in production this writes to Salesforce {SF_FIELD[field]}) · <button className="link-btn" onClick={revert}>Undo</button>
           </div>
         )}
       </dd>
