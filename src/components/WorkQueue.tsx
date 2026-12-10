@@ -239,7 +239,11 @@ export function WorkQueue({ csmName }: { csmName?: string }) {
     const a = ACCOUNT_BY_ID.get(i.accountId)!
     // A notice deadline in the reason is a due date too: it shows as the chip on the right, red within three weeks.
     const nm = !dueText(i) ? /^Notice deadline in (\d+) days(?: \((renews in \d+)\))?,? ?(.*)$/.exec(i.reason ?? '') : null
-    const due = dueText(i) ?? (nm ? { text: `Notice deadline in ${nm[1]} days`, overdue: Number(nm[1]) <= 21 } : null)
+    const own = dueText(i) ?? (nm ? { text: `Notice deadline in ${nm[1]} days`, overdue: Number(nm[1]) <= 21 } : null)
+    // Round 29 (front-line judge): an overdue item folded under this account must not hide. If this row has no
+    // red chip, show the hidden item's overdue chip, named.
+    const hiddenLate = !sub && !own?.overdue ? (others.get(groupKey(i)) ?? []).map((x) => ({ x, d: dueText(x) })).find((y) => y.d?.overdue) : undefined
+    const due = hiddenLate ? { text: `${hiddenLate.x.pill}: ${hiddenLate.d!.text}`, overdue: true } : own
     const restReason = nm ? [nm[2] && `${nm[2]} days`, nm[3]].filter(Boolean).join(', ') : (i.reason ?? i.why)
     const k = groupKey(i)
     const extra = others.get(k) ?? []
@@ -263,7 +267,7 @@ export function WorkQueue({ csmName }: { csmName?: string }) {
               {team && `${i.owner} · `}
               {i.assignedFrom && `from ${i.assignedFrom} · `}
               {fmtMoney(a.arr)} · health {a.health}
-              {(!dueText(i) && restReason) ? ` · ${restReason}` : ''}
+              {(!dueText(i) && restReason) ? ` · ${restReason.charAt(0).toLowerCase()}${restReason.slice(1)}` : ''}
             </span>
             <WhyRanked i={i} detail={[
               i.kind === 'Risk signal' && /Detractor/.test(i.title) ? npsSnippet(a, 120) ?? '' : '',
@@ -271,7 +275,7 @@ export function WorkQueue({ csmName }: { csmName?: string }) {
             ]} />
             {!sub && extra.length > 0 && (
               <button type="button" className="link-btn small" aria-expanded={open} onClick={() => toggle(k)}>
-                {open ? 'Hide the others' : `+${extra.length} more for this account`}
+                {open ? 'Hide the others' : `+${extra.length} more: ${extra.map((x) => x.title).slice(0, 2).join(', ')}${extra.length > 2 ? '…' : ''}`}
               </button>
             )}
           </div>
@@ -310,7 +314,7 @@ export function WorkQueue({ csmName }: { csmName?: string }) {
     <Card
       title={team ? 'Most urgent this week' : "Today's work"}
       // The subtitle follows the type filter (UX judge, round 22: "Handoffs 0" still said "8 items overdue").
-      sub={filter !== 'All' ? `${plural(rows.length, 'item')} of this type, ${rows.filter((i) => i.dueDay !== null && i.dueDay < 0).length} overdue.` : team ? `Top ${Math.min(top, leads.length)} of ${plural(new Set(leads.map((i) => i.accountId)).size, 'account')} needing action, ${overdue} of ${open.length} open items overdue${overdueSplit}.${skipped ? ` ${plural(skipped, 'account')} in the table above ${skipped === 1 ? 'is' : 'are'} left out.` : ''}` : `Everything that needs you, highest priority first: ${plural(overdue, 'overdue item')}${overdueSplit}.`}
+      sub={filter !== 'All' ? `${plural(rows.length, 'item')} of this type, ${rows.filter((i) => i.dueDay !== null && i.dueDay < 0).length} overdue.` : team ? `Top ${Math.min(top, leads.length)} of ${plural(new Set(leads.map((i) => i.accountId)).size, 'account')} needing action, ${overdue} of ${open.length} open items overdue${overdueSplit}.${skipped ? ` ${plural(skipped, 'account')} in the table above ${skipped === 1 ? 'is' : 'are'} left out.` : ''}` : `${plural(open.length, 'item')} across ${plural(new Set(open.map((i) => i.accountId)).size, 'account')}, highest priority first; ${plural(overdue, 'overdue item')}${overdueSplit}.`}
       actions={
         <Select<Filter>
           label="Show work of type"

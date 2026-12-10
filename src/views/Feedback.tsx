@@ -92,14 +92,14 @@ export function FeedbackView() {
   type Row = { id: string; title: string; sub?: string; type: 'Feature request' | FeedbackType; customers: number; arr: number; source: string; quote: string; open: () => void }
   const rows: Row[] = [
     ...(type === 'All' ? board.map((g): Row => ({ id: `req:${g.def.id}`, title: g.def.title, sub: `${g.def.area} · ${g.def.status}${g.blockers ? ` · ${plural(g.blockers, 'renewal blocker')}` : ''}`, type: 'Feature request', customers: g.accounts, arr: g.arr, source: `${plural(g.asks.length, 'request')}`, quote: g.asks[0] ? `"${g.asks[0].detail}"` : '', open: () => open(g) })) : []),
-    ...themes.filter((t) => type === 'All' || t.def.type === type).map((t): Row => ({ id: t.def.id, title: t.def.title, type: t.def.type, customers: t.accounts.length, arr: t.arr, source: [t.nps ? `${t.nps} NPS` : '', t.tickets ? `${plural(t.tickets, 'ticket')}` : ''].filter(Boolean).join(' · '), quote: t.items[0]?.text ?? '', open: () => openTheme(t) })),
-  ].sort((x, y) => y.arr - x.arr)
+    ...themes.filter((t) => type === 'All' || t.def.type === type).map((t): Row => ({ id: t.def.id, title: t.def.title, type: t.def.type, customers: t.accounts.length, arr: t.arr, source: [t.nps ? `${t.nps} NPS` : '', t.tickets ? `${plural(t.tickets, 'ticket')}` : ''].filter(Boolean).join(' · '), quote: t.example, open: () => openTheme(t) })),
+  ].sort((x, y) => Number(x.type === 'Praise') - Number(y.type === 'Praise') || y.arr - x.arr) // praise last
 
   return (
     <div className="stack">
       <div className="tiles">
-        <Tile label="Requests logged" value={asks.length} foot={`${board.length} distinct requests, from ${plural(new Set(asks.map((x) => x.account.id)).size, 'customer')}`} onClick={() => { const accts = [...new Map(asks.map((x) => [x.account.id, x.account])).values()]; openList({ title: 'Customers with a feature request', subtitle: 'Largest first; the requests each one logged', accounts: accts, note: (a) => [...new Set(asks.filter((x) => x.account === a).map((x) => board.find((g) => g.def.id === x.requestId)!.def.title))].join(', ') }) }} />
-        <Tile label="ARR of accounts asking for the top request" value={board[0] ? fmtMoney(board[0].arr) : '—'} foot={board[0] ? `${board[0].def.title} · ${plural(board[0].accounts, 'customer')}` : ''} onClick={board[0] ? () => open(board[0]) : undefined} />
+        <Tile label="Feature requests logged" value={asks.length} foot={`${board.length} distinct requests, from ${plural(new Set(asks.map((x) => x.account.id)).size, 'customer')}`} onClick={() => { const accts = [...new Map(asks.map((x) => [x.account.id, x.account])).values()]; openList({ title: 'Customers with a feature request', subtitle: 'Largest first; the requests each one logged', accounts: accts, note: (a) => [...new Set(asks.filter((x) => x.account === a).map((x) => board.find((g) => g.def.id === x.requestId)!.def.title))].join(', ') }) }} />
+        <Tile label="Top feature request, by ARR" value={board[0] ? fmtMoney(board[0].arr) : '—'} foot={board[0] ? `${board[0].def.title} · ${plural(board[0].accounts, 'customer')}` : ''} onClick={board[0] ? () => open(board[0]) : undefined} />
         <Tile label="Customers with a renewal blocker" value={blockerAccts.length} foot={`${fmtMoney(M.totalArr(blockerAccts))} ARR · ${plural(blockers.length, 'blocker request')}`} onClick={() => openList({ title: 'Requests called a renewal blocker', accounts: blockerAccts, note: (a) => blockers.filter((x) => x.account === a).map((x) => board.find((g) => g.def.id === x.requestId)!.def.title).join(', ') })} />
       </div>
       {/* Round 29 (user): all feedback, not only feature requests. One card, one row of type chips; Feature requests

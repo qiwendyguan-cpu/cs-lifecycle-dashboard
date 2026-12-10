@@ -26,7 +26,7 @@ const THEMES: ThemeDef[] = [
 ]
 
 export interface FeedbackItem { account: Account; source: 'NPS' | 'Ticket'; text: string; who: string; day: number }
-export interface FeedbackTheme { def: ThemeDef; items: FeedbackItem[]; accounts: Account[]; arr: number; nps: number; tickets: number }
+export interface FeedbackTheme { def: ThemeDef; items: FeedbackItem[]; accounts: Account[]; arr: number; nps: number; tickets: number; example: string }
 
 const cache = new WeakMap<Account[], FeedbackTheme[]>()
 export function feedbackThemes(accts: Account[]): FeedbackTheme[] {
@@ -54,7 +54,12 @@ export function feedbackThemes(accts: Account[]): FeedbackTheme[] {
   const out = THEMES.map((def) => {
     const xs = items.get(def.id)!.sort((p, q) => q.day - p.day)
     const accounts = [...new Map(xs.map((x) => [x.account.id, x.account])).values()].sort((p, q) => q.arr - p.arr)
-    return { def, items: xs, accounts, arr: accounts.reduce((s, a) => s + a.arr, 0), nps: xs.filter((x) => x.source === 'NPS').length, tickets: xs.filter((x) => x.source === 'Ticket').length }
+    // The example is the most common thing said under this theme, so it reads as typical (round 29 judges).
+    const key = (x: FeedbackItem) => x.source === 'NPS' ? x.text.replace(/^NPS \d+: /, 'NPS: ') : x.text.replace(/ \(.*\)$/, '').replace('Ticket: P1: ', 'Ticket: ')
+    const n = new Map<string, number>()
+    for (const x of xs) n.set(key(x), (n.get(key(x)) ?? 0) + 1)
+    const example = [...n].sort((p, q) => q[1] - p[1])[0]?.[0] ?? ''
+    return { example, def, items: xs, accounts, arr: accounts.reduce((s, a) => s + a.arr, 0), nps: xs.filter((x) => x.source === 'NPS').length, tickets: xs.filter((x) => x.source === 'Ticket').length }
   }).filter((t) => t.items.length > 0)
   cache.set(accts, out)
   return out

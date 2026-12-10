@@ -7,6 +7,9 @@ import { fmtMoney, fmtRelDays, plural } from '../format.ts'
 import { BarList, Card, Pill, Tile } from '../components/ui.tsx'
 import { useState } from 'react'
 
+// Same colour per level as the chips and pills above (round 29, usability judge).
+const LEVEL_COLOR = ['var(--primary)', 'var(--warning)', 'var(--serious)', 'var(--critical)']
+
 export function BillingView() {
   const { accounts, openAccount, openList } = useAppState()
   const inv = overdueInvoices(accounts)
@@ -38,7 +41,7 @@ export function BillingView() {
           {LEVELS.map((l) => {
             const xs = inv.filter((x) => x.bucket === l.bucket)
             return (
-              <button key={l.n} type="button" className={`chip level-chip level-${l.n}`} aria-pressed={level === l.n} onClick={() => setLevel(level === l.n ? null : l.n)} title={`${l.who}: ${l.todo}`}>
+              <button key={l.n} type="button" className={`chip level-chip level-${l.n}`} aria-pressed={level === l.n} onClick={() => setLevel(level === l.n ? null : l.n)}>
                 <span className={`level-dot level-${l.n}`} aria-hidden="true" />
                 Level {l.n} · {l.bucket} · {xs.length} · {fmtMoney(xs.reduce((t, x) => t + x.amount, 0))}
               </button>
@@ -57,7 +60,7 @@ export function BillingView() {
                       <td><button type="button" className="row-link acct-name" aria-label={`Open ${x.account.name}, invoice ${x.number}`} onClick={(e) => { e.stopPropagation(); openAccount(x.account.id, invCtx(x)) }}>{x.account.name}</button><div className="acct-sub">{x.account.csm}</div></td>
                       <td className="small">{x.number}</td>
                       <td className="right num">{fmtMoney(x.amount)}</td>
-                      <td><Pill tone={l.tone} dot={false}>Level {l.n} · {x.daysPastDue} days</Pill></td>
+                      <td><Pill tone={l.tone} dot={false}>Level {l.n} · {plural(x.daysPastDue, 'day')}</Pill></td>
                       <td className="small">{l.who}<div className="acct-sub">Finance: {x.owner}</div></td>
                       <td className="small">{l.todo}<div className="acct-sub">Done so far: {x.stage}</div></td>
                       <td className="small">
@@ -77,7 +80,7 @@ export function BillingView() {
         )}
       </Card>
       <Card title="By age" sub="Overdue amount at each collection level. Click a level to see the invoices." table={{ head: ['Level', 'Invoices', 'Amount'], rows: byBucket.map((r, i) => [`Level ${i + 1} · ${r.b}`, r.xs.length, fmtMoney(r.amount)]) }}>
-        <BarList rows={byBucket.map((r, i) => ({ label: <button className="link-btn" onClick={() => list(`Overdue ${r.b} (level ${i + 1})`, r.xs)}>Level {i + 1} · {r.b} ({r.xs.length})</button>, value: r.amount }))} max={Math.max(1, ...byBucket.map((r) => r.amount))} format={fmtMoney} color="var(--critical)" />
+        <BarList rows={byBucket.map((r, i) => ({ label: <button className="link-btn" onClick={() => list(`Overdue ${r.b} (level ${i + 1})`, r.xs)}>Level {i + 1} · {r.b} ({r.xs.length})</button>, value: r.amount, color: LEVEL_COLOR[i] }))} max={Math.max(1, ...byBucket.map((r) => r.amount))} format={fmtMoney} color="var(--critical)" />
       </Card>
     </div>
   )

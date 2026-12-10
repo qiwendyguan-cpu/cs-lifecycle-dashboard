@@ -199,14 +199,14 @@ export function MiniBar({ value, max = 1, label, color, width = 80 }: { value: n
 }
 
 /** Horizontal bar list: label, bar, value. */
-export function BarList({ rows, max = 1, format, color }: { rows: { label: ReactNode; value: number }[]; max?: number; format: (v: number) => string; color?: string }) {
+export function BarList({ rows, max = 1, format, color }: { rows: { label: ReactNode; value: number; color?: string }[]; max?: number; format: (v: number) => string; color?: string }) {
   return (
     <div>
       {rows.map((r, i) => (
         <div className="hbar" key={i}>
           <span>{r.label}</span>
           <div className="hbar-track">
-            <div className="hbar-fill" style={{ width: `${Math.max(0, Math.min(1, r.value / max)) * 100}%`, background: color }} />
+            <div className="hbar-fill" style={{ width: `${Math.max(0, Math.min(1, r.value / max)) * 100}%`, background: r.color ?? color }} />
           </div>
           <span className="num" style={{ textAlign: 'right' }}>{format(r.value)}</span>
         </div>

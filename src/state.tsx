@@ -12,7 +12,7 @@ import { useLocalState } from './localState.ts'
 export type Persona = 'manager' | 'csm'
 export const TABS = [
   { id: 'overview', label: 'Overview' },
-  { id: 'handoff', label: 'Handoff and onboarding' },
+  { id: 'handoff', label: 'Onboarding' },
   { id: 'adoption', label: 'Adoption' },
   { id: 'health', label: 'Health' },
   { id: 'signals', label: 'Risk signals' },
@@ -59,7 +59,8 @@ export const DEFAULT_CSM = CSMS[0].name
 
 function readHash(): { tab: TabId; filters: Filters; missing: string | null; account: string | null } {
   const raw = window.location.hash.replace(/^#\/?/, '')
-  const [path, query = ''] = raw.split('?')
+  const [rawPath, query = ''] = raw.split('?')
+  const path = rawPath === 'onboarding' ? 'handoff' : rawPath // the tab is called Onboarding (round 29)
   const p = new URLSearchParams(query)
   const tab = (TABS.some((t) => t.id === path) ? path : 'overview') as TabId
   const persona: Persona = p.get('persona') === 'csm' ? 'csm' : 'manager'

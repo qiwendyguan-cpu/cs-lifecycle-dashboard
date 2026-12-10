@@ -19,7 +19,8 @@ type Band = 'At risk' | 'Watch' | 'Healthy'
 const BANDS: { key: Band; color: string }[] = [
   { key: 'At risk', color: 'var(--critical)' },
   { key: 'Watch', color: 'var(--warning)' },
-  { key: 'Healthy', color: 'var(--good)' },
+  // Blue, not green, so the three stay apart for red-green colour-blind readers (round 29, usability judge).
+  { key: 'Healthy', color: 'var(--series-1)' },
 ]
 /** At risk uses the same rule as the ARR at risk tile; Watch is health 50–69; the rest are healthy. */
 const bandOf = (a: Account): Band => (M.isAtRisk(a) ? 'At risk' : healthBand(a.health) === 'Watch' ? 'Watch' : 'Healthy')
