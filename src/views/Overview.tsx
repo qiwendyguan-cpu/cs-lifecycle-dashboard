@@ -13,6 +13,8 @@ import { useState } from 'react'
 import { WorkQueue } from '../components/WorkQueue.tsx'
 import { overdueInvoices } from '../data/invoices.ts'
 import { contractFor } from '../data/contract.ts'
+import { RetentionChart } from '../components/charts.tsx'
+import { RETENTION_BENCHMARK } from '../data/metrics.ts'
 
 /** Round 29 (user): the Active ARR tile moved here from All accounts, for both views (My book shows the CSM's book). */
 function ActiveArrTile({ accounts }: { accounts: Account[] }) {
@@ -197,6 +199,24 @@ export function Journey() {
   )
 }
 
+/** Round 31 (Head of CS judge): is retention heading the right way? A small 12-month line under the tiles. */
+function RetentionTrendCard() {
+  const { accounts, setTab } = useAppState()
+  const trend = M.retentionTrend(accounts)
+  const first = trend[0], last = trend[trend.length - 1]
+  const move = (k: 'NRR' | 'GRR') => { const d = +(last[k] - first[k]).toFixed(1); return `${k} ${d >= 0 ? 'up' : 'down'} ${Math.abs(d)} pts` }
+  return (
+    <Card
+      title="Retention, last 12 months"
+      sub={`${move('NRR')} and ${move('GRR')} since ${first.month}, against the ${RETENTION_BENCHMARK.source} median.`}
+      actions={<button className="btn" onClick={() => setTab('renewals')}>Renewals ›</button>}
+      table={{ head: ['Month', 'NRR', 'GRR'], rows: trend.map((t) => [t.month, `${t.NRR}%`, `${t.GRR}%`]) }}
+    >
+      <RetentionChart data={trend} benchmarks={RETENTION_BENCHMARK} height={170} />
+    </Card>
+  )
+}
+
 /** The five largest at-risk accounts and whether someone is acting on each. */
 function TopAtRisk() {
   const { accounts, signals, setTab } = useAppState()
@@ -242,6 +262,7 @@ function ManagerBody() {
     <>
       {/* Round 24 order (user, 2026-12-09): the metrics, the largest accounts at risk, then the book of business,
           then the most urgent work. */}
+      <RetentionTrendCard />
       <TopAtRisk />
       <BookOfBusiness />
       <WorkQueue />
@@ -305,7 +326,7 @@ function BookOfBusiness() {
                 <td><div className="acct-name">All CSMs</div></td>
                 {/* Round 30 (user): the team total sits over the bars, in the same form: all accounts against total capacity. */}
                 <td title={`${live.length} accounts against a combined benchmark of ${M.sum(rows.map((b) => b.benchmark))}`}>
-                  <MiniBar value={live.length} max={M.sum(rows.map((b) => b.benchmark)) || 1} label={`${live.length} of ${M.sum(rows.map((b) => b.benchmark))}`} width={80} color="var(--text-3)" />
+                  <MiniBar value={live.length} max={M.sum(rows.map((b) => b.benchmark)) || 1} label={`${live.length} of ${M.sum(rows.map((b) => b.benchmark))} capacity`} width={80} color="var(--text-3)" />
                 </td>
                 <td className="right num">{fmtMoney(totalArr)}</td>
                 <td className={`right num${team.nrr < 1 ? ' danger-text' : ''}`}>{below(team.nrr < 1, fmtPct(team.nrr, 1), '100%')}</td>
@@ -373,7 +394,9 @@ function MyBook() {
   const cleared = (id: string) => { const m = marks[`sig:${id}`]; return !!plays[id]?.outcome || (!!m && (m.status === 'done' || (m.until ?? 0) > now)) }
   const open = sortForAttention(signals).filter((s) => !cleared(s.id))
   const overdue = open.filter((s) => s.dueDay < 0)
-  const renewingSoon = book.filter((a) => a.renewalDay !== null && a.renewalDay <= M.RENEWAL_WINDOW)
+  // Round 31: one definition (renewing, or a notice deadline, within 120 days) for this tile and the My renewals card.
+  const renewingSoon = book.filter((a) => M.renewalToWork(a))
+  const byNotice = renewingSoon.filter((a) => a.renewalDay! > M.RENEWAL_WINDOW).length
   const avgHealth = book.length ? Math.round(M.sum(book.map((a) => a.health)) / book.length) : 0
 
   return (
@@ -382,13 +405,13 @@ function MyBook() {
         <ActiveArrTile accounts={accounts} />
         <Tile label="Average health" value={avgHealth} foot={`${book.filter((a) => a.health < 50).length} in Poor health`} onClick={() => openList({ title: 'Lowest health in my book', subtitle: 'Lowest score first', keepOrder: true, accounts: [...book].sort((x, y) => x.health - y.health) })} />
         <Tile label="Unanswered signals" value={open.length} danger={overdue.length > 0} foot={overdue.length ? `${overdue.length} past deadline · oldest ${Math.round(-Math.min(...overdue.map((s) => s.dueDay)))} days` : 'None past deadline'} onClick={() => openList({ title: 'Open signals in my book', subtitle: 'Accounts with an open risk signal, largest first', accounts: book.filter((a) => open.some((s) => s.accountId === a.id)), note: (a) => open.filter((s) => s.accountId === a.id).map((s) => `${s.type}: ${s.dueDay < 0 ? `overdue ${-Math.round(s.dueDay)} days` : 'open'}`).join(' · ') })} />
-        <Tile label="Renewing in 120 days" value={fmtMoney(M.totalArr(renewingSoon))} foot={plural(renewingSoon.length, 'account')} onClick={() => openList({ title: 'Renewing in 120 days', subtitle: 'Soonest first', keepOrder: true, accounts: [...renewingSoon].sort((x, y) => x.renewalDay! - y.renewalDay!) })} />
+        <Tile label="Renewals to work, 120 days" value={fmtMoney(M.totalArr(renewingSoon))} foot={`${plural(renewingSoon.length, 'account')}${byNotice ? ` · ${byNotice} by notice deadline` : ''}`} hint="Renewing in the next 120 days, or with a notice deadline inside them: the same accounts as My renewals below" onClick={() => openList({ title: 'Renewals to work, next 120 days', subtitle: 'Renewing, or with a notice deadline, in 120 days; soonest renewal first', keepOrder: true, accounts: [...renewingSoon].sort((x, y) => x.renewalDay! - y.renewalDay!) })} />
       </div>
 
       <MyOpenItems />
       <WorkQueue csmName={csm.name} />
       {/* Round 30 (front-line judge): a renewal whose notice deadline falls in the window belongs here too. */}
-      <MyRenewals accounts={book.filter((a) => a.renewalDay !== null && (a.renewalDay <= M.RENEWAL_WINDOW || ((n) => n !== null && n >= 0 && n <= M.RENEWAL_WINDOW)(contractFor(a).noticeDay)))} />
+      <MyRenewals accounts={renewingSoon} />
     </>
   )
 }

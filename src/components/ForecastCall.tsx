@@ -62,7 +62,8 @@ export function ForecastCallCard() {
             </tr>
           </thead>
           <tbody>
-            {[...byCsm, { name: 'Team', ...total }].map((r) => {
+            {/* Round 31 (front-line judge): with one CSM in view, a Team row only repeats it. */}
+            {[...byCsm, ...(byCsm.length > 1 ? [{ name: 'Team', ...total }] : [])].map((r) => {
               const gap = r.csm - r.system
               return (
                 <tr

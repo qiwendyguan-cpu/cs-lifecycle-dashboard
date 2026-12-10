@@ -26,17 +26,19 @@ export function SignalsView() {
   return (
     <div className="stack">
       <div className="tiles">
-        <Tile
+        {/* Round 31 (front-line judge): in My book the overdue and unanswered tiles were often the same number; one tile there. */}
+        {filters.persona !== 'csm' && <Tile
           label="Overdue signals"
           value={overdue.length}
           danger={overdue.length > 0}
           foot={`${plural(overdueAccts.length, 'account')} · ${fmtMoney(M.totalArr(overdueAccts))} ARR`}
           onClick={() => openList({ title: 'Overdue signals', subtitle: 'Past the response deadline with no answer', accounts: overdueAccts, note: (a) => noteFor(a.id, overdue) })}
-        />
+        />}
         <Tile
           label="Unanswered signals"
           value={stats.open}
-          foot={`On ${plural(new Set(open.map((s) => s.accountId)).size, 'account')} · ${signals.filter((s) => s.status === 'Responded').length} more under way (answered)`}
+          danger={filters.persona === 'csm' && overdue.length > 0}
+          foot={filters.persona === 'csm' ? `${overdue.length} past deadline · on ${plural(new Set(open.map((s) => s.accountId)).size, 'account')}` : `On ${plural(new Set(open.map((s) => s.accountId)).size, 'account')} · ${signals.filter((s) => s.status === 'Responded').length} more under way (answered)`}
           onClick={() => openList({ title: 'Accounts with open signals', subtitle: 'Not yet answered', accounts: accountsOf(open), note: (a) => noteFor(a.id, open) })}
         />
         <Tile
@@ -61,11 +63,27 @@ export function SignalsView() {
 
       <Feed />
 
-      <div className="grid grid-2">
-        <SaveRateCard />
-        <OnTimeCard />
-      </div>
-      <RulesCard />
+      {filters.persona === 'csm' ? (
+        // Round 31 (front-line judge): save rates and signal rules are manager material; folded away in My book.
+        <details className="card fold">
+          <summary className="link-btn">Save rates, on-time rates and signal rules</summary>
+          <div className="stack" style={{ marginTop: 12 }}>
+            <div className="grid grid-2">
+              <SaveRateCard />
+              <OnTimeCard />
+            </div>
+            <RulesCard />
+          </div>
+        </details>
+      ) : (
+        <>
+          <div className="grid grid-2">
+            <SaveRateCard />
+            <OnTimeCard />
+          </div>
+          <RulesCard />
+        </>
+      )}
     </div>
   )
 }

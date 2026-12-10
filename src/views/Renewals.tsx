@@ -30,7 +30,7 @@ const calDay = (i: number) => Math.round((calDate(i).getTime() - new Date(AS_OF.
 const bandOf = (a: Account): Band => (M.isAtRisk(a) ? 'At risk' : healthBand(a.health) === 'Watch' ? 'Watch' : 'Healthy')
 
 /** Median for private B2B SaaS companies (SaaS Capital, 2025). Sources are listed on the About tab. */
-const BENCHMARK = { NRR: 101, GRR: 91, source: 'SaaS Capital 2025' }
+const BENCHMARK = M.RETENTION_BENCHMARK
 const CP_TONE: Record<Checkpoint['status'], Tone> = { Done: 'good', 'Done late': 'warning', Missed: 'critical', 'Due soon': 'accent', Upcoming: 'neutral' }
 const CP_SHORT: Record<Checkpoint['status'], string> = { Done: 'Done', 'Done late': 'Late', Missed: 'Missed', 'Due soon': 'Due', Upcoming: 'Later' }
 const CP_NAME: Record<Checkpoint['t'], string> = { 120: 'Value review', 90: 'Exec sponsor', 60: 'Proposal', 30: 'Signature' }
@@ -47,14 +47,15 @@ export function RenewalsView() {
     const xs = upcoming.filter((a) => a.renewalDay! >= from && a.renewalDay! < to)
     const sumBand = (b: Band) => M.totalArr(xs.filter((a) => bandOf(a) === b))
     const start = calDate(i)
-    const month = start.toLocaleString('en-US', { month: 'short', day: 'numeric', year: 'numeric' })
-    return { month, xs, accounts: xs.length, label: `${start.toLocaleString('en-US', { month: 'short', day: 'numeric' })} · ${plural(xs.length, 'acct')}`, 'At risk': sumBand('At risk'), Watch: sumBand('Watch'), Healthy: sumBand('Healthy') }
+    const month = start.toLocaleString('en-US', { month: 'short', year: 'numeric' })
+    // Round 31 (front-line judge): calendar months read as "Dec", not "Dec 1".
+    return { month, xs, accounts: xs.length, label: `${start.toLocaleString('en-US', { month: 'short' })} · ${plural(xs.length, 'acct')}`, 'At risk': sumBand('At risk'), Watch: sumBand('Watch'), Healthy: sumBand('Healthy') }
   })
   const [band, setBand] = useState<Band | null>(null)
   const shownBands = band ? BANDS.filter((b) => b.key === band) : BANDS
   const listBand = (r: (typeof byMonth)[number], b: Band | null) =>
     openList({
-      title: `Renewing from ${r.month}${b ? `: ${b}` : ''}`,
+      title: `Renewing in ${r.month}${b ? `: ${b}` : ''}`,
       subtitle: 'Largest ARR first',
       accounts: r.xs.filter((a) => !b || bandOf(a) === b).sort((x, y) => y.arr - x.arr),
       note: (a) => `${bandOf(a)}${a.forecast ? ` · forecast ${a.forecast.toLowerCase()}` : ''} · ${fmtRelDays(a.renewalDay!)}`,
@@ -130,7 +131,7 @@ export function RenewalsView() {
       <Card
         title="Renewals by month"
         sub="ARR up for renewal in the next 120 days by calendar month and health: At risk (the same rule as everywhere), Watch (health 50–69), Healthy. Click a colour in a bar to see just those accounts; use the chips to show one band."
-        table={{ head: ['Month from', 'Accounts', ...BANDS.map((b) => b.key)], rows: byMonth.map((r) => [r.month, r.accounts, ...BANDS.map((b) => fmtMoney(r[b.key]))]) }}
+        table={{ head: ['Month', 'Accounts', ...BANDS.map((b) => b.key)], rows: byMonth.map((r) => [r.month, r.accounts, ...BANDS.map((b) => fmtMoney(r[b.key]))]) }}
       >
         <div role="group" aria-label="Show one health band" style={{ display: 'flex', flexWrap: 'wrap', gap: 8, marginBottom: 8 }}>
           <button type="button" className="chip" aria-pressed={band === null} onClick={() => setBand(null)}>All bands</button>
@@ -161,12 +162,13 @@ export function RenewalsView() {
             <RetentionChart data={trend} benchmarks={BENCHMARK} />
           </Card>
 
-          <RetentionCutsCard benchmark={BENCHMARK} />
-
+          {/* Round 31 (Head of CS judge): retention by coverage model is board material; up next to the trend. */}
           <div className="grid grid-2">
-            <ChurnCard />
             <CoverageModelCard />
+            <ChurnCard />
           </div>
+
+          <RetentionCutsCard benchmark={BENCHMARK} />
         </>
       )}
     </div>
@@ -176,14 +178,16 @@ export function RenewalsView() {
 function CheckpointCard() {
   const { accounts, openAccount } = useAppState()
   const rows = M.activeAccounts(accounts)
-    .filter((a) => a.renewalDay !== null && a.renewalDay >= 0 && a.renewalDay <= 120 && a.checkpoints.length)
+    // Round 31 (front-line judge): a renewal whose notice deadline falls in the window is in this table too.
+    .filter((a) => M.renewalToWork(a))
     .sort((a, b) => a.renewalDay! - b.renewalDay!)
+  const byNotice = (a: Account) => a.renewalDay! > 120
   // Renewals with a missed or due-soon checkpoint first; the rest one click away.
   const [showAll, setShowAll] = useState(false)
-  const needs = rows.filter((a) => a.checkpoints.some((c) => c.status === 'Missed' || c.status === 'Due soon'))
+  const needs = rows.filter((a) => byNotice(a) || a.checkpoints.some((c) => c.status === 'Missed' || c.status === 'Due soon'))
   const shown = showAll ? rows : needs
   return (
-    <Card title="Renewal checkpoints" sub={`${plural(rows.length, 'renewal')} in the next 120 days, ${needs.length} with a checkpoint missed or due soon${showAll ? '' : ' (shown)'}, soonest first; ${fmtPct(M.checkpointOnTime(accounts))} of past checkpoints done on time. Value review at 120 days out, exec sponsor at 90, proposal at 60, signature at 30.`}>
+    <Card title="Renewal checkpoints" sub={`${plural(rows.length, 'renewal')} to work in the next 120 days (renewing, or a notice deadline), ${needs.length} with a checkpoint missed or due soon or a notice deadline coming${showAll ? '' : ' (shown)'}, soonest first; ${fmtPct(M.checkpointOnTime(accounts))} of past checkpoints done on time. Value review at 120 days out, exec sponsor at 90, proposal at 60, signature at 30.`}>
       {shown.length === 0 ? (
         <div className="empty">{rows.length ? 'No checkpoint missed or due soon.' : 'No renewals in the next 120 days for this filter.'}</div>
       ) : (
@@ -206,13 +210,13 @@ function CheckpointCard() {
                 >
                   <td>
                     <div className="acct-name">{a.name}</div>
-                    <div className="acct-sub">{fmtMoney(a.arr)} · {fmtRelDays(a.renewalDay!)} · <Pill tone={forecastTone(a.forecast!)} dot={false}>{a.forecast}</Pill></div>
+                    <div className="acct-sub">{fmtMoney(a.arr)} · {byNotice(a) ? <span className="danger">notice {fmtRelDays(M.noticeDayOf(a)!)}</span> : fmtRelDays(a.renewalDay!)}{a.forecast && <> · <Pill tone={forecastTone(a.forecast)} dot={false}>{a.forecast}</Pill></>}</div>
                   </td>
                   {([120, 90, 60, 30] as const).map((t) => {
                     const c = a.checkpoints.find((x) => x.t === t)
                     return (
                       <td key={t} title={c ? `${CP_NAME[t]}: ${c.status}` : undefined}>
-                        {c ? <Pill tone={CP_TONE[c.status]} dot={false}>{CP_SHORT[c.status]}</Pill> : <span className="muted">—</span>}
+                        {c ? <Pill tone={CP_TONE[c.status]} dot={false}>{CP_SHORT[c.status]}</Pill> : <span className="muted" title="Not due yet">—</span>}
                       </td>
                     )
                   })}

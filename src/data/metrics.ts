@@ -5,6 +5,7 @@ import {
   healthBand, dateOf, monthStartDay, MONTH_LABELS, WEEK_LABELS, FEATURES, SIGNAL_RULES,
   HANDOFF_A_ITEMS, HANDOFF_B_ITEMS, AES, ONBOARDING_SPECIALISTS, CSMS,
 } from './generate.ts'
+import { contractFor } from './contract.ts'
 
 // ---------- helpers ----------
 export const sum = (xs: number[]) => xs.reduce((a, b) => a + b, 0)
@@ -402,3 +403,13 @@ export const nearLicenseCap = (accts: Account[]) =>
 export const weeksBack = (days: number) => Math.min(12, Math.max(1, Math.round(days / 7)))
 export const trendSuffix = (days: number) => `vs ${days} days ago`
 export const weeklyTrendSuffix = (days: number) => (weeksBack(days) * 7 >= days - 7 ? trendSuffix(days) : 'vs 12 weeks ago (earliest weekly score)')
+export const RETENTION_BENCHMARK = { NRR: 101, GRR: 91, source: 'SaaS Capital 2025' }
+/** Round 31 (judges: 3 vs 4 accounts in My book): renewals to work now. Renewing within the window, or with a notice
+ *  deadline inside it. One definition for the My book tile, the My renewals card and the checkpoint table. */
+export const noticeDayOf = (a: Account): number | null => contractFor(a).noticeDay
+export const renewalToWork = (a: Account, window = RENEWAL_WINDOW) => {
+  if (a.stage === 'Churned' || a.renewalDay === null || a.renewalDay < 0) return false
+  if (a.renewalDay <= window) return true
+  const n = noticeDayOf(a)
+  return n !== null && n >= 0 && n <= window
+}

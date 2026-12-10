@@ -27,6 +27,7 @@ export interface Invoice {
   owner: string
   stage: string // where Finance's outreach is
   csmNeeded: boolean // past 30 days, Finance asks the CSM to help
+  billing: string // round 31: says why an annual invoice equals the account's ARR
 }
 
 const h = (s: string) => {
@@ -56,6 +57,7 @@ export function overdueInvoices(accts: Account[]): Invoice[] {
         number: unique(n),
         account: a,
         amount,
+        billing: c.billing === 'Quarterly' ? 'Quarterly invoice' : 'Annual invoice, upfront',
         dueDay: -a.daysPastDue,
         daysPastDue: a.daysPastDue,
         bucket: bucketOf(a.daysPastDue),

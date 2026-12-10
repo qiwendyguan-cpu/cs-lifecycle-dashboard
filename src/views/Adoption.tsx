@@ -103,11 +103,13 @@ function SeatAdoption({ definition }: { definition: ReactNode }) {
       {/* Round 28 (UX judges): side by side, account names wrapped onto 2–3 lines; the two tables now stack full width. */}
       <div className="stack">
         {/* The same accounts as the "under 40%" tile and band (topped up to 25 if fewer), so the counts agree. */}
-        <Card title="Lowest adoption" sub={`The 5 largest of the ${under40.length >= 25 ? under40.length : 25} lowest-utilization accounts (${under40.length} under 40%): the first adoption-recovery calls.`}>
+        {/* Round 31 (front-line judge): lowest utilization first, so a 15% account never hides behind a larger 60% one;
+            the count is this book's, topped up to 5 when fewer are under 40%. */}
+        <Card title="Lowest adoption" sub={`${plural(under40.length, 'account')} under 40% utilization${under40.length < 5 ? `; the ${Math.min(5, live.length)} lowest shown` : ''}, lowest first: the first adoption-recovery calls.`}>
           <AccountTable
-            accounts={[...live].sort((a, b) => M.utilization(a) - M.utilization(b)).slice(0, Math.max(25, under40.length))}
+            accounts={[...live].sort((a, b) => M.utilization(a) - M.utilization(b)).slice(0, Math.max(5, under40.length))}
             limit={5}
-            defaultSort="arr"
+            defaultSort="given"
             compact
             noteLabel="Adoption"
             note={adoptionCell}

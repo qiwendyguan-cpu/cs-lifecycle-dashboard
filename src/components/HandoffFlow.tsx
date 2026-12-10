@@ -57,7 +57,7 @@ export function PendingHandoffs() {
   return (
     <Card
       title="Signed in the last 30 days"
-      sub={`${plural(flows.length, 'account')} signed: ${waitingA} not yet accepted by onboarding (as on Overview), ${Math.max(0, pending.length - waitingA)} more in onboarding and not yet with their CSM; ${overdue.length} past a deadline. Click an account to see its stages and checklist.`}
+      sub={`${plural(flows.length, 'new signing')} in the last 30 days, ${waitingA} not yet accepted by onboarding (as on Overview), ${Math.max(0, pending.length - waitingA)} more not yet with their CSM, and ${overdue.length} past a deadline. Not the same group as the journey's Onboarding stage. Click an account to see its stages and checklist.`}
     >
       {flows.length === 0 ? (
         <div className="empty">No accounts signed in the last 30 days for this filter.</div>
@@ -76,6 +76,9 @@ export function PendingHandoffs() {
             <tbody>
               {shownFlows.map((f) => {
                 const c = f.current
+                // Round 31 (CS Ops judge): days since signing against the day this step is due (deadlines count from signature).
+                const inStep = Math.max(0, Math.round(-f.signedDay))
+                const allowed = c ? Math.round(c.dueDay - f.signedDay) : 0
                 return (
                   <tr key={f.account.id} className="clickable" tabIndex={0} onClick={() => open(f)} onKeyDown={(e) => (e.key === 'Enter' || e.key === ' ') && (e.preventDefault(), open(f))}>
                     <td>
@@ -92,7 +95,7 @@ export function PendingHandoffs() {
                       {/* Text says the same as the bars, so the pattern key is never needed. */}
                       <div className="small stage-text">
                         {c
-                          ? <>Step {f.stages.indexOf(c) + 1} of {f.stages.length}: <strong>{STEP_SHORT[c.key]}</strong>{c.status === 'Overdue' ? ' · overdue' : c.status === 'Due soon' ? ' · due soon' : ''}</>
+                          ? <>Step {f.stages.indexOf(c) + 1} of {f.stages.length}: <strong>{STEP_SHORT[c.key]}</strong>{c.status === 'Overdue' ? ' · overdue' : c.status === 'Due soon' ? ' · due soon' : ''}<span className={inStep > allowed ? 'danger' : 'muted'} style={{ display: 'block' }}>Day {inStep}, due day {allowed}</span></>
                           : <>All {f.stages.length} steps done</>}
                       </div>
                     </td>

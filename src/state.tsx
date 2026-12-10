@@ -91,7 +91,7 @@ function hashFor(tab: TabId, f: Filters, account: string | null = null) {
   if (f.period !== DEFAULTS.period) p.set('period', String(f.period))
   if (account) p.set('account', account)
   const q = p.toString()
-  return `#/${tab}${q ? `?${q}` : ''}`
+  return `#/${tab === 'handoff' ? 'onboarding' : tab}${q ? `?${q}` : ''}` // round 31: the address matches the tab name
 }
 /** Filter changes rewrite the current history entry; tab changes add one (see setTab), so Back works. */
 function replaceHash(tab: TabId, f: Filters, account: string | null) {

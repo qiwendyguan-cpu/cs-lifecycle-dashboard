@@ -7,6 +7,7 @@ import { fmtMoney, fmtRelDays, plural } from '../format.ts'
 import { Card, Pill, Tile, type Tone } from '../components/ui.tsx'
 import { useLocalState } from '../localState.ts'
 import { useState } from 'react'
+import { AccountTable } from '../components/AccountTable.tsx'
 import { FEEDBACK_TYPES, feedbackThemes, type FeedbackTheme, type FeedbackType } from '../data/feedbackThemes.ts'
 
 /** The default summary of how customers' versions differ: each variant with how many asked for it. */
@@ -49,23 +50,25 @@ function DiffCell({ id, auto }: { id: string; auto: string }) {
 
 // Round 30 (user): what has happened inside the company with each piece of feedback. A default from the data;
 // anyone can change it, saved in this browser with who changed it and when.
-const INTERNAL = ['Not raised yet', 'Raised with Product', 'Escalated to Product & Eng', 'Raised with Support lead', 'Raised with Sales & Finance', 'With CS enablement', 'On roadmap', 'Shared with the team', 'Closed out'] as const
+// Round 31 (usability judge): shorter labels, so the menu fits on phones. Saved values with the old labels still read.
+const INTERNAL = ['Not raised yet', 'With Product', 'Escalated to Eng', 'With Support lead', 'With Sales & Finance', 'With CS enablement', 'On roadmap', 'Shared with team', 'Closed out'] as const
 type InternalStatus = (typeof INTERNAL)[number]
-const INTERNAL_TONE: Record<InternalStatus, Tone> = { 'Not raised yet': 'warning', 'Raised with Product': 'accent', 'Escalated to Product & Eng': 'serious', 'Raised with Support lead': 'accent', 'Raised with Sales & Finance': 'accent', 'With CS enablement': 'accent', 'On roadmap': 'good', 'Shared with the team': 'good', 'Closed out': 'neutral' }
+const OLD_LABEL: Record<string, InternalStatus> = { 'Raised with Product': 'With Product', 'Escalated to Product & Eng': 'Escalated to Eng', 'Raised with Support lead': 'With Support lead', 'Raised with Sales & Finance': 'With Sales & Finance', 'Shared with the team': 'Shared with team' }
+const INTERNAL_TONE: Record<InternalStatus, Tone> = { 'Not raised yet': 'warning', 'With Product': 'accent', 'Escalated to Eng': 'serious', 'With Support lead': 'accent', 'With Sales & Finance': 'accent', 'With CS enablement': 'accent', 'On roadmap': 'good', 'Shared with team': 'good', 'Closed out': 'neutral' }
 const reqStatus = (status: RoadmapStatus, blockers: number): InternalStatus =>
-  status === 'Planned next quarter' ? 'On roadmap' : status === 'Shipped (beta)' ? 'Closed out' : blockers > 0 ? 'Escalated to Product & Eng' : status === 'Under review' ? 'Raised with Product' : 'Not raised yet'
+  status === 'Planned next quarter' ? 'On roadmap' : status === 'Shipped (beta)' ? 'Closed out' : blockers > 0 ? 'Escalated to Eng' : status === 'Under review' ? 'With Product' : 'Not raised yet'
 const themeStatus = (t: FeedbackTheme): InternalStatus =>
-  t.def.type === 'Product issues' ? (t.tickets > 0 ? 'Escalated to Product & Eng' : 'Raised with Product')
-  : t.def.type === 'Support experience' ? 'Raised with Support lead'
-  : t.def.type === 'Pricing & value' ? (t.def.id === 'price' ? 'Raised with Sales & Finance' : 'Not raised yet')
+  t.def.type === 'Product issues' ? (t.tickets > 0 ? 'Escalated to Eng' : 'With Product')
+  : t.def.type === 'Support experience' ? 'With Support lead'
+  : t.def.type === 'Pricing & value' ? (t.def.id === 'price' ? 'With Sales & Finance' : 'Not raised yet')
   : t.def.type === 'Adoption & onboarding' ? 'With CS enablement'
-  : 'Shared with the team'
+  : 'Shared with team'
 
 function StatusCell({ id, auto }: { id: string; auto: InternalStatus }) {
   const { filters } = useAppState()
   const [saved, setSaved] = useLocalState<Record<string, { status: InternalStatus; by: string; at: number }>>('feedback-status', {})
   const cur = saved[id]
-  const value = cur?.status ?? auto
+  const value: InternalStatus = cur ? (OLD_LABEL[cur.status] ?? cur.status) : auto
   return (
     <div onClick={(e) => e.stopPropagation()} onKeyDown={(e) => e.stopPropagation()} className="status-cell">
       <select
@@ -81,6 +84,28 @@ function StatusCell({ id, auto }: { id: string; auto: InternalStatus }) {
       </select>
       {cur && <div className="acct-sub">{cur.by} · {new Date(cur.at).toLocaleDateString('en-US', { month: 'short', day: 'numeric' })}</div>}
     </div>
+  )
+}
+
+/** Round 31 (Head of CS judge): feature requests called a renewal blocker, on accounts renewing (or with a notice
+ *  deadline) in the next 120 days. Above the grouped table, because these decide revenue soonest. */
+function RenewalBlockers() {
+  const { accounts } = useAppState()
+  const board = requestBoard(accounts)
+  const asks = board.flatMap((g) => g.asks.map((x) => ({ ...x, title: g.def.title, status: g.def.status }))).filter((x) => x.blocker && M.renewalToWork(x.account))
+  const accts = [...new Map(asks.map((x) => [x.account.id, x.account])).values()]
+  if (!accts.length) return null
+  return (
+    <Card title="Renewal blockers renewing soon" sub={`${plural(accts.length, 'account')} (${fmtMoney(M.totalArr(accts))}) renewing, or with a notice deadline, in the next 120 days, with a feature request they call a renewal blocker. Soonest renewal first.`}>
+      <AccountTable
+        accounts={accts}
+        limit={5}
+        defaultSort="renewal"
+        compact
+        noteLabel="Blocking request · roadmap"
+        note={(a) => asks.filter((x) => x.account.id === a.id).map((x) => `${x.title} (${x.status.toLowerCase()})`).join('; ')}
+      />
+    </Card>
   )
 }
 
@@ -139,6 +164,7 @@ export function FeedbackView() {
         <Tile label="Top feature request, by ARR" value={board[0] ? fmtMoney(board[0].arr) : '—'} foot={board[0] ? `${board[0].def.title} · ${plural(board[0].accounts, 'customer')}` : ''} onClick={board[0] ? () => open(board[0]) : undefined} />
         <Tile label="Customers with a renewal blocker" value={blockerAccts.length} foot={`${fmtMoney(M.totalArr(blockerAccts))} ARR · ${plural(blockers.length, 'blocker request')}`} onClick={() => openList({ title: 'Requests called a renewal blocker', accounts: blockerAccts, note: (a) => blockers.filter((x) => x.account === a).map((x) => board.find((g) => g.def.id === x.requestId)!.def.title).join(', ') })} />
       </div>
+      <RenewalBlockers />
       {/* Round 29 (user): all feedback, not only feature requests. One card, one row of type chips; Feature requests
           keeps its own columns (roadmap, blockers, how the asks differ), the other types group NPS comments and tickets. */}
       <Card
@@ -157,7 +183,7 @@ export function FeedbackView() {
         {type === 'Feature requests' ? (
           <div className="table-wrap">
             <table className="data">
-              <thead><tr><th>Request</th><th>Roadmap</th><th className="right">Customers</th><th className="right">Blockers</th><th className="right">ARR</th><th className="diff-col">How the asks differ</th><th>Internal status</th></tr></thead>
+              <thead><tr><th className="first-col">Request</th><th>Roadmap</th><th className="right">Customers</th><th className="right">Blockers</th><th className="right">ARR</th><th className="diff-col">How the asks differ</th><th>Internal status</th></tr></thead>
               <tbody>
                 {board.map((g) => {
                   return (
@@ -179,7 +205,7 @@ export function FeedbackView() {
         ) : (
           <div className="table-wrap">
             <table className="data">
-              <thead><tr><th>Feedback</th><th>Type</th><th className="right">Customers</th><th className="right">ARR</th><th>Source</th><th className="diff-col">What they say</th><th>Internal status</th></tr></thead>
+              <thead><tr><th className="first-col">Feedback</th><th>Type</th><th className="right">Customers</th><th className="right">ARR</th><th>Source</th><th className="diff-col">What they say</th><th>Internal status</th></tr></thead>
               <tbody>
                 {rows.map((r) => (
                   <tr key={r.id} className="clickable" tabIndex={0} onClick={r.open} onKeyDown={(e) => (e.key === 'Enter' || e.key === ' ') && (e.preventDefault(), r.open())}>

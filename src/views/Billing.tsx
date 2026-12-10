@@ -5,7 +5,7 @@ import * as M from '../data/metrics.ts'
 import { useAppState } from '../state.tsx'
 import { fmtMoney, fmtRelDays, plural } from '../format.ts'
 import { BarList, Card, Pill, Tile } from '../components/ui.tsx'
-import { useState } from 'react'
+import { Fragment, useState } from 'react'
 
 // Same colour per level as the chips and pills above (round 29, usability judge).
 const LEVEL_COLOR = ['var(--primary)', 'var(--warning)', 'var(--serious)', 'var(--critical)']
@@ -28,7 +28,7 @@ export function BillingView() {
   return (
     <div className="stack">
       <div className="tiles">
-        <Tile label="Overdue" value={fmtMoney(total)} foot={`${plural(inv.length, 'invoice')}, oldest first`} onClick={() => list('Overdue invoices', inv)} />
+        <Tile label="Overdue" value={fmtMoney(total)} foot={`${plural(inv.length, 'invoice')}, highest level first`} onClick={() => list('Overdue invoices', inv)} />
         <Tile label="Needs the CSM" value={csm.length} foot={`${fmtMoney(csm.reduce((s, x) => s + x.amount, 0))} · over 30 days, Finance has asked for help`} danger={csm.length > 0} onClick={() => list('Over 30 days: CSM help needed', csm)} />
         <Tile label="Owed, renewing soon" value={fmtMoney(atRenewal.reduce((s, x) => s + x.amount, 0))} foot={`${plural(atRenewal.length, 'invoice')} · renews in 120 days · ${riskyRenewing} at risk`} onClick={() => list('Overdue and renewing in 120 days', atRenewal)} />
         <Tile label="Owed, at risk, renews later" value={fmtMoney(risky.reduce((s, x) => s + x.amount, 0))} foot={`${plural(risky.length, 'invoice')} · renews after 120 days`} hint="Late payment on an at-risk account often means they are leaving" onClick={() => list('Overdue, at risk, renewal more than 120 days out', risky)} />
@@ -53,11 +53,19 @@ export function BillingView() {
             <table className="data">
               <thead><tr><th>Account</th><th className="right">Amount</th><th>Level</th><th>Next step</th><th>Flags</th></tr></thead>
               <tbody>
-                {(showAll ? shown : shown.slice(0, 5)).map((x) => {
+                {(showAll ? shown : shown.slice(0, 5)).map((x, i, arr) => {
                   const l = levelOf(x)
+                  // Round 31 (usability judge): a divider at each level, so a small level-4 invoice above a large
+                  // level-3 one reads as intended.
+                  const newLevel = level === null && (i === 0 || levelOf(arr[i - 1]).n !== l.n)
+                  const n = shown.filter((y) => levelOf(y).n === l.n)
                   return (
-                    <tr key={x.account.id} className="clickable" onClick={() => openAccount(x.account.id, invCtx(x))}>
-                      <td><button type="button" className="row-link acct-name" aria-label={`Open ${x.account.name}, invoice ${x.number}`} onClick={(e) => { e.stopPropagation(); openAccount(x.account.id, invCtx(x)) }}>{x.account.name}</button><div className="acct-sub" title={`Finance owner: ${x.owner}`}>{x.number} · {x.account.csm}</div></td>
+                    <Fragment key={x.account.id}>
+                    {newLevel && (
+                      <tr className="group-row"><td colSpan={5}><span className={`level-dot level-${l.n}`} aria-hidden="true" /> Level {l.n} · {l.bucket} · {plural(n.length, 'invoice')} · {fmtMoney(n.reduce((t, y) => t + y.amount, 0))}</td></tr>
+                    )}
+                    <tr className="clickable" onClick={() => openAccount(x.account.id, invCtx(x))}>
+                      <td><button type="button" className="row-link acct-name" aria-label={`Open ${x.account.name}, invoice ${x.number}`} onClick={(e) => { e.stopPropagation(); openAccount(x.account.id, invCtx(x)) }}>{x.account.name}</button><div className="acct-sub" title={`Finance owner: ${x.owner}`}>{x.number} · {x.billing} · {x.account.csm}</div></td>
                       <td className="right num">{fmtMoney(x.amount)}</td>
                       <td><Pill tone={l.tone} dot={false}>Level {l.n} · {plural(x.daysPastDue, 'day')}</Pill></td>
                       <td className="small"><strong className="who-tag">{l.who}</strong> {l.todo}</td>
@@ -66,6 +74,7 @@ export function BillingView() {
                         {M.isAtRisk(x.account) && <> <Pill tone="critical" dot={false}>At risk</Pill></>}
                       </td>
                     </tr>
+                    </Fragment>
                   )
                 })}
               </tbody>

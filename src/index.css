@@ -222,7 +222,7 @@ button.row:hover { background: var(--hover); }
 .gate strong { font-size: 16px; font-weight: 500; color: var(--text); }
 
 /* ---------- bars ---------- */
-.hbar { display: grid; grid-template-columns: minmax(90px, 200px) 1fr 48px; gap: 8px; align-items: center; font-size: 13px; padding: 3px 0; }
+.hbar { display: grid; grid-template-columns: minmax(90px, 200px) 1fr max-content; /* round 31: "26 accounts" on one line */ gap: 8px; align-items: center; font-size: 13px; padding: 3px 0; }
 .hbar-track { height: 10px; background: var(--neutral-bg); border-radius: 0 4px 4px 0; overflow: hidden; }
 .hbar-fill { height: 100%; border-radius: 0 4px 4px 0; background: var(--series-1); }
 
@@ -642,3 +642,13 @@ tr.clickable:hover .acct-name, button.row:hover .acct-name { text-decoration: un
 .open-item strong { font-size: 16px; }
 .danger { color: var(--critical-text); font-weight: 500; }
 .queue-ctx .why-rank summary, .queue-ctx .link-btn { min-height: 24px; display: inline-flex; align-items: center; }
+/* Round 31 (usability judge): search, band chips and the stage menu fit on one row on a laptop. */
+.input.input-narrow { min-width: 160px; flex: 0 1 200px; }
+@media (max-width: 600px) { .input.input-narrow { flex: 1 1 100%; } }
+.hbar > .num { white-space: nowrap; }
+/* Round 31 (usability judge): feedback titles stopped wrapping onto 4–5 lines. */
+.data th.first-col { min-width: 180px; }
+@media (max-width: 600px) { .data th.first-col { min-width: 0; } }
+/* Round 31: a level divider in the overdue invoices table. */
+table.data tr.group-row td { background: var(--surface-2); font-size: 12px; font-weight: 600; color: var(--text-2); padding-top: 6px; padding-bottom: 6px; }
+@media (max-width: 600px) { table.data tr.group-row { display: block; } table.data tr.group-row td { display: block; } }

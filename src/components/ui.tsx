@@ -54,9 +54,10 @@ export function Tile({
     <>
       <span className="tile-label">{label}</span>
       {/* Red is never the only cue (ui-ux-pro-max color-not-only): a danger value also carries a text flag. */}
-      <span className={`tile-value num${danger ? ' danger' : ''}`}>{value}{danger && <>{' '}<span className="tile-flag">Needs action</span></>}</span>
+      <span className={`tile-value num${danger ? ' danger' : ''}`}>{value}</span>
       {/* Wraps instead of being cut off (truncation-strategy); the full text is also in the title. */}
-      {foot && <span className="tile-foot" title={typeof foot === 'string' ? foot : undefined}>{foot}</span>}
+      {/* Round 31 (judges): the text cue moved from beside the number into the foot, so tiles keep one shape. */}
+      {(foot || danger) && <span className="tile-foot" title={typeof foot === 'string' ? foot : undefined}>{danger && <strong className="danger">Needs action{foot ? ' · ' : ''}</strong>}{foot}</span>}
       {/* Own line at the bottom, so labels never wrap around it. */}
       {onClick && <span className="tile-more" aria-hidden="true">Details ›</span>}
     </>

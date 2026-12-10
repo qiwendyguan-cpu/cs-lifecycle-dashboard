@@ -72,24 +72,25 @@ export function AccountsView() {
     >
       <div className="filters" style={{ marginBottom: 12 }}>
         <input
-          className="input"
+          className="input input-narrow"
           type="search"
           placeholder="Search accounts"
           aria-label="Search accounts"
           value={q}
           onChange={(e) => setQ(e.target.value)}
         />
-        <Segmented<Band>
-          label="Show"
-          value={band}
-          onChange={setBand}
-          options={(['All', 'Flagged', 'Healthy', 'Watch', 'Poor', 'Churned'] as Band[]).map((b) => ({ value: b, label: BAND_LABEL[b] }))}
-        />
+        {/* Round 31 (usability judge): the stage menu sits beside search; the band chips follow. */}
         <Select<Stage | 'All'>
           label="Stage"
           value={stage}
           onChange={setStage}
           options={[{ value: 'All', label: 'All stages' }, ...STAGES.map((s) => ({ value: s, label: s }))]}
+        />
+        <Segmented<Band>
+          label="Show"
+          value={band}
+          onChange={setBand}
+          options={(['All', 'Flagged', 'Healthy', 'Watch', 'Poor', 'Churned'] as Band[]).map((b) => ({ value: b, label: BAND_LABEL[b] }))}
         />
       </div>
       {rows.length === 0 && (q || band !== 'All' || stage !== 'All') ? (

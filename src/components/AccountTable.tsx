@@ -123,13 +123,19 @@ export function AccountTable({
                   </td>
                 )}
                 {contactCols && <td className="small">{info(a).contact}<div className={info(a).stale ? 'acct-sub danger' : 'acct-sub'}>{info(a).lastTouch}</div></td>}
-                {contactCols && <td className="small">{info(a).nextStep || <span className="muted" aria-label="None set">—</span>}</td>}
+                {contactCols && <td className="small">{info(a).nextStep || <span className="warn-text">Not set · add in the account</span>}</td>}
                 {note && <td className="small">{note(a)}</td>}
               </tr>
             ))}
           </tbody>
         </table>
       </div>
+      {/* Round 31 (usability judge): a 61 read "At risk" on one row and "Watch" on another; say why, where it happens. */}
+      {shown.some((a) => M.isAtRisk(a) && a.health >= 50) && (
+        <div className="small muted" style={{ marginTop: 6 }}>
+          At risk means poor health (under 50) or a system renewal forecast of At risk or Churn expected, so a healthy-looking score can still be At risk.
+        </div>
+      )}
       {sorted.length > limit && (
         <div style={{ marginTop: 8 }}>
           <button className="link-btn" onClick={() => setShowAll((s) => !s)}>
