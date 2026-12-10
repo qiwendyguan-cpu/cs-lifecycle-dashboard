@@ -56,7 +56,7 @@ const BUILD: { n: number; name: string; what: string; tab: TabId }[] = [
 const METRICS: [string, string][] = [
   ['NRR (trailing 12 months)', 'ARR today from accounts that existed 12 months ago ÷ their ARR then. Includes expansion, downsell and churn; excludes new logos.'],
   ['GRR (trailing 12 months)', 'Same accounts: Σ min(ARR today, ARR 12 months ago) ÷ ARR 12 months ago. Expansion is excluded, so GRR can never exceed 100%.'],
-  ['ARR at risk', 'ARR of active accounts with health under 50, or a renewal forecast of At risk or Churn expected, from the system or the CSM’s own call.'],
+  ['ARR at risk', 'ARR of active accounts with a health score under 50. The renewal forecast is separate (see Renewal forecast).'],
   ['Logo churn', 'Accounts that were customers 12 months ago and have since left ÷ accounts active 12 months ago.'],
   ['Complete handoffs', 'Share of handoffs (AE → CSM) accepted by the CSM in the selected period with every required item filled.'],
   ['Time to accept', 'Days from a handoff being sent to the receiver accepting it.'],
@@ -67,7 +67,8 @@ const METRICS: [string, string][] = [
   ['License utilization', 'Seats active in the last 30 days ÷ seats purchased.'],
   ['Answered on time', 'Share of risk signals answered within their deadline.'],
   ['Save rate', 'Closed save actions where the account was still active and healthy 60 days later ÷ all closed save actions.'],
-  ['Risk-adjusted renewals', 'ARR renewing in the next 120 days × forecast weight: Committed 95%, Likely 80%, At risk 50%, Churn expected 10%. Uses the system forecast; the CSM call sits beside it on Renewals.'],
+  ['Risk-adjusted renewals', 'ARR renewing in the next 120 days × forecast weight: Will renew 95%, At risk 50%, Will churn 10%.'],
+  ['Renewal forecast', 'The CSM’s call on each renewal within 180 days: Will renew, At risk or Will churn, with a reason when it is At risk or Will churn (champion left, low usage or value, budget cut, competitor, pricing, re-org or M&A). Set in the account panel. The Retention tab flags renewals where the health score and the call disagree.'],
   ['Expansion pipeline', 'Open expansion opportunities on active accounts, by stage and by who found them.'],
 ]
 
@@ -100,7 +101,7 @@ const GLOSSARY: [string, string][] = [
   ['Champion', 'The day-to-day advocate at the customer. An exec sponsor is the senior budget owner.'],
   ['Multi-threading', 'Building relationships with several people at an account, so one departure doesn’t put it at risk.'],
   ['Coverage model', 'High-touch (about 10 Enterprise accounts per CSM), mid-touch (about 30) or pooled (one CSM and automated outreach for 100+ small accounts).'],
-  ['Health band', 'Healthy 70+, Watch 50–69, Poor under 50. An account is "at risk" when its health is Poor or its renewal forecast is at risk or churn expected.'],
+  ['Health band', 'Healthy 70+, Watch 50–69, Poor under 50. An account is "at risk" when its health is Poor (under 50). The renewal forecast is separate.'],
   ['T-120 … T-30', 'Renewal checkpoints, counted in days before the renewal date.'],
   ['Detractor', 'A customer who answered 0–6 on the 0–10 NPS question.'],
 ]
@@ -213,7 +214,7 @@ export function AboutView() {
             <p className="small muted" style={{ marginTop: 8 }}>
               Weights differ by segment: Enterprise renewals turn on people, so stakeholders weigh more; pooled SMB accounts have little contact, so usage weighs more. Before go-live, {Math.round(ONBOARDING_SHIFT * 100)} points move from usage to promises kept. Older events fade: a champion who left {HALF_LIFE_DAYS} days ago counts half as much as one who left this week.
             </p>
-            <p className="small muted" style={{ marginTop: 8 }}>Bands: Healthy 70+, Watch 50–69, Poor under 50. An account is "at risk" when its health is Poor or its renewal forecast is at risk or churn expected. Weights would be revisited each quarter using the back-test on the Health tab.</p>
+            <p className="small muted" style={{ marginTop: 8 }}>Bands: Healthy 70+, Watch 50–69, Poor under 50. An account is "at risk" when its health is Poor (under 50). The renewal forecast is separate. Weights would be revisited each quarter using the back-test on the Health tab.</p>
           </Ref>
           <Ref title="Risk signal rules">
             <SimpleTable head={['Signal', 'Raised when', 'Owner', 'Answer within', 'Action']} rows={SIGNAL_RULES.map((r) => [r.type, TRIGGERS[r.type], r.owner, `${r.hours} hours`, r.action])} />

@@ -10,7 +10,7 @@ import { fmtMoney, fmtPct, fmtRelDays, plural } from '../format.ts'
 import { BarList, Card, Pill, Tile, forecastTone, type Tone } from '../components/ui.tsx'
 import { RetentionChart, StackedBars } from '../components/charts.tsx'
 import { AccountTable } from '../components/AccountTable.tsx'
-import { ForecastCallCard, useCallOverrides, useForecastLabel } from '../components/ForecastCall.tsx'
+import { ForecastCallCard, useForecastCalls, useForecastLabel } from '../components/ForecastCall.tsx'
 import { RetentionCutsCard } from '../components/ScaledCs.tsx'
 import { contractFor } from '../data/contract.ts'
 
@@ -39,7 +39,7 @@ export function RenewalsView() {
   const { accounts, openList, filters } = useAppState()
   // Round 37 (user): the CSM's own call is part of the one at-risk rule (M.isAtRisk), in every view.
   const mine = filters.persona === 'csm'
-  useCallOverrides() // re-render when a call changes
+  useForecastCalls() // re-render when a call changes
   const forecastLabel = useForecastLabel()
   const riskyHere = M.isAtRisk
   const bandHere = bandOf
@@ -64,7 +64,7 @@ export function RenewalsView() {
       title: `Renewing in ${r.month}${b ? `: ${b}` : ''}`,
       subtitle: 'Largest ARR first',
       accounts: r.xs.filter((a) => !b || bandHere(a) === b).sort((x, y) => y.arr - x.arr),
-      note: (a) => `${bandHere(a)}${a.forecast ? ` · ${forecastLabel(a)!.toLowerCase()}` : ''} · ${fmtRelDays(a.renewalDay!)}`,
+      note: (a) => `${bandHere(a)}${a.forecast ? ` · forecast ${forecastLabel(a)!.toLowerCase()}` : ''} · ${fmtRelDays(a.renewalDay!)}`,
     })
   const toWork = M.activeAccounts(accounts).filter((a) => M.renewalToWork(a))
   // Round 33 (front-line judge: $853K vs $714K): in My book the risk-adjusted base is the same renewals-to-work list.
@@ -120,7 +120,7 @@ export function RenewalsView() {
               })
             }
           />
-        <Tile label="Risk-adjusted renewals" value={fmtMoney(radj.riskAdjusted)} foot={`System forecast · ${fmtPct(M.ratio(radj.riskAdjusted, radj.renewing))} of ${fmtMoney(radj.renewing)}${mine ? ', renewals to work' : ''}`} onClick={() => openList(D.riskAdjustedList(accounts))} />
+        <Tile label="Risk-adjusted renewals" value={fmtMoney(radj.riskAdjusted)} foot={`CSM forecast · ${fmtPct(M.ratio(radj.riskAdjusted, radj.renewing))} of ${fmtMoney(radj.renewing)}${mine ? ', renewals to work' : ''}`} onClick={() => openList(D.riskAdjustedList(accounts))} />
         {/* New to this tab (NRR and GRR head Overview, and sit in the retention chart below). */}
         <Tile
           label="Renewing in 30 days"
@@ -147,7 +147,7 @@ export function RenewalsView() {
         <Card
           title="Largest renewals at risk"
           // The visible first sentence carries the count and the later-renewing accounts; the definition follows.
-          sub={`${plural(atRiskRenewals.length, 'account')} (${fmtMoney(M.totalArr(atRiskRenewals))}) renewing in 120 days and at risk${noticeIn.length ? `, plus ${noticeIn.length} renewing later with a notice deadline within 120 days (${noticeIn.slice(0, 2).map((a) => a.name).join(', ')}${noticeIn.length > 2 ? '…' : ''})` : ''}. At risk means poor health, or the system forecast is At risk or Churn expected, the same rule everywhere.`}
+          sub={`${plural(atRiskRenewals.length, 'account')} (${fmtMoney(M.totalArr(atRiskRenewals))}) renewing in 120 days and at risk${noticeIn.length ? `, plus ${noticeIn.length} renewing later with a notice deadline within 120 days (${noticeIn.slice(0, 2).map((a) => a.name).join(', ')}${noticeIn.length > 2 ? '…' : ''})` : ''}. At risk means a health score under 50, the same rule everywhere; the CSM's call is in the forecast below.`}
         >
           <AccountTable
             accounts={atRiskRenewals}
@@ -155,7 +155,7 @@ export function RenewalsView() {
             compact
             showRenewal={false}
             noteLabel="Renewal"
-            note={(a) => { const n = contractFor(a).noticeDay; const when = n !== null && n >= 0 ? `Notice deadline ${fmtRelDays(n)}, renews ${fmtRelDays(a.renewalDay!)}` : `Renews ${fmtRelDays(a.renewalDay!)}`; return (a.forecast === 'Churn expected' ? `${when} · churn expected` : when) }}
+            note={(a) => { const n = contractFor(a).noticeDay; const when = n !== null && n >= 0 ? `Notice deadline ${fmtRelDays(n)}, renews ${fmtRelDays(a.renewalDay!)}` : `Renews ${fmtRelDays(a.renewalDay!)}`; return (a.forecast && a.forecast !== 'Will renew' ? `${when} · CSM calls ${a.forecast}${a.forecastReason ? ` (${a.forecastReason.toLowerCase()})` : ''}` : when) }}
           />
         </Card>
         {/* Round 30 (user): the per-account checkpoint table is CSM work; it shows in My book only. */}

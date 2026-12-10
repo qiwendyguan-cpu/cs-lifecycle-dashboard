@@ -87,7 +87,7 @@ function HeadlineTiles() {
         label="ARR at risk"
         value={fmtMoney(M.totalArr(atRisk))}
         foot={`${plural(atRisk.length, 'account')} · ${fmtPct(M.totalArr(atRisk) / Math.max(1, M.totalArr(active)))} of ARR`}
-        hint="Poor health, or the renewal forecast (system or CSM call) is At risk or Churn expected"
+        hint="Health score under 50"
         onClick={() => openList(D.atRiskList(accounts))}
       />
       <Tile
@@ -186,7 +186,7 @@ export function Journey() {
   }
 
   return (
-    <Card title="Customer journey" sub="Accounts by stage, with handoff completeness at each gate. At risk means health under 50 or a renewal forecast (system or CSM call) of At risk or Churn expected, the same as the ARR at risk tile. Click any box for its accounts.">
+    <Card title="Customer journey" sub="Accounts by stage, with handoff completeness at each gate. At risk means health under 50, the same as the ARR at risk tile. Click any box for its accounts.">
       <div className="journey">
         {stageBox('Contract signed')}
         {gate('A')}
@@ -249,7 +249,7 @@ function TopAtRisk() {
       />
       {/* The renewal forecast in one line, no extra tile (Head of CS judge, round 22). */}
       <div className="small" style={{ marginTop: 10 }}>
-        Renewing in 120 days: <strong className="num">{fmtMoney(fc.renewing)}</strong>; risk-adjusted <strong className="num">{fmtMoney(fc.riskAdjusted)}</strong> ({fmtPct(M.ratio(fc.riskAdjusted, fc.renewing))}, system forecast).{' '}
+        Renewing in 120 days: <strong className="num">{fmtMoney(fc.renewing)}</strong>; risk-adjusted <strong className="num">{fmtMoney(fc.riskAdjusted)}</strong> ({fmtPct(M.ratio(fc.riskAdjusted, fc.renewing))}, CSM forecast).{' '}
         <button className="link-btn" onClick={() => setTab('renewals')}>Renewals forecast ›</button>
       </div>
     </Card>

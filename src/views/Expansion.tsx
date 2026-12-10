@@ -52,7 +52,7 @@ function DealsNeedingHelp() {
 
 const oppNote = (a: Account) =>
   a.opportunities.length
-    ? a.opportunities.map((o) => `${o.type}, ${fmtMoney(o.amount)} (${o.stage.toLowerCase()})`).join('; ') + (a.forecast === 'Churn expected' ? ' · on hold: renewal expected to churn' : '')
+    ? a.opportunities.map((o) => `${o.type}, ${fmtMoney(o.amount)} (${o.stage.toLowerCase()})`).join('; ') + (a.forecast === 'Will churn' ? ' · on hold: renewal expected to churn' : '')
     : 'No open opportunity'
 
 export function ExpansionView() {

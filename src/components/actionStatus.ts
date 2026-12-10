@@ -16,7 +16,7 @@ export function actionStatus(a: Account, signals: Signal[]) {
 
 /** Why an account counts as at risk, shortest form. */
 export const riskReason = (a: Account) =>
-  [a.health < 50 ? `poor health (${a.health})` : null, a.forecast === 'At risk' || a.forecast === 'Churn expected' ? `system forecast ${a.forecast.toLowerCase()}` : null]
+  [a.health < 50 ? `poor health (${a.health})` : null].filter(Boolean)
     .filter(Boolean)
     .join(', ')
 

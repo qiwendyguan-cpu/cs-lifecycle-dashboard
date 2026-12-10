@@ -6,7 +6,6 @@ import {
   HANDOFF_A_ITEMS, AES, CSMS,
 } from './generate.ts'
 import { contractFor } from './contract.ts'
-import { csmCallsRisk } from './csmCall.ts'
 
 // ---------- helpers ----------
 export const sum = (xs: number[]) => xs.reduce((a, b) => a + b, 0)
@@ -59,19 +58,17 @@ export function arrBridge(accts: Account[]) {
 export const totalArr = (accts: Account[]) => sum(accts.map((a) => a.arr))
 
 // ---------- risk ----------
-// Round 37 (user): the CSM's own call counts too. At risk = poor health, or a renewal that the system or the CSM
-// forecasts as At risk or Churn expected.
-export const isAtRisk = (a: Account) =>
-  a.stage !== 'Churned' && (a.health < 50 || a.forecast === 'At risk' || a.forecast === 'Churn expected' || csmCallsRisk(a))
-/** Why an account counts as at risk, as a short pill label. The words match the pill colour:
- *  red for poor health or churn expected, orange for a forecast of At risk alone. */
-export const riskReason = (a: Account) => {
-  // Round 24: the same words as the filters and bands everywhere ("Poor health" is under 50). Round 37: when only
-  // the CSM's call makes it at risk, the pill says so.
-  const h = a.health < 50
-  const f = a.forecast === 'Churn expected' ? 'churn expected' : a.forecast === 'At risk' ? 'system forecast' : csmCallsRisk(a) ? 'CSM call' : null
-  return `At risk · ${h && f ? `poor health + ${f}` : h ? 'poor health' : f}`
-}
+// 2026-12-10 (user): industry standard. The band comes from the health score alone: At risk under 50, Watch 50–69,
+// Healthy 70+. The renewal forecast (the CSM call) is separate, on the Retention tab.
+export const isAtRisk = (a: Account) => a.stage !== "Churned" && a.health < 50
+/** Short pill label for an at-risk account. */
+export const riskReason = (_a: Account) => "At risk"
+/** Where the score and the CSM call disagree: the accounts a manager should ask about. */
+export const forecastMismatch = (a: Account): string | null =>
+  !a.forecast ? null
+  : a.health >= 70 && a.forecast !== "Will renew" ? `Healthy score, CSM calls ${a.forecast}${a.forecastReason ? ` (${a.forecastReason})` : ""}`
+  : a.health < 50 && a.forecast === "Will renew" ? "At-risk score, CSM calls Will renew"
+  : null
 export const arrAtRisk = (accts: Account[]) => sum(accts.filter(isAtRisk).map((a) => a.arr))
 
 // ---------- handoffs ----------
@@ -278,7 +275,7 @@ export function saveRateByAction(signals: Signal[]) {
 // ---------- renewals ----------
 /** One renewal window everywhere: the journey stage, checkpoints (T-120), forecast and My book tile. */
 export const RENEWAL_WINDOW = 120
-export const FORECAST_WEIGHT: Record<Forecast, number> = { Committed: 0.95, Likely: 0.8, 'At risk': 0.5, 'Churn expected': 0.1 }
+export const FORECAST_WEIGHT: Record<Forecast, number> = { 'Will renew': 0.95, 'At risk': 0.5, 'Will churn': 0.1 }
 export function renewalForecast(accts: Account[], days = RENEWAL_WINDOW) {
   const xs = activeAccounts(accts).filter((a) => a.renewalDay !== null && a.renewalDay <= days && a.forecast)
   return { renewing: totalArr(xs), riskAdjusted: sum(xs.map((a) => a.arr * FORECAST_WEIGHT[a.forecast!])), accounts: xs.length }
@@ -359,7 +356,7 @@ export function renewalsByMonth(accts: Account[]) {
     const to = monthStartDay(m + 1)
     const xs = live.filter((a) => a.renewalDay! >= from && a.renewalDay! < to)
     const row: { month: string; accounts: number } & Record<Forecast, number> = {
-      month: monthLabelAhead(i), accounts: xs.length, Committed: 0, Likely: 0, 'At risk': 0, 'Churn expected': 0,
+      month: monthLabelAhead(i), accounts: xs.length, 'Will renew': 0, 'At risk': 0, 'Will churn': 0,
     }
     for (const a of xs) row[a.forecast!] += a.arr
     return row

@@ -1,7 +1,7 @@
 import { useEffect, useRef } from 'react'
 import {
   HANDOFF_A_ITEMS, HEALTH_PART_LABELS, WEEK_LABELS,
-  type Account, type Forecast, type Handoff, type HealthParts,
+  type Account, type Forecast, type ForecastReason, FORECAST_REASONS, type Handoff, type HealthParts,
 } from '../data/generate.ts'
 import { utilization } from '../data/metrics.ts'
 import { useAppState, ACCOUNT_BY_ID } from '../state.tsx'
@@ -14,8 +14,8 @@ import { Relationships } from './Relationships.tsx'
 import { NextStepField } from './NextStep.tsx'
 import { HealthWhy } from './HealthWhy.tsx'
 import { BarList, Pill, forecastTone, healthTone } from './ui.tsx'
-import { ForecastCallSection, useCallOverrides } from './ForecastCall.tsx'
-import { FORECAST_ORDER, seededCall } from '../data/forecastCall.ts'
+import { useForecastCalls } from './ForecastCall.tsx'
+import { FORECAST_ORDER } from '../data/forecastCall.ts'
 import { SuccessPlanSection } from './SuccessPlan.tsx'
 import { ContractSection } from './ContractSection.tsx'
 import { applyEdits, EDITS_KEY, type EditStore } from '../data/edits.ts'
@@ -105,12 +105,12 @@ function AccountHeader({ a }: { a: Account }) {
       <div style={{ display: 'flex', gap: 6, marginTop: 8, flexWrap: 'wrap' }}>
         <StatusPill a={a} />
         <Pill tone="neutral">{a.stage}</Pill>
-        {a.forecast && <Pill tone={forecastTone(a.forecast)}>System forecast: {a.forecast}</Pill>}
+        {a.forecast && <Pill tone={forecastTone(a.forecast)}>Forecast: {a.forecast}{a.forecastReason ? ` · ${a.forecastReason}` : ''}</Pill>}
         {a.partialData && <Pill tone="warning">Partial data</Pill>}
       </div>
       {a.renewsByContract && (
         <div className="small muted" style={{ marginTop: 6 }}>
-          Forecast is Likely, not Churn expected: the notice deadline on this auto-renewing contract passed with no notice, so it renews by contract. The health score still shows the risk.
+          Forecast is Will renew: the notice deadline on this auto-renewing contract passed with no notice, so it renews by contract. The health score still shows the risk.
         </div>
       )}
     </>
@@ -164,7 +164,7 @@ function HandoffChecklist({ h, items, title }: { h: Handoff | null; items: reado
 }
 
 export function AccountPanel({ a }: { a: Account }) {
-  const [calls, setCalls] = useCallOverrides()
+  const { calls, set: setCall, revert: revertCall } = useForecastCalls()
   const { openView } = useAppState()
   const signals = usePlayedSignals().filter((s) => s.accountId === a.id)
   const [touches] = useLocalState<Touches>(TOUCHES_KEY, {})
@@ -199,7 +199,7 @@ export function AccountPanel({ a }: { a: Account }) {
     },
     a.churnDay !== null
       ? { label: 'Churned', detail: a.churnReason ?? '', when: fmtDate(a.churnDay), tone: 'bad' }
-      : { label: 'Next renewal', detail: a.renewalDay !== null ? fmtRelDays(a.renewalDay) : '', when: fmtDate(a.renewalDay), tone: a.forecast === 'At risk' || a.forecast === 'Churn expected' ? 'bad' : '' },
+      : { label: 'Next renewal', detail: a.renewalDay !== null ? fmtRelDays(a.renewalDay) : '', when: fmtDate(a.renewalDay), tone: a.forecast === 'At risk' || a.forecast === 'Will churn' ? 'bad' : '' },
   ]
 
   return (
@@ -215,13 +215,27 @@ export function AccountPanel({ a }: { a: Account }) {
           <EditableField
             id={a.id}
             field="forecast"
-            label="CSM call"
-            value={calls[a.id] ?? seededCall(a) ?? a.forecast}
+            label="Renewal forecast"
+            value={a.forecast}
             options={FORECAST_ORDER}
             binding={{
               edited: !!calls[a.id],
-              save: (v) => setCalls((p) => ({ ...p, [a.id]: v as Forecast })),
-              revert: () => setCalls((p) => { const n = { ...p }; delete n[a.id]; return n }),
+              save: (v) => setCall(a, v as Forecast, null),
+              revert: () => revertCall(a),
+            }}
+          />
+        )}
+        {a.forecast && a.forecast !== 'Will renew' && (
+          <EditableField
+            id={a.id}
+            field="forecastReason"
+            label="Forecast reason"
+            value={a.forecastReason ?? ''}
+            options={[...FORECAST_REASONS]}
+            binding={{
+              edited: !!calls[a.id],
+              save: (v) => setCall(a, a.forecast!, v as ForecastReason),
+              revert: () => revertCall(a),
             }}
           />
         )}
@@ -342,7 +356,6 @@ export function AccountPanel({ a }: { a: Account }) {
 
       <Relationships a={a} />
 
-      <ForecastCallSection a={a} />
 
       {a.checkpoints.length > 0 && (
         <div className="section">
@@ -370,7 +383,7 @@ export function AccountPanel({ a }: { a: Account }) {
                 <div className="row-main">
                   <div>{o.type}</div>
                   <div className="row-meta">{o.source} · {o.stage}</div>
-                  {a.forecast === 'Churn expected' && <div style={{ marginTop: 4 }}><Pill tone="serious" dot={false}>On hold: save the renewal first</Pill></div>}
+                  {a.forecast === 'Will churn' && <div style={{ marginTop: 4 }}><Pill tone="serious" dot={false}>On hold: save the renewal first</Pill></div>}
                 </div>
                 <span className="num">{fmtMoney(o.amount)}</span>
               </div>

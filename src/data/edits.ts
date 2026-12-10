@@ -6,7 +6,8 @@
 import type { Account, Forecast } from './generate.ts'
 
 export interface Edits {
-  forecast?: Forecast // the CSM's call; stored with the forecast call ('forecast-call'), not here
+  forecast?: Forecast // the CSM's call; stored with the forecast ('csm-forecast'), not here
+  forecastReason?: string
   champion?: string
   sponsor?: string
   nextStep?: string
@@ -17,6 +18,7 @@ export type EditStore = Record<string, Edits & { at?: Partial<Record<EditKey, nu
 
 export const SF_FIELD: Record<EditKey, string> = {
   forecast: 'Opportunity.ForecastCategoryName (renewal, CSM call)',
+  forecastReason: 'Opportunity.Forecast_Reason__c (renewal)',
   champion: 'Account.Champion__c',
   sponsor: 'Account.Executive_Sponsor__c',
   nextStep: 'Opportunity.NextStep (renewal)',

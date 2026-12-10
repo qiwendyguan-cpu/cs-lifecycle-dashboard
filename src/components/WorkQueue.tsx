@@ -15,7 +15,7 @@ import { npsSnippet } from '../data/voc.ts'
 import { TOUCHES_KEY, type Touches } from './AccountActivity.tsx'
 import { SIGNAL_TONE } from './signals.tsx'
 import { ContactLine } from './ContactLine.tsx'
-import { useCallOverrides } from './ForecastCall.tsx'
+import { useForecastCalls } from './ForecastCall.tsx'
 
 type Mark = { status: 'done' | 'snoozed'; until?: number; at: number }
 type Filter = 'All' | WorkKind
@@ -101,7 +101,7 @@ export function useWorkItems(csmName?: string) {
     return (!who || i.owner === who) && (filters.segment === 'All' || a.segment === filters.segment) && (filters.region === 'All' || a.region === filters.region)
   }
   const [tasks, setTasks] = useLocalState<CustomTask[]>(TASKS_KEY, [])
-  const [calls] = useCallOverrides()
+  const { calls } = useForecastCalls()
   // Signals wear the same pill as on the Risk signals tab (their type); the line under it is the next step.
   const all: (TeamItem & { pill: string; tone: Tone })[] = [...teamQueue(ACCOUNTS, played, new Set(Object.keys(touches)), reassigned, calls), ...taskItems(tasks, ACCOUNTS, now)]
     // One order: priority. Round 23 tried overdue-first tiers with headings; usability fell on two UX runs (79, 79)
@@ -433,7 +433,7 @@ function WhyRanked({ i, detail = [] }: { i: TeamItem; detail?: string[] }) {
         Priority {Math.round(i.score)} = 
         Urgency {Math.round(i.urgency)} × size {size.toFixed(1)}
         {b.health > 0 && ` + ${b.health} poor health`}
-        {b.renewal > 0 && ` + ${b.renewal} ${a.forecast === 'Churn expected' ? 'churn expected' : 'renewal at risk'}`}
+        {b.renewal > 0 && ` + ${b.renewal} ${a.forecast === 'Will churn' ? 'called Will churn' : 'renewal called At risk'}`}
       </span>
     </details>
   )

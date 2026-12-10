@@ -24,7 +24,7 @@ export function HealthPill({ score }: { score: number }) {
   )
 }
 export const forecastTone = (f: Forecast): Tone =>
-  f === 'Committed' ? 'good' : f === 'Likely' ? 'accent' : f === 'At risk' ? 'serious' : 'critical'
+  f === 'Will renew' ? 'good' : f === 'At risk' ? 'serious' : 'critical'
 
 export function Delta({ value, unit = 'pts', goodWhen = 'up', suffix }: { value: number; unit?: string; goodWhen?: 'up' | 'down'; suffix?: string }) {
   if (!isFinite(value)) return null

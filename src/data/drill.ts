@@ -36,7 +36,7 @@ export function riskAdjustedList(accounts: Account[]): ListArgs {
   const xs = M.activeAccounts(accounts).filter((a) => a.renewalDay !== null && a.renewalDay <= M.RENEWAL_WINDOW && a.forecast)
   return {
     title: 'Risk-adjusted renewals',
-    subtitle: `Renewing in ${M.RENEWAL_WINDOW} days, ARR × system forecast weight, least likely first`,
+    subtitle: `Renewing in ${M.RENEWAL_WINDOW} days, ARR × CSM forecast weight, least likely first`,
     keepOrder: true,
     accounts: [...xs].sort((a, b) => M.FORECAST_WEIGHT[a.forecast!] - M.FORECAST_WEIGHT[b.forecast!] || b.arr - a.arr),
     note: (a) => `${a.forecast} (${Math.round(M.FORECAST_WEIGHT[a.forecast!] * 100)}%) → ${fmtMoney(a.arr * M.FORECAST_WEIGHT[a.forecast!])} · ${fmtRelDays(a.renewalDay!)}`,
@@ -67,9 +67,9 @@ export function expansionList(accounts: Account[]): ListArgs {
 export function atRiskList(accounts: Account[]): ListArgs {
   return {
     title: 'ARR at risk',
-    subtitle: 'Poor health (under 50), or a renewal forecast (system or CSM call) of At risk or Churn expected',
+    subtitle: 'Health score under 50',
     accounts: M.activeAccounts(accounts).filter(M.isAtRisk),
-    note: (a) => [a.health < 50 ? `Health ${a.health}` : null, a.forecast === 'At risk' || a.forecast === 'Churn expected' ? `Forecast: ${a.forecast}` : null].filter(Boolean).join(' · '),
+    note: (a) => `Health ${a.health}${a.forecast ? ` · forecast ${a.forecast.toLowerCase()}` : ''}`,
   }
 }
 
