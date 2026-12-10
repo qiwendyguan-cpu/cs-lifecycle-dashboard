@@ -93,7 +93,8 @@ export function HealthView() {
       </div>
 
       {/* Accounts to act on first, then the trend (round 2 panel). */}
-      <div className="grid grid-2">
+      {/* Round 28 (UX judges): side by side, names wrapped onto 2–3 lines; drops and gains now stack full width. */}
+      <div className="stack">
         {/* Largest accounts first (round 22, Head of CS); sort by Health for the steepest. */}
         <Card title="Biggest drops" sub={`Down 5+ points in 4 weeks: ${plural(drops.length, 'account')}, largest ARR first`}>
           <AccountTable accounts={drops} defaultSort="arr" limit={8} compact showRenewal={false} noteLabel="4-week change" note={moveNote} />

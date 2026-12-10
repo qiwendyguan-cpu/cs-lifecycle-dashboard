@@ -118,7 +118,8 @@ export function Card({
         <SimpleTable {...table} />
       ) : table ? (
         // Charts get a name for screen readers, which are pointed to the table view for the values.
-        <div role="img" aria-label={`${title}. Chart; the Table button shows the same numbers.`}>{children}</div>
+        // Round 28: a figure, not an image, so each chart's one-sentence summary (role=img inside) is read out.
+        <div role="figure" aria-label={`${title}. Chart; the Table button shows the same numbers.`}>{children}</div>
       ) : (
         children
       )}

@@ -62,8 +62,13 @@ function AddTask({ csmName, onAdd }: { csmName?: string; onAdd: (t: CustomTask) 
   )
 }
 
-function dueText(i: TeamItem): { text: string; overdue: boolean } | null {
+function dueText(i: TeamItem & { started?: boolean }): { text: string; overdue: boolean } | null {
   if (i.dueDay === null) return null
+  // Round 28: a signal whose first playbook step is done is under way, not untouched (still says how late).
+  if (i.started && i.dueDay < 0) {
+    const d = Math.max(1, Math.round(-i.dueDay))
+    return { text: `Under way, ${d} ${d === 1 ? 'day' : 'days'} late`, overdue: false }
+  }
   // Round 25 (UX judges): a renewal due in 6 days at #1, above month-old overdue work, looked like a ranking bug.
   // Say the reason where the due date is.
   const notice = /notice deadline in (\d+) days/.exec(i.why)
@@ -111,7 +116,7 @@ export function WorkQueue({ csmName }: { csmName?: string }) {
       if (!s) return { ...i, pill: i.kind, tone: KIND_TONE[i.kind] }
       const p = playProgress(s, plays)
       const owner = s.owner === ACCOUNT_BY_ID.get(s.accountId)?.csm ? '' : ` · owner ${s.owner}, you follow up`
-      return { ...i, pill: s.type, tone: SIGNAL_TONE[s.type], title: s.action, why: `Playbook ${p.done} of ${p.total} steps done${owner}`, stepsDone: p.done, stepsTotal: p.total }
+      return { ...i, pill: s.type, tone: SIGNAL_TONE[s.type], title: s.action, why: `Playbook ${p.done} of ${p.total} steps done${owner}`, stepsDone: p.done, stepsTotal: p.total, started: p.steps[0] === true }
     })
   const isCleared = (i: TeamItem) => {
     if (outcomeOf(i)) return true

@@ -124,7 +124,7 @@ function Feed() {
               <tbody>
                 {shown.map((s) => {
                   const a = ACCOUNT_BY_ID.get(s.accountId)!
-                  const d = signalDeadline(s)
+                  const d = signalDeadline(s, playProgress(s, plays).steps[0] === true)
                   return (
                     <tr
                       key={s.id}

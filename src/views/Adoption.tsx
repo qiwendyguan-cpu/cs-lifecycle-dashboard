@@ -102,7 +102,8 @@ function SeatAdoption({ definition }: { definition: ReactNode }) {
       {definition}
 
       {/* Accounts to call first, then the charts (round 2 panel). */}
-      <div className="grid grid-2">
+      {/* Round 28 (UX judges): side by side, account names wrapped onto 2–3 lines; the two tables now stack full width. */}
+      <div className="stack">
         {/* The same accounts as the "under 40%" tile and band (topped up to 25 if fewer), so the counts agree. */}
         <Card title="Lowest adoption" sub={`The 5 largest of the ${under40.length >= 25 ? under40.length : 25} lowest-utilization accounts (${under40.length} under 40%): the first adoption-recovery calls.`}>
           <AccountTable

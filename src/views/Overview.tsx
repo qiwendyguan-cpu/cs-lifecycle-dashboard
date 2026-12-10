@@ -239,6 +239,7 @@ type BookKey = 'csm' | 'accounts' | 'arr' | 'nrr' | 'grr' | 'atRisk' | 'overdueS
 function BookOfBusiness() {
   const { accounts, signals, filters, setFilters } = useAppState()
   const [sort, setSort] = useState<{ key: BookKey; dir: 1 | -1 }>({ key: 'arr', dir: -1 })
+  const [allOnPhone, setAllOnPhone] = useState(false)
   const books = M.csmBooks(accounts, signals).filter((b) => filters.csm === 'All' || b.csm === filters.csm)
   const rows = [...books].sort((x, y) => {
     const d = sort.key === 'csm' ? x.csm.localeCompare(y.csm) : (x[sort.key] as number) - (y[sort.key] as number)
@@ -265,7 +266,9 @@ function BookOfBusiness() {
       title="Book of business"
       sub={`${plural(books.length, 'CSM')} · ${plural(live.length, 'account')} · ${fmtMoney(totalArr)} ARR. Click a CSM to see their book everywhere.`}
     >
-      <div className="table-wrap">
+      {/* Round 28 (UX judges): on phones the 7 CSM cards pushed Most urgent 4–6 screens down; phones show the total and
+          the top 3, with the rest one tap away. Desktop shows every row. */}
+      <div className={`table-wrap${allOnPhone ? '' : ' phone-top3'}`}>
         <table className="data team-table">
           <thead>
             <tr>
@@ -327,6 +330,11 @@ function BookOfBusiness() {
           </tbody>
         </table>
       </div>
+      {rows.length > 3 && (
+        <button className="link-btn phone-only" onClick={() => setAllOnPhone((v) => !v)}>
+          {allOnPhone ? 'Show the top 3' : `Show all ${rows.length} CSMs`}
+        </button>
+      )}
       <div className="small muted" style={{ marginTop: 8 }}>
         Accounts “of N”: the industry benchmark for the CSM's coverage (about 22 high-touch, 49 mid-touch, 144 pooled); “near limit” is above 90%. NRR and GRR cover the last 12 months. ▼ red = below target (NRR 100%, GRR 90%, checkpoints on time 70%).
       </div>

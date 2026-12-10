@@ -21,6 +21,10 @@ export function HandoffView() {
   const acceptA = M.medianTimeToAcceptByKind(accounts, 'A', p)
   const acceptB = M.medianTimeToAcceptByKind(accounts, 'B', p)
   const onTime = M.onTimeGoLive(accounts, p)
+  // Round 28 (UX judges): these two tiles were the only ones with no trend. Same measure, the window before.
+  const livePrev = accounts.filter((a) => a.onboarding.goLiveDay !== null && a.closeDay + a.onboarding.goLiveDay >= -2 * p && a.closeDay + a.onboarding.goLiveDay < -p)
+  const onTimePrev = livePrev.length ? livePrev.filter((a) => a.onboarding.goLiveDay! <= a.onboarding.plannedGoLiveDay).length / livePrev.length : NaN
+  const acceptAPrev = M.median(M.handoffsInWindow(accounts, 2 * p).filter((x) => x.handoff.kind === 'A' && x.handoff.sentDay < -p).map((x) => x.handoff.acceptedDay! - x.handoff.sentDay))
   const recentIncomplete = M.handoffsInWindow(accounts, p).filter((x) => x.handoff.completeness < 1)
   const goLives = accounts.filter((a) => a.onboarding.goLiveDay !== null && a.closeDay + a.onboarding.goLiveDay >= -p)
   const accepted = M.handoffsInWindow(accounts, p).map((x) => ({ account: x.account, kind: x.handoff.kind, days: x.handoff.acceptedDay! - x.handoff.sentDay }))
@@ -56,13 +60,13 @@ export function HandoffView() {
         {show(goLives.length) && <Tile
           label="On-time go-live"
           value={fmtPct(onTime)}
-          foot={`Go-lives in the last ${p} days`}
+          foot={Number.isFinite(onTimePrev) && livePrev.length >= 5 ? <Delta value={(onTime - onTimePrev) * 100} suffix={`vs prior ${p} days`} /> : `Go-lives in the last ${p} days; too few before that for a trend`}
           onClick={() => openList({ title: 'Late go-lives', subtitle: `Went live in the last ${p} days, after the planned date`, accounts: goLives.filter((a) => a.onboarding.goLiveDay! > a.onboarding.plannedGoLiveDay), note: (a) => `${a.onboarding.goLiveDay! - a.onboarding.plannedGoLiveDay} days late` })}
         />}
         {show(accepted.length) && <Tile
           label="Time to accept"
           value={Number.isFinite(acceptA) ? `${acceptA.toFixed(1)} days` : '—'}
-          foot={`Sales handoff, median${Number.isFinite(acceptB) ? `; onboarding handoff ${acceptB.toFixed(1)} days` : ''}`}
+          foot={Number.isFinite(acceptA) && Number.isFinite(acceptAPrev) ? <Delta value={acceptA - acceptAPrev} unit="days" goodWhen="down" suffix={`sales handoff, vs prior ${p} days`} /> : `Sales handoff, median${Number.isFinite(acceptB) ? `; onboarding handoff ${acceptB.toFixed(1)} days` : ''}`}
           onClick={() => openList({ title: 'Slowest handoff acceptance', subtitle: `Handoffs sent in the last ${p} days, slowest first`, keepOrder: true, accounts: [...new Set(accepted.sort((x, y) => y.days - x.days).map((x) => x.account))], note: (a) => accepted.filter((x) => x.account === a).map((x) => `${x.kind}: ${x.days} days`).join(' · ') })}
         />}
       </div>}

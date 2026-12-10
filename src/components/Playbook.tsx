@@ -46,7 +46,7 @@ export function SignalPlaybook({ s, a }: { s: Signal; a: Account }) {
   const [confirming, setConfirming] = useState<Outcome | null>(null) // outcome chosen with steps still open
   const [, setNotes] = useLocalState<Note[]>(`notes:${a.id}`, [])
   const { done, total, steps, outcome } = playProgress(s, plays)
-  const d = signalDeadline(s)
+  const d = signalDeadline(s, steps[0] === true)
   const save = isSavePlay(s.type)
 
   const update = (next: PlayState) => setPlays((prev) => ({ ...prev, [s.id]: { ...prev[s.id], ...next } }))

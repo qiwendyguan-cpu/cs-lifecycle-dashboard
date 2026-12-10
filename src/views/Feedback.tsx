@@ -91,14 +91,16 @@ export function FeedbackView() {
       >
         <div className="table-wrap">
           <table className="data">
-            <thead><tr><th>Request</th><th>Roadmap</th><th className="right">Customers</th><th className="right">ARR</th><th>How the asks differ</th></tr></thead>
+            <thead><tr><th>Request</th><th>Roadmap</th><th className="right">Customers</th><th className="right">Blockers</th><th className="right">ARR</th><th className="diff-col">How the asks differ</th></tr></thead>
             <tbody>
               {board.map((g) => {
                 return (
                   <tr key={g.def.id} className="clickable" tabIndex={0} onClick={() => open(g)} onKeyDown={(e) => (e.key === 'Enter' || e.key === ' ') && (e.preventDefault(), open(g))}>
                     <td><div className="acct-name">{g.def.title}</div><div className="acct-sub">{g.def.area}{g.renewing ? ` · ${g.renewing} renewing in 120 days` : ''}</div></td>
                     <td><Pill tone={STATUS_TONE[g.def.status]}>{g.def.status}</Pill></td>
-                    <td className="right num">{g.accounts}{g.blockers ? <div className="small danger-text">{g.blockers} blocker{g.blockers > 1 ? 's' : ''}</div> : null}</td>
+                    {/* Round 28 (UX judges): blockers had been stacked in red under the customer count; own column now. */}
+                    <td className="right num">{g.accounts}</td>
+                    <td className={`right num${g.blockers ? ' danger-text' : ' muted'}`}>{g.blockers || '—'}</td>
                     <td className="right num">{fmtMoney(g.arr)}</td>
                     <td className="small cell-wide"><DiffCell id={g.def.id} auto={autoSummary(g.asks.map((x) => x.detail))} /></td>
                   </tr>

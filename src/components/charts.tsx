@@ -52,7 +52,7 @@ export function HealthTrendChart({ data, height = 220 }: { data: { week: string;
   return (
     <>
       <Legend items={BANDS.map((b) => ({ label: b.label, color: b.color }))} />
-      <div style={{ height }}>
+      <div style={{ height }} role="img" aria-label={healthLabel(data)}>
         <ResponsiveContainer width="100%" height="100%">
           <BarChart accessibilityLayer={false} data={data} margin={{ top: 4, right: 4, bottom: 0, left: -12 }} barCategoryGap="22%">
             <CartesianGrid vertical={false} stroke="var(--grid)" />
@@ -93,7 +93,7 @@ export function RetentionChart({ data, benchmarks, height = 240 }: { data: { mon
           { label: `Median (${benchmarks.source})`, color: 'var(--text-3)', shape: 'line' },
         ]}
       />
-      <div style={{ height }}>
+      <div style={{ height }} role="img" aria-label={retentionLabel(data)}>
         <ResponsiveContainer width="100%" height="100%">
           <LineChart accessibilityLayer={false} data={data} margin={{ top: 8, right: 104, bottom: 0, left: -12 }}>
             <CartesianGrid vertical={false} stroke="var(--grid)" />
@@ -119,7 +119,7 @@ export function StackedBars({
   return (
     <>
       <Legend items={series.map((s) => ({ label: s.label, color: s.color }))} />
-      <div style={{ height }}>
+      <div style={{ height }} role="img" aria-label={stackedLabel(data, x, series, format)}>
         <ResponsiveContainer width="100%" height="100%">
           <BarChart accessibilityLayer={false} data={data} margin={{ top: 4, right: 4, bottom: 0, left: 0 }} barCategoryGap="28%">
             <CartesianGrid vertical={false} stroke="var(--grid)" />
@@ -153,7 +153,7 @@ export function TrendLine({
   data, x, y, label, format, height = 220, marker, domain,
 }: { data: Record<string, string | number>[]; x: string; y: string; label: string; format: (v: number) => string; height?: number; marker?: { x: string; label: string }; domain?: [number, number] }) {
   return (
-    <div style={{ height }}>
+    <div style={{ height }} role="img" aria-label={trendLabel(data, x, y, label, format)}>
       <ResponsiveContainer width="100%" height="100%">
         <LineChart accessibilityLayer={false} data={data} margin={{ top: 20, right: 12, bottom: 0, left: -12 }}>
           <CartesianGrid vertical={false} stroke="var(--grid)" />
@@ -183,7 +183,7 @@ export function Waterfall({ steps, format, height = 240 }: { steps: { label: str
   return (
     <>
       <Legend items={[{ label: 'ARR', color: color.total }, { label: 'Added', color: color.up }, { label: 'Lost', color: color.down }]} />
-      <div style={{ height }}>
+      <div style={{ height }} role="img" aria-label={waterfallLabel(steps, format)}>
         <ResponsiveContainer width="100%" height="100%">
           <BarChart accessibilityLayer={false} data={data} margin={{ top: 18, right: 4, bottom: 0, left: 0 }} barCategoryGap="24%">
             <CartesianGrid vertical={false} stroke="var(--grid)" />
@@ -227,4 +227,27 @@ export function useNarrow(px = 560) {
     return () => m.removeEventListener('change', on)
   }, [query])
   return narrow
+}
+
+// Round 28 (UX judges): the charts had no accessible name, so a screen reader got nothing unless the user found the
+// Table toggle. Each gets a one-sentence summary of what it shows.
+type Row_ = Record<string, string | number>
+const last = <T,>(xs: T[]) => xs[xs.length - 1]
+function healthLabel(data: { week: string; Healthy: number; Watch: number; Poor: number }[]) {
+  const a = data[0], b = last(data)
+  return b ? `Accounts by health band, weekly. Week of ${b.week}: ${b.Healthy} healthy, ${b.Watch} watch, ${b.Poor} poor (from ${a.Healthy}, ${a.Watch}, ${a.Poor} in the week of ${a.week}).` : 'Accounts by health band: no data.'
+}
+function retentionLabel(data: { month: string; NRR: number; GRR: number }[]) {
+  const b = last(data)
+  return b ? `NRR and GRR by month, trailing 12 months. ${b.month}: NRR ${b.NRR.toFixed(1)}%, GRR ${b.GRR.toFixed(1)}%.` : 'Retention: no data.'
+}
+function stackedLabel(data: Row_[], x: string, series: { key: string; label: string }[], format: (v: number) => string) {
+  return `Bar chart by ${x}: ` + data.map((r) => `${r[x]}: ${series.map((s) => `${s.label} ${format(Number(r[s.key] ?? 0))}`).join(', ')}`).join('; ') + '.'
+}
+function trendLabel(data: Row_[], x: string, y: string, label: string, format: (v: number) => string) {
+  const a = data[0], b = last(data)
+  return a && b ? `${label}: ${format(Number(a[y]))} at ${a[x]}, ${format(Number(b[y]))} at ${b[x]}.` : `${label}: no data.`
+}
+function waterfallLabel(steps: { label: string; value: number; kind: 'total' | 'up' | 'down' }[], format: (v: number) => string) {
+  return 'ARR bridge: ' + steps.map((s) => `${s.label} ${s.kind === 'down' ? '−' : s.kind === 'up' ? '+' : ''}${format(s.value)}`).join(', ') + '.'
 }

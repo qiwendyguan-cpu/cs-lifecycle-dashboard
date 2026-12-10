@@ -2,6 +2,7 @@ import type { Signal, SignalType } from '../data/generate.ts'
 import { ACCOUNT_BY_ID, useAppState } from '../state.tsx'
 import { fmtMoney, signalDeadline } from '../format.ts'
 import { Pill, type Tone } from './ui.tsx'
+import { playProgress, usePlays } from './Playbook.tsx'
 
 /** Severity of each signal type, shown with its label (never color alone). */
 export const SIGNAL_TONE: Record<SignalType, Tone> = {
@@ -31,13 +32,14 @@ export function sortForAttention(signals: Signal[]) {
 }
 
 export function SignalRows({ signals, limit = 6, empty = 'Nothing needs attention.' }: { signals: Signal[]; limit?: number; empty?: string }) {
+  const [plays] = usePlays()
   const { openAccount } = useAppState()
   if (!signals.length) return <div className="empty">{empty}</div>
   return (
     <div className="rows">
       {signals.slice(0, limit).map((s) => {
         const a = ACCOUNT_BY_ID.get(s.accountId)!
-        const d = signalDeadline(s)
+        const d = signalDeadline(s, playProgress(s, plays).steps[0] === true)
         return (
           <button className="row" key={s.id} onClick={() => openAccount(a.id)}>
             <div className="row-main">
