@@ -68,10 +68,10 @@ function dueText(i: TeamItem): { text: string; overdue: boolean } | null {
   if (i.dueDay === null) return null
   // Round 25 (UX judges): a renewal due in 6 days at #1, above month-old overdue work, looked like a ranking bug.
   // Say the reason where the due date is.
-  const notice = /notice deadline in (\d+) days/.exec(i.why)
+  const notice = /notice deadline in (\d+) days?/i.exec(i.why)
   // Round 28b (UX judges: the #1 row was grey while #2–5 were red, so the top item looked least urgent): a near
   // notice deadline is urgent too, in the same short form; "Why here?" explains what the deadline means.
-  if (notice && (i.dueDay ?? 0) >= 0) return { text: `Notice deadline in ${notice[1]} days`, overdue: true }
+  if (notice && (i.dueDay ?? 0) >= 0) return { text: `Notice deadline in ${plural(+notice[1], "day")}`, overdue: true }
   if (i.dueDay < 0) {
     const d = Math.max(1, Math.round(-i.dueDay))
     return { text: `Overdue ${d} ${d === 1 ? 'day' : 'days'}`, overdue: true }
@@ -251,11 +251,11 @@ export function WorkQueue({ csmName }: { csmName?: string }) {
   const renderItem = (i: (typeof rows)[number], n: number, sub = false) => {
     const a = ACCOUNT_BY_ID.get(i.accountId)!
     // A notice deadline in the reason is a due date too: it shows as the chip on the right, red within three weeks.
-    const nm = !dueText(i) ? /^Notice deadline in (\d+) days(?: \((renews in \d+)\))?,? ?(.*)$/.exec(i.reason ?? '') : null
-    const own = dueText(i) ?? (nm ? { text: `Notice deadline in ${nm[1]} days`, overdue: Number(nm[1]) <= 21 } : null)
+    const nm = !dueText(i) ? /^Notice deadline in (\d+) days?(?: \((renews in \d+)\))?,? ?(.*)$/.exec(i.reason ?? '') : null
+    const own = dueText(i) ?? (nm ? { text: `Notice deadline in ${plural(+nm[1], "day")}`, overdue: Number(nm[1]) <= 21 } : null)
     // Round 29 (front-line judge): an overdue item folded under this account must not hide. If this row has no
     // red chip, show the hidden item's overdue chip, named.
-    const hiddenLate = !sub && !own?.overdue ? (others.get(groupKey(i)) ?? []).map((x) => ({ x, d: dueText(x) })).find((y) => y.d?.overdue) : undefined
+    const hiddenLate = !sub && !own ? (others.get(groupKey(i)) ?? []).map((x) => ({ x, d: dueText(x) })).find((y) => y.d?.overdue) : undefined
     const due = hiddenLate ? { text: `${hiddenLate.x.pill}: ${hiddenLate.d!.text}`, overdue: true } : own
     const restReason = nm ? [nm[2] && `${nm[2]} days`, nm[3]].filter(Boolean).join(', ') : (i.reason ?? i.why)
     const k = groupKey(i)

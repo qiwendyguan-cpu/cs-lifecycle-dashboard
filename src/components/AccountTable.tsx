@@ -40,7 +40,7 @@ export function AccountTable({
       return (x < y ? -1 : x > y ? 1 : 0) * sort.dir
     })
   }, [accounts, sort])
-  const shown = showAll ? sorted : sorted.slice(0, limit)
+  const shown = showAll || sorted.length <= limit + 1 ? sorted : sorted.slice(0, limit)
   // The row's note travels with the account, so the panel can say why it was opened.
   const ctx = (a: Account) => { if (!passContext) return undefined; const n = note?.(a); return typeof n === 'string' && n ? `${passContext}: ${n}` : passContext }
 
@@ -144,7 +144,7 @@ export function AccountTable({
           At risk means a health score under 50. The renewal forecast (the CSM’s call) is separate, on the Retention tab.
         </div>
       )}
-      {sorted.length > limit && (
+      {sorted.length > limit + 1 && (
         <div style={{ marginTop: 8 }}>
           <button className="link-btn" onClick={() => setShowAll((s) => !s)}>
             {showAll ? 'Show fewer' : `Show all ${sorted.length}`}

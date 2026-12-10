@@ -391,7 +391,7 @@ function BookOfBusiness() {
         </button>
       )}
       <div className="small muted" style={{ marginTop: 8 }}>
-        Accounts bar: accounts against the industry benchmark for the CSM's coverage (about 22 high-touch, 49 mid-touch, 144 pooled); amber means above 90%. NRR and GRR cover the last 12 months. ▼ red = below target (NRR 100%, GRR 90%, checkpoints on time 70%).
+        Accounts bar: accounts against the industry benchmark for the CSM's coverage (about 22 high-touch, 49 mid-touch, 144 pooled); amber means above 90%. NRR and GRR cover the last 12 months. ▼ amber = below target (NRR 100%, GRR 90%, checkpoints on time 70%).
       </div>
     </Card>
   )

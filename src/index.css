@@ -152,7 +152,7 @@ button.tile:hover .tile-more { opacity: 1; text-decoration: underline; }
 .tile-foot { font-size: 13px; color: var(--text-2); margin-top: auto; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
 .tile-value.danger { color: var(--critical-text); }
 .delta-up { color: var(--good-text); }
-.delta-down { color: var(--critical-text); }
+.delta-down { color: var(--warning-text); }
 
 /* ---------- cards ---------- */
 .card { background: var(--surface); box-shadow: 0 0 0 0.5px var(--border); border-radius: var(--radius-lg); padding: 16px; min-width: 0; }
