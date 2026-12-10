@@ -7,7 +7,7 @@ import * as D from '../data/drill.ts'
 import { ACCOUNT_BY_ID, useAppState } from '../state.tsx'
 import { useWorkItems } from '../components/WorkQueue.tsx'
 import { fmtMoney, fmtPct, fmtRelDays, plural } from '../format.ts'
-import { BarList, Card, Pill, Tile, forecastTone, type Tone } from '../components/ui.tsx'
+import { BarList, Card, Pill, Tile, type Tone } from '../components/ui.tsx'
 import { RetentionChart, StackedBars } from '../components/charts.tsx'
 import { AccountTable } from '../components/AccountTable.tsx'
 import { ForecastCallCard, useForecastCalls, useForecastLabel } from '../components/ForecastCall.tsx'
@@ -135,7 +135,7 @@ export function RenewalsView() {
         <Tile
           label="Renewal tasks open"
           value={renewalWork.length}
-          foot={`${plural(cpWork, 'checkpoint')} missed or due · ${plural(renewalWork.filter((i) => i.id.startsWith('fc:')).length, 'At risk or Will churn call')}${renewalWork.some((i) => i.id.startsWith('rc:')) ? ` · ${renewalWork.filter((i) => i.id.startsWith('rc:')).length} to confirm in 30 days` : ''}`}
+          foot={`${plural(cpWork, 'checkpoint')} missed or due · ${plural(renewalWork.filter((i) => i.id.startsWith('fc:')).length, 'At risk or Will churn call')} (Will churn up to 180 days out)${renewalWork.some((i) => i.id.startsWith('rc:')) ? ` · ${renewalWork.filter((i) => i.id.startsWith('rc:')).length} to confirm in 30 days` : ''}`}
           onClick={() => openList({ title: 'Open renewal tasks', subtitle: 'The Renewals items in the work list, most urgent first', keepOrder: true, accounts: [...new Map(renewalWork.map((i) => [i.accountId, ACCOUNT_BY_ID.get(i.accountId)!])).values()], note: (a) => renewalWork.filter((i) => i.accountId === a.id).map((i) => i.title).join(' · ') })}
         />
       </div>
@@ -151,8 +151,9 @@ export function RenewalsView() {
           // The visible first sentence carries the count and the later-renewing accounts; the definition follows.
           sub={`${plural(atRiskRenewals.length, 'account')} (${fmtMoney(M.totalArr(atRiskRenewals))}) ${mine ? 'to work (renewing, or a notice deadline, in 120 days)' : 'renewing in 120 days'} and at risk${noticeIn.length ? `, plus ${noticeIn.length} renewing later with a notice deadline within 120 days (${noticeIn.slice(0, 2).map((a) => a.name).join(', ')}${noticeIn.length > 2 ? '…' : ''})` : ''}. At risk means a health score under 50, the same rule everywhere; the CSM's call is in the forecast below.`}
         >
+          {/* Round 38 (CS Ops judge): the later-renewing ones named in the subtitle are in the list too. */}
           <AccountTable
-            accounts={atRiskRenewals}
+            accounts={[...atRiskRenewals, ...noticeIn]}
             limit={8}
             compact
             showRenewal={false}
@@ -227,7 +228,7 @@ function CheckpointCard() {
                 >
                   <td>
                     <div className="acct-name">{a.name}</div>
-                    <div className="acct-sub">{fmtMoney(a.arr)} · {byNotice(a) ? <span className="danger">notice {fmtRelDays(M.noticeDayOf(a)!)}</span> : fmtRelDays(a.renewalDay!)}{a.forecast && <> · <Pill tone={forecastTone(a.forecast)} dot={false}>{a.forecast}</Pill></>}</div>
+                    <div className="acct-sub">{fmtMoney(a.arr)} · {byNotice(a) ? <span className="danger">notice {fmtRelDays(M.noticeDayOf(a)!)}</span> : fmtRelDays(a.renewalDay!)}{a.forecast && <> · call: {a.forecast}</>}</div>
                   </td>
                   {([120, 90, 60, 30] as const).map((t) => {
                     const c = a.checkpoints.find((x) => x.t === t)

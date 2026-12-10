@@ -79,7 +79,7 @@ export function HealthView() {
           onClick={() => openList({ title: 'Healthy accounts', subtitle: 'Health score 70 or above', accounts: healthy })}
         />
         <Tile
-          label="ARR in Poor health (under 50)"
+          label="ARR at risk (health under 50)"
           value={fmtMoney(M.totalArr(atRisk))}
           foot={`${plural(atRisk.length, 'account')} · health score only, not the forecast`}
           onClick={() => openList({ title: 'Poor health', subtitle: 'Health score under 50', accounts: atRisk, note: (a) => `Weakest: ${weakestPart(a)}` })}

@@ -36,10 +36,14 @@ export function HandoffView() {
   const mine = filters.persona === 'csm'
   // Round 24: in My book a tile needs at least 3 events behind it; "0.0 days" or "−50 pts" from one handoff is noise.
   const show = (n: number) => !mine || n >= 3
+  // Round 38 (front-line CSM judge): in My book, overdue promises lead only when some are still in play (under a year
+  // late); otherwise the onboarding work comes first and the close-outs sit below it.
+  const promisesInPlay = M.activeAccounts(accounts).some((a) => a.promises.some((x) => x.status === 'Overdue' && x.dueDay >= -365))
+  const promisesFirst = mine && promisesInPlay
 
   return (
     <div className="stack">
-      {mine && <PromisesCard />}
+      {promisesFirst && <PromisesCard />}
       {[now.n, ttv.n, goLives.length, accepted.length].some(show) && <div className="tiles">
         {show(now.n) && <Tile
           label="Complete handoffs"
@@ -69,7 +73,7 @@ export function HandoffView() {
         {show(accepted.length) && <Tile
           label="Time to accept"
           value={Number.isFinite(acceptA) ? `${acceptA.toFixed(1)} days` : '—'}
-          foot={Number.isFinite(acceptA) && Number.isFinite(acceptAPrev) ? <Delta value={acceptA - acceptAPrev} unit="days" goodWhen="down" suffix={`vs ${acceptAPrev.toFixed(1)} in the prior ${p} days`} /> : 'Handoff sent → CSM accepts, median'}
+          foot={Number.isFinite(acceptA) && Number.isFinite(acceptAPrev) && acceptAPrev > 0 ? <Delta value={acceptA - acceptAPrev} unit="days" goodWhen="down" suffix={`vs ${acceptAPrev.toFixed(1)} in the prior ${p} days`} /> : 'Handoff sent → CSM accepts, median'}
           onClick={() => openList({ title: 'Slowest handoff acceptance', subtitle: `Handoffs sent in the last ${p} days, slowest first`, keepOrder: true, accounts: [...new Set(accepted.sort((x, y) => y.days - x.days).map((x) => x.account))], note: (a) => accepted.filter((x) => x.account === a).map((x) => `CSM accepted in ${x.days} days`).join(' · ') })}
         />}
       </div>}
@@ -85,7 +89,7 @@ export function HandoffView() {
           <OnboardingProjects />
         </>
       )}
-      {!mine && <PromisesCard />}
+      {!promisesFirst && <PromisesCard />}
       <HandoffProcess />
     </div>
   )

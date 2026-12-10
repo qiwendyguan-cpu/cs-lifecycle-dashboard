@@ -113,7 +113,9 @@ export function useWorkItems(csmName?: string) {
       if (!s) return { ...i, pill: i.kind, tone: KIND_TONE[i.kind] }
       const p = playProgress(s, plays)
       const owner = s.owner === ACCOUNT_BY_ID.get(s.accountId)?.csm ? '' : ` · owner ${s.owner}, you follow up`
-      return { ...i, pill: s.type, tone: SIGNAL_TONE[s.type], title: s.action, why: `Playbook ${p.done} of ${p.total} steps done${owner}`, stepsDone: p.done, stepsTotal: p.total }
+      // Round 38: a promise signal that is only a close-out keeps the close-out wording built in the queue.
+      const closeOut = i.title.startsWith('Promise over a year late')
+      return { ...i, pill: closeOut ? 'Close-out' : s.type, tone: closeOut ? 'neutral' as const : SIGNAL_TONE[s.type], title: closeOut ? i.title : s.action, why: `Playbook ${p.done} of ${p.total} steps done${owner}`, stepsDone: p.done, stepsTotal: p.total }
     })
   const isCleared = (i: TeamItem) => {
     if (outcomeOf(i)) return true
@@ -171,7 +173,7 @@ export function WorkQueue({ csmName }: { csmName?: string }) {
   // Round 25 (UX judges): "83 items overdue" sat next to "74 overdue signals" with nothing linking them.
   const overdueSignals = overdueItems.filter((i) => i.kind === 'Risk signal').length
   // Round 26 (Head of CS and UX judges): the chips count open items, the subtitle overdue ones; say both.
-  const overdueSplit = overdueSignals && overdueSignals < overdue ? ` (${overdueSignals} risk signals, the Overdue signals count elsewhere, and ${plural(overdue - overdueSignals, 'other task')})` : ''
+  const overdueSplit = overdueSignals && overdueSignals < overdue ? `. ${overdueSignals} of the overdue are risk signals (the Overdue signals count on Health & risk) and ${plural(overdue - overdueSignals, 'other task')}` : ''
 
   const [toast, setToast] = useState<{ undo: () => void; text: string } | null>(null)
   useEffect(() => {

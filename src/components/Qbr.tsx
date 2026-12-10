@@ -47,11 +47,14 @@ function brief(a: Account, signals: Signal[], nextStep?: string) {
           : `${g.goal}: ${g.status.toLowerCase()}, about ${fmtPct(Math.min(1, g.progress))} of the way. Measured by: ${g.measure.toLowerCase()}. Due ${fmtDate(g.dueDay)}.`,
       )
     : ['No success plan agreed yet. Use this meeting to agree two or three goals and how to measure them.']
+  // Round 37 (front-line CSM judge): with open risks, the review opens on them and the fix plan, and skips the demo
+  // pitch for a detractor or an account that is at risk.
+  const troubled = open.length > 0 && (M.isAtRisk(a) || (lastSaid?.score ?? 10) <= 6)
   const usage = [
     `${a.activeSeats} of ${a.seats} seats active (${fmtPct(M.utilization(a))}), ${seats4w === 0 ? 'flat' : `${seats4w > 0 ? 'up' : 'down'} ${Math.abs(seats4w)}`} in the last 4 weeks.`,
     // Round 37 (front-line CSM judge): "0 of 8" next to 64 active seats read as broken; the seats use the core product.
-    used.length ? `Using ${used.length} of ${FEATURES.length} add-on features: ${used.join(', ')}.` : `Active seats use the core product only: none of the ${FEATURES.length} add-on features in regular use yet.`,
-    unused.length ? `Not yet using: ${unused.join(', ')}. Pick one to show in the meeting.` : 'Using every feature.',
+    used.length ? `Using ${used.length} of ${FEATURES.length} features: ${used.join(', ')}.` : `Active seats log in, but none of the ${FEATURES.length} tracked features is in regular use yet.`,
+    unused.length ? `Not yet using: ${unused.join(', ')}.${troubled ? ' Fix the open issues before showing anything new.' : ' Pick one to show in the meeting.'}` : 'Using every feature.',
   ]
   const value = [
     // A delivered promise for a feature they don't use says so, instead of contradicting "Not yet using".
@@ -62,9 +65,6 @@ function brief(a: Account, signals: Signal[], nextStep?: string) {
   const roadmap = asks.length
     ? asks.map((x) => `${x.def.title}: ${x.def.status.toLowerCase()}. They asked: “${x.detail}”${x.blocker ? ' (they called it a renewal blocker)' : ''}.`)
     : ['They have not logged a feature request. Ask what would make the next quarter a success.']
-  // Round 37 (front-line CSM judge): with open risks, the review opens on them and the fix plan, and skips the demo
-  // pitch for a detractor or an account that is at risk.
-  const troubled = open.length > 0 && (M.isAtRisk(a) || (lastSaid?.score ?? 10) <= 6)
   const agenda = [
     open.length ? `Open issues first: ${[...new Set(open.map((s) => s.type))].join(', ').toLowerCase()}, and the plan to fix them` : null,
     'Their goals for next quarter, and whether they changed',

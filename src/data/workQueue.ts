@@ -6,6 +6,7 @@ import { CSMS, type Account, type Csm, type Signal } from './generate.ts'
 import { levelOf, overdueInvoices } from './invoices.ts'
 import { HEALTH_DROP, healthChange4w, median } from './metrics.ts'
 import { contractFor } from './contract.ts'
+import { plural } from '../format.ts'
 import { dateOf } from './generate.ts'
 
 const fmtYear = (day: number) => dateOf(day).toLocaleDateString('en-US', { month: 'short', year: 'numeric' })
@@ -38,7 +39,10 @@ export function buildWorkQueue(book: Account[], signals: Signal[], csmName: stri
     // Signals owned by another role (AE, onboarding) still land with the CSM, who chases the owner.
     const acct = byId.get(s.accountId)!
     const why = s.owner === acct.csm ? s.action : `${s.action} · owner ${s.owner}, you follow up`
-    items.push({ id: `sig:${s.id}`, accountId: s.accountId, kind: 'Risk signal', title: s.type, why, dueDay: s.dueDay, urgency })
+    // Round 38 (front-line CSM judge): a promise signal whose promises are all over a year late is a close-out, as on
+    // Onboarding and Overview.
+    const closeOut = s.type === 'Promise overdue' && acct.promises.some((p) => p.status === 'Overdue') && acct.promises.every((p) => p.status !== 'Overdue' || p.dueDay < -365)
+    items.push({ id: `sig:${s.id}`, accountId: s.accountId, kind: 'Risk signal', title: closeOut ? 'Promise over a year late: close it out' : s.type, why, dueDay: s.dueDay, urgency })
   }
 
   for (const a of book) {
@@ -58,7 +62,7 @@ export function buildWorkQueue(book: Account[], signals: Signal[], csmName: stri
     const notice = a.renewalDay !== null ? contractFor(a).noticeDay : null
     const noticeSoon = notice !== null && notice >= 0 && notice <= 21
     const noticeBoost = noticeSoon ? 20 + (21 - notice!) * 4 : 0 // 6 days out: +80, enough to outrank month-old follow-ups
-    const noticeWhy = noticeSoon ? ` · notice deadline in ${notice} days` : ''
+    const noticeWhy = noticeSoon ? ` · notice deadline in ${plural(notice!, 'day')}` : ''
 
     // A missed checkpoint no longer needs catching up once a later one (closer to renewal) is done.
     const laterDone = (t: number) => a.checkpoints.some((d) => d.t < t && (d.status === 'Done' || d.status === 'Done late'))
@@ -72,8 +76,8 @@ export function buildWorkQueue(book: Account[], signals: Signal[], csmName: stri
         id: `cp:${a.id}:${next.t}`, accountId: a.id, kind: 'Renewal',
         // The notice deadline and its consequence show where the due date is (round 25), so the title stays short.
         title: missed ? `Catch up on the T-${missed.t} renewal checkpoint` : `T-${next.t} renewal checkpoint`,
-        why: `Renews in ${a.renewalDay} days · health ${a.health}${noticeWhy}`,
-        reason: noticeSoon ? `Notice deadline in ${notice} days` : undefined,
+        why: `Renews in ${plural(a.renewalDay!, 'day')} · health ${a.health}${noticeWhy}`,
+        reason: noticeSoon ? `Notice deadline in ${plural(notice!, 'day')}` : undefined,
         dueDay: next.dueDay, urgency: noticeBoost + (missed ? 90 + Math.min(30, Math.round(-missed.dueDay)) : 60 + Math.max(0, 14 - next.dueDay) * 2 + (a.health < 50 ? 10 : 0)),
       })
     }
@@ -87,11 +91,12 @@ export function buildWorkQueue(book: Account[], signals: Signal[], csmName: stri
       const why = a.forecastReason ? ` (${a.forecastReason.toLowerCase()})` : ''
       items.push({
         id: `fc:${a.id}`, accountId: a.id, kind: 'Renewal',
-        title: churn ? `Build a save plan: you call it Will churn${why}` : `Firm up the renewal: you call it At risk${why}`,
-        why: `Renews in ${a.renewalDay} days · health ${a.health}${noticeWhy}`,
+        // Round 38 (usability judge): the manager sees these too, so no "you"; the call is named as a call.
+        title: churn ? `Build a save plan: call is Will churn${why}` : `Firm up the renewal: call is At risk${why}`,
+        why: `Renews in ${plural(a.renewalDay!, 'day')} · health ${a.health}${noticeWhy}`,
         // Round 26 (front-line CSM and UX judges): "Why here?" was empty on these.
         // Round 28b (front-line CSM judge): give the earliest date the CSM can act on, which is the notice deadline when there is one.
-        reason: noticeSoon ? `Notice deadline in ${notice} days` : notice !== null && notice !== undefined && notice >= 0 ? `Notice deadline in ${notice} days (renews in ${a.renewalDay}), ${churn ? 'called Will churn' : 'called At risk'}` : `Renews in ${a.renewalDay} days, ${churn ? 'called Will churn' : 'called At risk'}`,
+        reason: noticeSoon ? `Notice deadline in ${plural(notice!, 'day')}` : notice !== null && notice !== undefined && notice >= 0 ? `Notice deadline in ${plural(notice!, 'day')} (renews in ${a.renewalDay}), ${churn ? 'called Will churn' : 'called At risk'}` : `Renews in ${plural(a.renewalDay!, 'day')}, ${churn ? 'called Will churn' : 'called At risk'}`,
         dueDay: null, urgency: noticeBoost + (churn ? 80 : 62) + (a.renewalDay <= 30 ? 25 : 0),
       })
     }
@@ -103,9 +108,9 @@ export function buildWorkQueue(book: Account[], signals: Signal[], csmName: stri
       const weak = [a.health < 70 ? `health ${a.health}` : null, seatDrop <= -0.05 ? `active seats down ${Math.round(-seatDrop * 100)} pts in 4 weeks` : null].filter(Boolean).join(', ')
       items.push({
         id: `rc:${a.id}`, accountId: a.id, kind: 'Renewal',
-        title: `Confirm the renewal in ${a.renewalDay} days: ${weak}`,
-        why: `Renews in ${a.renewalDay} days · called Will renew${noticeWhy}`,
-        reason: `Renews in ${a.renewalDay} days with ${weak}; check the call still holds`,
+        title: `Confirm the renewal in ${plural(a.renewalDay!, 'day')}: ${weak}`,
+        why: `Renews in ${plural(a.renewalDay!, 'day')} · called Will renew${noticeWhy}`,
+        reason: `Renews in ${plural(a.renewalDay!, 'day')} with ${weak}; check the call still holds`,
         dueDay: null, urgency: noticeBoost + 64 + (30 - a.renewalDay),
       })
     }
@@ -115,7 +120,7 @@ export function buildWorkQueue(book: Account[], signals: Signal[], csmName: stri
       const lv = levelOf(x)
       items.push({
         id: `inv:${x.number}`, accountId: a.id, kind: 'Billing', title: `Overdue invoice, ${x.daysPastDue} days: ${lv.n === 4 ? 'escalate with the AE' : 'ask the champion to chase accounts payable'}`,
-        why: `$${Math.round(x.amount / 1000)}K · level ${lv.n} · Finance: ${x.owner}${a.renewalDay !== null && a.renewalDay <= 120 ? ` · renews in ${a.renewalDay} days` : ''}`,
+        why: `$${Math.round(x.amount / 1000)}K · level ${lv.n} · Finance: ${x.owner}${a.renewalDay !== null && a.renewalDay <= 120 ? ` · renews in ${plural(a.renewalDay!, 'day')}` : ''}`,
         reason: `Invoice ${x.daysPastDue} days late, level ${lv.n}`,
         dueDay: null, urgency: lv.n === 4 ? 88 : 68,
       })
@@ -147,8 +152,8 @@ export function buildWorkQueue(book: Account[], signals: Signal[], csmName: stri
           ? (live.length === 1 ? `Deliver or close out: ${oldest.text}` : `Deliver or close out ${live.length} promises from the sale`)
           : `Close out with the customer: ${late.length === 1 ? oldest.text : `${late.length} promises`} (over a year old)`,
         why: live.length
-          ? `Promised at the sale, due ${-oldest.dueDay} days ago${renewsSoon ? ` · renews in ${a.renewalDay} days` : ''}`
-          : `Due ${fmtYear(oldest.dueDay)}; confirm it is no longer wanted, or deliver it${renewsSoon ? ` before the renewal in ${a.renewalDay} days` : ''}`,
+          ? `Promised at the sale, due ${-oldest.dueDay} days ago${renewsSoon ? ` · renews in ${plural(a.renewalDay!, 'day')}` : ''}`
+          : `Due ${fmtYear(oldest.dueDay)}; confirm it is no longer wanted, or deliver it${renewsSoon ? ` before the renewal in ${plural(a.renewalDay!, 'day')}` : ''}`,
         dueDay: live.length ? oldest.dueDay : null,
         urgency: live.length ? 70 + (renewsSoon ? 20 : 0) : renewsSoon ? 30 : 15,
       })

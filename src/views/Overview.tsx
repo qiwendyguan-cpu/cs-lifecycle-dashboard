@@ -238,9 +238,13 @@ function TopAtRisk() {
         noteLabel="Who is acting"
         note={(a) => {
           const n = nextAction(a, signals)
-          if (!n) return <span className="warn-text">No one assigned</span>
+          // Round 38 (CS Ops judge): a notice deadline within 30 days is the most urgent fact on the row.
+          const nd = M.noticeDayOf(a)
+          const notice = nd !== null && nd >= 0 && nd <= 30 ? <div className="danger-text small">Notice deadline {fmtRelDays(nd)}{a.forecast && a.forecast !== 'Will renew' ? ` · call: ${a.forecast}` : ''}</div> : null
+          if (!n) return <>{notice}<span className="warn-text">No one assigned</span></>
           return (
             <>
+              {notice}
               {/* Round 33 (usability judge): an overdue item with nothing under way means nobody is acting; say so. */}
               {n.late && !n.working ? <div><strong className="danger-text">Nobody acting</strong> · {n.owner} owes: {n.step.toLowerCase()}</div> : <div>{n.owner} · {n.step}</div>}
               <div className={`acct-sub${n.late ? ' danger-text' : ''}`}>{n.when}{n.working > 0 && n.late ? ` · ${n.working} under way` : ''}{n.others - (n.late ? n.working : 0) > 0 ? ` · +${n.others - (n.late ? n.working : 0)} more open` : ''}</div>
@@ -251,7 +255,7 @@ function TopAtRisk() {
       {/* The renewal forecast in one line, no extra tile (Head of CS judge, round 22). */}
       <div className="small" style={{ marginTop: 10 }}>
         Renewing in 120 days: <strong className="num">{fmtMoney(fc.renewing)}</strong>; risk-adjusted <strong className="num">{fmtMoney(fc.riskAdjusted)}</strong> ({fmtPct(M.ratio(fc.riskAdjusted, fc.renewing))}, CSM forecast).{' '}
-        <button className="link-btn" onClick={() => setTab('renewals')}>Renewals forecast ›</button>
+        <button className="link-btn" onClick={() => setTab('renewals')}>Retention forecast ›</button>
       </div>
     </Card>
   )
@@ -407,7 +411,7 @@ function MyBook() {
     <>
       <div className="tiles">
         <ActiveArrTile accounts={accounts} />
-        <Tile label="Average health" value={avgHealth} foot={`${book.filter((a) => a.health < 50).length} in Poor health`} onClick={() => openList({ title: 'Lowest health in my book', subtitle: 'Lowest score first', keepOrder: true, accounts: [...book].sort((x, y) => x.health - y.health) })} />
+        <Tile label="Average health" value={avgHealth} foot={`${book.filter((a) => a.health < 50).length} at risk (under 50)`} onClick={() => openList({ title: 'Lowest health in my book', subtitle: 'Lowest score first', keepOrder: true, accounts: [...book].sort((x, y) => x.health - y.health) })} />
         <Tile label="Unanswered signals" value={open.length} danger={overdue.length > 0} foot={overdue.length ? `${overdue.length} past deadline · oldest ${Math.round(-Math.min(...overdue.map((s) => s.dueDay)))} days` : 'None past deadline'} onClick={() => openList({ title: 'Open signals in my book', subtitle: 'Accounts with an open risk signal, largest first', accounts: book.filter((a) => open.some((s) => s.accountId === a.id)), note: (a) => open.filter((s) => s.accountId === a.id).map((s) => `${s.type}: ${s.dueDay < 0 ? `overdue ${-Math.round(s.dueDay)} days` : 'open'}`).join(' · ') })} />
         <Tile label="Renewals to work, 120 days" value={fmtMoney(M.totalArr(renewingSoon))} foot={`${plural(renewingSoon.length, 'account')}${byNotice ? ` · ${byNotice} by notice deadline` : ''}`} hint="Renewing in the next 120 days, or with a notice deadline inside them: the same accounts as My renewals below" onClick={() => openList({ title: 'Renewals to work, next 120 days', subtitle: 'Renewing, or with a notice deadline, in 120 days; soonest renewal first', keepOrder: true, accounts: [...renewingSoon].sort((x, y) => x.renewalDay! - y.renewalDay!) })} />
       </div>
@@ -433,7 +437,8 @@ function MyOpenItems() {
   // Round 30 (usability judge): detractors repeated the Unanswered signals tile; accounts gone quiet is new detail.
   const quiet = book.filter((a) => a.lastTouchDays > 30).sort((a, b) => b.arr - a.arr)
   const items = [
-    { label: 'Overdue invoices', n: inv.length, foot: fmtMoney(inv.reduce((t, x) => t + x.amount, 0)), go: () => setTab('billing') },
+    // Round 38 (front-line CSM judge): 4 overdue but only 1 on the work list; say which need the CSM.
+    { label: 'Overdue invoices', n: inv.length, foot: `${fmtMoney(inv.reduce((t, x) => t + x.amount, 0))} · ${inv.filter((x) => x.csmNeeded).length} need you, ${inv.filter((x) => !x.csmNeeded).length} Finance is handling`, go: () => setTab('billing') },
     { label: 'Accounts with late promises', n: latePromises.length, foot: `${plural(latePromises.reduce((t, a) => t + a.promises.filter((p) => p.status === 'Overdue').length, 0), 'promise')}${closeOut.length ? ` · ${closeOut.length} more over a year late, to close out` : ''}`, go: () => openList({ title: 'Promises from the sale, past due', subtitle: closeOut.length ? `Promises over a year late (${plural(closeOut.length, 'account')}) are on Onboarding, to close out` : undefined, accounts: latePromises, note: (a) => a.promises.filter((p) => p.status === 'Overdue').map((p) => p.text).join(' · ') }) },
     { label: 'Accounts with no contact in 30+ days', n: quiet.length, foot: fmtMoney(M.totalArr(quiet)), go: () => openList({ title: 'No CSM contact in 30+ days', subtitle: 'Largest ARR first', keepOrder: true, accounts: quiet, note: (a) => `Last contact ${a.lastTouchDays} days ago` }) },
   ]

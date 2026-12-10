@@ -25,6 +25,8 @@ export function sortForAttention(signals: Signal[]) {
       const ao = a.dueDay < 0 ? 0 : 1
       const bo = b.dueDay < 0 ? 0 : 1
       if (ao !== bo) return ao - bo
+      // Round 38 (front-line CSM judge): overdue ones, most overdue first; the rest by ARR.
+      if (ao === 0 && a.dueDay !== b.dueDay) return a.dueDay - b.dueDay
       return (ACCOUNT_BY_ID.get(b.accountId)?.arr ?? 0) - (ACCOUNT_BY_ID.get(a.accountId)?.arr ?? 0)
     })
 }

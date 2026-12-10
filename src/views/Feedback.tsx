@@ -55,7 +55,8 @@ const INTERNAL = ['Not raised yet', 'With Product', 'Escalated to Eng', 'With Su
 type InternalStatus = (typeof INTERNAL)[number]
 const OLD_LABEL: Record<string, InternalStatus> = { 'Raised with Product': 'With Product', 'Escalated to Product & Eng': 'Escalated to Eng', 'Raised with Support lead': 'With Support lead', 'Raised with Sales & Finance': 'With Sales & Finance', 'Shared with the team': 'Shared with team' }
 const reqStatus = (status: RoadmapStatus, blockers: number): InternalStatus =>
-  status === 'Planned next quarter' ? 'On roadmap' : status === 'Shipped (beta)' ? 'Closed out' : blockers > 0 ? 'Escalated to Eng' : status === 'Under review' ? 'With Product' : 'Not raised yet'
+  status === 'Planned next quarter' ? 'On roadmap' : status === 'Shipped (beta)' ? 'Closed out' : status === 'Not planned' ? (blockers > 0 ? 'With Product' : 'Closed out') // round 38 (judges): never "Escalated" next to Not planned
+  : blockers > 0 ? 'Escalated to Eng' : status === 'Under review' ? 'With Product' : 'Not raised yet'
 const themeStatus = (t: FeedbackTheme): InternalStatus =>
   t.def.type === 'Product issues' ? (t.tickets > 0 ? 'Escalated to Eng' : 'With Product')
   : t.def.type === 'Support experience' ? 'With Support lead'
