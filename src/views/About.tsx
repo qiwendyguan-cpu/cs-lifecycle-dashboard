@@ -56,7 +56,7 @@ const BUILD: { n: number; name: string; what: string; tab: TabId }[] = [
 const METRICS: [string, string][] = [
   ['NRR (trailing 12 months)', 'ARR today from accounts that existed 12 months ago ÷ their ARR then. Includes expansion, downsell and churn; excludes new logos.'],
   ['GRR (trailing 12 months)', 'Same accounts: Σ min(ARR today, ARR 12 months ago) ÷ ARR 12 months ago. Expansion is excluded, so GRR can never exceed 100%.'],
-  ['ARR at risk', 'ARR of active accounts with health under 50, or a system renewal forecast of At risk or Churn expected (the CSM’s own call is compared separately on Renewals).'],
+  ['ARR at risk', 'ARR of active accounts with health under 50, or a renewal forecast of At risk or Churn expected, from the system or the CSM’s own call.'],
   ['Logo churn', 'Accounts that were customers 12 months ago and have since left ÷ accounts active 12 months ago.'],
   ['Complete handoffs', 'Share of handoffs (AE → CSM) accepted by the CSM in the selected period with every required item filled.'],
   ['Time to accept', 'Days from a handoff being sent to the receiver accepting it.'],

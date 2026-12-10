@@ -11,7 +11,6 @@ import { BarList, Card, Pill, Tile, forecastTone, type Tone } from '../component
 import { RetentionChart, StackedBars } from '../components/charts.tsx'
 import { AccountTable } from '../components/AccountTable.tsx'
 import { ForecastCallCard, useCallOverrides, useForecastLabel } from '../components/ForecastCall.tsx'
-import { seededCall } from '../data/forecastCall.ts'
 import { CoverageModelCard, RetentionCutsCard } from '../components/ScaledCs.tsx'
 import { contractFor } from '../data/contract.ts'
 
@@ -38,14 +37,12 @@ const CP_NAME: Record<Checkpoint['t'], string> = { 120: 'Value review', 90: 'Exe
 
 export function RenewalsView() {
   const { accounts, openList, filters } = useAppState()
-  // Round 35/36 (front-line CSM and usability judges): in My book one at-risk rule everywhere on this tab: the
-  // system says so, or the CSM's own call is At risk or Churn expected.
+  // Round 37 (user): the CSM's own call is part of the one at-risk rule (M.isAtRisk), in every view.
   const mine = filters.persona === 'csm'
-  const [calls] = useCallOverrides()
+  useCallOverrides() // re-render when a call changes
   const forecastLabel = useForecastLabel()
-  const csmCallRisky = (a: Account) => { const c = calls[a.id] ?? seededCall(a); return c === 'At risk' || c === 'Churn expected' }
-  const riskyHere = (a: Account) => M.isAtRisk(a) || (mine && csmCallRisky(a))
-  const bandHere = (a: Account): Band => (riskyHere(a) ? 'At risk' : bandOf(a))
+  const riskyHere = M.isAtRisk
+  const bandHere = bandOf
   const fc = M.renewalForecast(accounts, 120)
   const upcoming = M.activeAccounts(accounts).filter((a) => a.renewalDay !== null && a.renewalDay <= 120 && a.forecast)
   const trend = M.retentionTrend(accounts)
@@ -131,7 +128,7 @@ export function RenewalsView() {
             compact
             showRenewal={false}
             noteLabel="Renewal"
-            note={(a) => { const n = contractFor(a).noticeDay; const when = n !== null && n >= 0 ? `Notice deadline ${fmtRelDays(n)}, renews ${fmtRelDays(a.renewalDay!)}` : `Renews ${fmtRelDays(a.renewalDay!)}`; const yours = !M.isAtRisk(a) ? `Your call: ${(calls[a.id] ?? seededCall(a))!.toLowerCase()} · ` : ''; return yours + (a.forecast === 'Churn expected' ? `${when} · churn expected` : when) }}
+            note={(a) => { const n = contractFor(a).noticeDay; const when = n !== null && n >= 0 ? `Notice deadline ${fmtRelDays(n)}, renews ${fmtRelDays(a.renewalDay!)}` : `Renews ${fmtRelDays(a.renewalDay!)}`; return (a.forecast === 'Churn expected' ? `${when} · churn expected` : when) }}
           />
         </Card>
         {/* Round 30 (user): the per-account checkpoint table is CSM work; it shows in My book only. */}

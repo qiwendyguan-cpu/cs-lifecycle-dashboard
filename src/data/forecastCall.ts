@@ -4,31 +4,9 @@
 // visitor can change it in the account panel. The forecast meeting looks at where the two disagree.
 import type { Account, Forecast } from './generate.ts'
 import { FORECAST_WEIGHT, RENEWAL_WINDOW, activeAccounts, sum } from './metrics.ts'
-
-export const FORECAST_ORDER: Forecast[] = ['Committed', 'Likely', 'At risk', 'Churn expected']
-
-function seeded(id: string) {
-  let h = 2166136261
-  for (const c of id + ':call') h = Math.imul(h ^ c.charCodeAt(0), 16777619)
-  let a = h >>> 0
-  return () => {
-    a = (a + 0x6d2b79f5) | 0
-    let t = Math.imul(a ^ (a >>> 15), 1 | a)
-    t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t
-    return ((t ^ (t >>> 14)) >>> 0) / 4294967296
-  }
-}
-
-/** The CSM's call as last entered (before any change made in this browser). */
-export function seededCall(a: Account): Forecast | null {
-  if (!a.forecast) return null
-  const r = seeded(a.id)
-  const i = FORECAST_ORDER.indexOf(a.forecast)
-  const x = r()
-  // About 70% agree; of the rest, most are a step more optimistic than the system.
-  const step = x < 0.7 ? 0 : x < 0.92 ? -1 : 1
-  return FORECAST_ORDER[Math.max(0, Math.min(3, i + step))]
-}
+import { FORECAST_ORDER } from './csmCall.ts'
+export { FORECAST_ORDER, seededCall, csmCall } from './csmCall.ts'
+import { seededCall } from './csmCall.ts'
 
 /** Accounts renewing in the window with a forecast, each with both calls. */
 export function forecastCalls(accts: Account[], overrides: Record<string, Forecast>) {

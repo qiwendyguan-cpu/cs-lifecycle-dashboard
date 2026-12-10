@@ -67,7 +67,7 @@ export function expansionList(accounts: Account[]): ListArgs {
 export function atRiskList(accounts: Account[]): ListArgs {
   return {
     title: 'ARR at risk',
-    subtitle: 'Poor health (under 50), or a renewal forecast of At risk or Churn expected',
+    subtitle: 'Poor health (under 50), or a renewal forecast (system or CSM call) of At risk or Churn expected',
     accounts: M.activeAccounts(accounts).filter(M.isAtRisk),
     note: (a) => [a.health < 50 ? `Health ${a.health}` : null, a.forecast === 'At risk' || a.forecast === 'Churn expected' ? `Forecast: ${a.forecast}` : null].filter(Boolean).join(' · '),
   }

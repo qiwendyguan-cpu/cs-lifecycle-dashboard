@@ -6,6 +6,7 @@ import {
   HANDOFF_A_ITEMS, AES, CSMS,
 } from './generate.ts'
 import { contractFor } from './contract.ts'
+import { csmCallsRisk } from './csmCall.ts'
 
 // ---------- helpers ----------
 export const sum = (xs: number[]) => xs.reduce((a, b) => a + b, 0)
@@ -58,15 +59,17 @@ export function arrBridge(accts: Account[]) {
 export const totalArr = (accts: Account[]) => sum(accts.map((a) => a.arr))
 
 // ---------- risk ----------
+// Round 37 (user): the CSM's own call counts too. At risk = poor health, or a renewal that the system or the CSM
+// forecasts as At risk or Churn expected.
 export const isAtRisk = (a: Account) =>
-  a.stage !== 'Churned' && (a.health < 50 || a.forecast === 'At risk' || a.forecast === 'Churn expected')
+  a.stage !== 'Churned' && (a.health < 50 || a.forecast === 'At risk' || a.forecast === 'Churn expected' || csmCallsRisk(a))
 /** Why an account counts as at risk, as a short pill label. The words match the pill colour:
  *  red for poor health or churn expected, orange for a forecast of At risk alone. */
 export const riskReason = (a: Account) => {
-  // Round 24: the same words as the filters and bands everywhere ("Poor health" is under 50; the forecast is
-  // always the system's, never the CSM call).
+  // Round 24: the same words as the filters and bands everywhere ("Poor health" is under 50). Round 37: when only
+  // the CSM's call makes it at risk, the pill says so.
   const h = a.health < 50
-  const f = a.forecast === 'Churn expected' ? 'churn expected' : a.forecast === 'At risk' ? 'system forecast' : null
+  const f = a.forecast === 'Churn expected' ? 'churn expected' : a.forecast === 'At risk' ? 'system forecast' : csmCallsRisk(a) ? 'CSM call' : null
   return `At risk · ${h && f ? `poor health + ${f}` : h ? 'poor health' : f}`
 }
 export const arrAtRisk = (accts: Account[]) => sum(accts.filter(isAtRisk).map((a) => a.arr))

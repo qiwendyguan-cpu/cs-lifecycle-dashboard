@@ -14,10 +14,12 @@ export const useCallOverrides = () => useLocalState<Record<string, Forecast>>('f
  *  system's, both show, the CSM's first. */
 export function useForecastLabel() {
   const [calls] = useCallOverrides()
+  const { filters } = useAppState()
+  const who = filters.persona === 'csm' ? 'Your call' : 'CSM call'
   return (a: Account): string | null => {
     if (!a.forecast) return null
     const c = calls[a.id] ?? seededCall(a)
-    return c && c !== a.forecast ? `Your call ${c} (system ${a.forecast})` : a.forecast
+    return c && c !== a.forecast ? `${who} ${c} (system ${a.forecast})` : a.forecast
   }
 }
 

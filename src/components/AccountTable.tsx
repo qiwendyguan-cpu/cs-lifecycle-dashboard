@@ -19,7 +19,7 @@ export function StatusPill({ a }: { a: Account }) {
   if (a.stage === 'Contract signed') return <Pill>Not scored yet</Pill>
   // Round 26 tried the reason alone in the pill with the score beside it: two formats in one column, and it overflowed
   // phones. Usability fell on both runs, so the single pill (score + reason) is back.
-  if (M.isAtRisk(a)) return <span title={a.health >= 50 ? 'At risk from the system renewal forecast, not the score: At risk means poor health (under 50) or a forecast of At risk or Churn expected' : undefined}><Pill tone={a.forecast === 'Churn expected' || a.health < 50 ? 'critical' : 'serious'}><span className="num">{a.health}</span> {M.riskReason(a)}</Pill></span>
+  if (M.isAtRisk(a)) return <span title={a.health >= 50 ? 'At risk from the renewal forecast (system or CSM call), not the score: At risk means poor health (under 50) or a forecast of At risk or Churn expected' : undefined}><Pill tone={a.forecast === 'Churn expected' || a.health < 50 ? 'critical' : 'serious'}><span className="num">{a.health}</span> {M.riskReason(a)}</Pill></span>
   return <HealthPill score={a.health} />
 }
 
@@ -141,7 +141,7 @@ export function AccountTable({
       {/* Round 32 (usability judge): once per page is enough; compact tables carry it in the pill's tooltip instead. */}
       {!compact && shown.some((a) => M.isAtRisk(a) && a.health >= 50) && (
         <div className="small muted" style={{ marginTop: 6 }}>
-          At risk means poor health (under 50) or a system renewal forecast of At risk or Churn expected, so a healthy-looking score can still be At risk.
+          At risk means poor health (under 50) or a renewal forecast (system or the CSM’s call) of At risk or Churn expected, so a healthy-looking score can still be At risk.
         </div>
       )}
       {sorted.length > limit && (

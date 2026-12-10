@@ -50,7 +50,7 @@ export function AccountsView() {
   const note = (a: Account) => {
     if (a.stage === 'Churned') return `Churned: ${a.churnReason ?? 'reason not recorded'}`
     const c = openByAccount.get(a.id)
-    return [a.industry, a.forecast ? (mine ? forecastLabel(a)!.toLowerCase() : `forecast ${a.forecast.toLowerCase()}`) : null, c?.open ? plural(c.open, 'signal') + ' unanswered' : null, c?.working ? `${c.working} under way` : null].filter(Boolean).join(' · ')
+    return [a.industry, a.forecast ? (forecastLabel(a) === a.forecast ? `forecast ${a.forecast.toLowerCase()}` : forecastLabel(a)!.toLowerCase()) : null, c?.open ? plural(c.open, 'signal') + ' unanswered' : null, c?.working ? `${c.working} under way` : null].filter(Boolean).join(' · ')
   }
 
   const live = M.activeAccounts(accounts)
@@ -71,7 +71,7 @@ export function AccountsView() {
       {/* The same headline numbers, with the same names and drill-downs, as elsewhere. */}
       <div className="tiles">
         {/* Round 29 (user): Active ARR moved to Overview. */}
-        <Tile label="ARR at risk" value={fmtMoney(M.totalArr(atRisk))} foot={`${plural(atRisk.length, 'account')} · ${fmtPct(M.ratio(M.totalArr(atRisk), M.totalArr(live)))} of ARR`} hint="Poor health, or the system renewal forecast is At risk or Churn expected" onClick={() => openList(D.atRiskList(accounts))} />
+        <Tile label="ARR at risk" value={fmtMoney(M.totalArr(atRisk))} foot={`${plural(atRisk.length, 'account')} · ${fmtPct(M.ratio(M.totalArr(atRisk), M.totalArr(live)))} of ARR`} hint="Poor health, or the renewal forecast (system or CSM call) is At risk or Churn expected" onClick={() => openList(D.atRiskList(accounts))} />
         <Tile label={mine ? 'Renewals to work, 120 days' : 'Renewing in 120 days'} value={fmtMoney(M.totalArr(renewing))} foot={`${plural(renewing.length, 'account')}${mine && renewing.some((a) => a.renewalDay! > M.RENEWAL_WINDOW) ? ` · ${renewing.filter((a) => a.renewalDay! > M.RENEWAL_WINDOW).length} by notice deadline` : ''}`} onClick={() => openList(mine ? { title: 'Renewals to work, next 120 days', subtitle: 'Renewing, or with a notice deadline, in 120 days; soonest renewal first', keepOrder: true, accounts: [...renewing].sort((a, b) => a.renewalDay! - b.renewalDay!) } : D.renewingList(accounts))} />
         <Tile label="Churned, 12 months" value={fmtMoney(churned12.reduce((s, a) => s + lostArr(a), 0))} foot={`${plural(churned12.length, 'account')} · ${accounts.filter((a) => a.stage === 'Churned').length} churned in all`} hint="ARR these customers had 12 months ago; matches Churn in the ARR bridge" onClick={() => openList({ ...D.churnedList(accounts), title: 'Churned in the last 12 months', accounts: churned12 })} />
       </div>
