@@ -290,7 +290,7 @@ function BookOfBusiness() {
           <thead>
             <tr>
               {head('csm', 'CSM', false)}
-              {head('accounts', 'Accounts')}
+              {head('accounts', 'Accounts', false)}
               {head('arr', 'ARR')}
               {head('nrr', 'NRR')}
               {head('grr', 'GRR')}
@@ -303,7 +303,10 @@ function BookOfBusiness() {
             {books.length > 1 && (
               <tr className="total-row">
                 <td><div className="acct-name">All CSMs</div></td>
-                <td className="right num">{live.length}</td>
+                {/* Round 30 (user): the team total sits over the bars, in the same form: all accounts against total capacity. */}
+                <td title={`${live.length} accounts against a combined benchmark of ${M.sum(rows.map((b) => b.benchmark))}`}>
+                  <MiniBar value={live.length} max={M.sum(rows.map((b) => b.benchmark)) || 1} label={`${live.length} of ${M.sum(rows.map((b) => b.benchmark))}`} width={80} color="var(--text-3)" />
+                </td>
                 <td className="right num">{fmtMoney(totalArr)}</td>
                 <td className={`right num${team.nrr < 1 ? ' danger-text' : ''}`}>{below(team.nrr < 1, fmtPct(team.nrr, 1), '100%')}</td>
                 <td className={`right num${team.grr < 0.9 ? ' danger-text' : ''}`}>{below(team.grr < 0.9, fmtPct(team.grr, 1), '90%')}</td>
