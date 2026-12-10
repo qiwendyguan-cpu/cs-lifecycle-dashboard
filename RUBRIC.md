@@ -425,7 +425,7 @@ Each step:
 
 | Judge | Floor |
 |---|---|
-| Usability (UX) | At least 78, averaged over the round's two runs |
+| Usability (UX) | At least 83, averaged over the round's two runs (raised from 78 the same day) |
 | CS Ops lead | At least 90 |
 | Front-line CSM | Says yes to "Could I do my job in this tomorrow?" |
 | Head of CS | Every page passes the rule check |
