@@ -419,7 +419,17 @@ Each step:
 3. **Build** on `dev`, keeping to the guardrails below.
 4. **Check.** Build, lint, the browser audit (no errors, no NaN, contrast, tap targets, no overflow on phones) and a look at the result.
 5. **Re-grade** the criterion against its anchor, with evidence. Also re-check that no other criterion dropped.
-6. **Keep or revert.** Keep the change only if the total rises and nothing regresses; otherwise revert it.
+6. **Keep or revert.** Keep the change only if the total rises and nothing regresses; otherwise revert it. Every judged round must also clear the floors below.
+
+**Floors for every judged round** (set by the user, 9 Dec 2026). A round that misses any floor is not kept as it stands: revert or fix the change that caused the miss, then re-judge.
+
+| Judge | Floor |
+|---|---|
+| Usability (UX) | At least 78, averaged over the round's two runs |
+| CS Ops lead | At least 90 |
+| Front-line CSM | Says yes to "Could I do my job in this tomorrow?" |
+| Head of CS | Every page passes the rule check |
+
 7. **Log** the step in the table below and commit.
 
 **Guardrails**
