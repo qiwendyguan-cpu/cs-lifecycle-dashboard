@@ -1,6 +1,6 @@
 import { useEffect, useRef } from 'react'
 import {
-  SIGNALS, HANDOFF_A_ITEMS, HANDOFF_B_ITEMS, HEALTH_PART_LABELS, WEEK_LABELS,
+  HANDOFF_A_ITEMS, HANDOFF_B_ITEMS, HEALTH_PART_LABELS, WEEK_LABELS,
   type Account, type Forecast, type Handoff, type HealthParts,
 } from '../data/generate.ts'
 import { utilization } from '../data/metrics.ts'
@@ -9,7 +9,7 @@ import { fmtDate, fmtMoney, fmtPct, fmtRelDays } from '../format.ts'
 import { AccountTable, StatusPill } from './AccountTable.tsx'
 import { ActivityTimeline, RecentChanges, TOUCHES_KEY, type Touches } from './AccountActivity.tsx'
 import { useLocalState } from '../localState.ts'
-import { SignalPlaybook } from './Playbook.tsx'
+import { SignalPlaybook, usePlayedSignals } from './Playbook.tsx'
 import { Relationships } from './Relationships.tsx'
 import { NextStepField } from './NextStep.tsx'
 import { HealthWhy } from './HealthWhy.tsx'
@@ -166,7 +166,7 @@ function HandoffChecklist({ h, items, title }: { h: Handoff | null; items: reado
 export function AccountPanel({ a }: { a: Account }) {
   const [calls, setCalls] = useCallOverrides()
   const { openView } = useAppState()
-  const signals = SIGNALS.filter((s) => s.accountId === a.id)
+  const signals = usePlayedSignals().filter((s) => s.accountId === a.id)
   const [touches] = useLocalState<Touches>(TOUCHES_KEY, {})
   const open =signals.filter((s) => s.status === 'Open' || s.status === 'Responded').sort((x, y) => x.dueDay - y.dueDay)
   const ob = a.onboarding

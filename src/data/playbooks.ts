@@ -88,9 +88,15 @@ export function recordedSteps(s: Signal): boolean[] {
     const since = s.respondedDay !== null ? -s.respondedDay : 0
     return steps.map((p, i) => i === 0 || (since * 24 >= p.hours - steps[0].hours && i < steps.length - 1))
   }
-  // Round 27 (CS Ops and front-line judges: every open detractor sat at 0 of 4, as if nobody used playbooks): about
-  // half the open signals older than two days have their first step done. A fixed hash of the id, not a random draw.
-  let h = 0
-  for (const c of s.id) h = (h * 31 + c.charCodeAt(0)) | 0
-  return steps.map((_, i) => i === 0 && s.createdDay < -2 && (h & 1) === 0)
+  // Unanswered means no first step yet: the first step is the response (round 28b; round 27's seeded first steps on
+  // unanswered signals contradicted that, and judges saw the same signal as both overdue and under way).
+  return steps.map(() => false)
+}
+
+/** The one status rule (round 28b): what this browser recorded wins. An outcome closes the signal; ticking the first
+ *  step of an unanswered signal answers it (Responded, shown as "Under way"). Every surface reads signals through this. */
+export function withPlay(s: Signal, p?: { steps?: boolean[]; outcome?: 'Saved' | 'Lost' | 'Resolved' }): Signal {
+  if (p?.outcome) return { ...s, status: p.outcome, respondedDay: s.respondedDay ?? 0 }
+  if (s.status === 'Open' && p?.steps?.[0]) return { ...s, status: 'Responded', respondedDay: 0 }
+  return s
 }

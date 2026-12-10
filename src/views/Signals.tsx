@@ -36,7 +36,7 @@ export function SignalsView() {
         <Tile
           label="Unanswered signals"
           value={stats.open}
-          foot={`On ${plural(new Set(open.map((s) => s.accountId)).size, 'account')} · ${signals.filter((s) => s.status === 'Responded').length} more answered and under way`}
+          foot={`On ${plural(new Set(open.map((s) => s.accountId)).size, 'account')} · ${signals.filter((s) => s.status === 'Responded').length} more under way (answered)`}
           onClick={() => openList({ title: 'Accounts with open signals', subtitle: 'Not yet answered', accounts: accountsOf(open), note: (a) => noteFor(a.id, open) })}
         />
         <Tile
@@ -101,7 +101,7 @@ function Feed() {
             label="Signals to show"
             value={view}
             onChange={setView}
-            options={[{ value: 'open', label: 'Open' }, { value: 'overdue', label: 'Overdue' }, { value: 'recent', label: `All, last ${p} days` }]}
+            options={[{ value: 'open', label: 'Unanswered' }, { value: 'overdue', label: 'Overdue' }, { value: 'recent', label: `All, last ${p} days` }]}
           />
           <Select<SignalType | 'All'>
             label="Signal type"
@@ -124,7 +124,7 @@ function Feed() {
               <tbody>
                 {shown.map((s) => {
                   const a = ACCOUNT_BY_ID.get(s.accountId)!
-                  const d = signalDeadline(s, playProgress(s, plays).steps[0] === true)
+                  const d = signalDeadline(s)
                   return (
                     <tr
                       key={s.id}

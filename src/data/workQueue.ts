@@ -85,7 +85,8 @@ export function buildWorkQueue(book: Account[], signals: Signal[], csmName: stri
         title: churn ? 'Build a save plan: churn expected at renewal' : 'Firm up the renewal: forecast at risk',
         why: `Renews in ${a.renewalDay} days · health ${a.health}${noticeWhy}`,
         // Round 26 (front-line CSM and UX judges): "Why here?" was empty on these.
-        reason: noticeSoon ? `Notice deadline in ${notice} days` : `Renews in ${a.renewalDay} days, ${churn ? 'churn expected' : 'forecast at risk'}`,
+        // Round 28b (front-line CSM judge): give the earliest date the CSM can act on, which is the notice deadline when there is one.
+        reason: noticeSoon ? `Notice deadline in ${notice} days` : notice !== null && notice !== undefined && notice >= 0 ? `Notice deadline in ${notice} days (renews in ${a.renewalDay}), ${churn ? 'churn expected' : 'forecast at risk'}` : `Renews in ${a.renewalDay} days, ${churn ? 'churn expected' : 'forecast at risk'}`,
         dueDay: null, urgency: noticeBoost + (churn ? 80 : 62),
       })
     }

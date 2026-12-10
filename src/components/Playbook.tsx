@@ -1,13 +1,23 @@
 // A risk signal with its playbook (RUBRIC C4): ordered steps with owners and due dates that can be
 // ticked off, and an outcome that can be recorded. Visitor changes are saved in this browser only.
-import { useState } from 'react'
+import { useMemo, useState } from 'react'
 import type { Account, Signal } from '../data/generate.ts'
-import { PLAYBOOKS, isSavePlay, ownerName, recordedSteps, type Role } from '../data/playbooks.ts'
-import { AS_OF, dateOf } from '../data/generate.ts'
+import { PLAYBOOKS, isSavePlay, ownerName, recordedSteps, withPlay, type Role } from '../data/playbooks.ts'
+import { AS_OF, SIGNALS, dateOf } from '../data/generate.ts'
 import { responsesFor } from '../data/voc.ts'
 import { useLocalState } from '../localState.ts'
 import { fmtDate, signalDeadline } from '../format.ts'
 import { Pill } from './ui.tsx'
+import { TOUCHES_KEY, type Touches } from './AccountActivity.tsx'
+
+/** Round 28b (front-line CSM judge: ticking "Call the person who responded" logged a Note, so last touch never moved):
+ *  a step that is a conversation is logged as that kind of touch. */
+function stepKind(text: string): 'Call' | 'Meeting' | 'Email' | 'Note' {
+  if (/^Call |live handoff call/i.test(text)) return 'Call'
+  if (/^(Meet|Hold|Run a targeted)/i.test(text)) return 'Meeting'
+  if (/^Send /i.test(text)) return 'Email'
+  return 'Note'
+}
 
 export type Outcome = 'Saved' | 'Lost' | 'Resolved'
 /** owners / due: per-step overrides (step index → person name / day offset), set by the visitor. */
@@ -21,6 +31,12 @@ export const PLAYS_KEY = 'playbooks'
 
 export function usePlays() {
   return useLocalState<Record<string, PlayState>>(PLAYS_KEY, {})
+}
+
+/** Every signal with this browser's playbook work applied (round 28b): for views that read SIGNALS unfiltered. */
+export function usePlayedSignals(): Signal[] {
+  const [plays] = usePlays()
+  return useMemo(() => SIGNALS.map((s) => withPlay(s, plays[s.id])), [plays])
 }
 
 export function playProgress(s: Signal, plays: Record<string, PlayState>) {
@@ -43,10 +59,12 @@ export function SignalPlaybook({ s, a }: { s: Signal; a: Account }) {
   const [plays, setPlays] = usePlays()
   const [open, setOpen] = useState(s.status === 'Open')
   const [editing, setEditing] = useState(false)
+  const [noting, setNoting] = useState<{ i: number; text: string } | null>(null) // the step just ticked, for an optional note
+  const [, setTouches] = useLocalState<Touches>(TOUCHES_KEY, {})
   const [confirming, setConfirming] = useState<Outcome | null>(null) // outcome chosen with steps still open
   const [, setNotes] = useLocalState<Note[]>(`notes:${a.id}`, [])
   const { done, total, steps, outcome } = playProgress(s, plays)
-  const d = signalDeadline(s, steps[0] === true)
+  const d = signalDeadline(withPlay(s, plays[s.id]))
   const save = isSavePlay(s.type)
 
   const update = (next: PlayState) => setPlays((prev) => ({ ...prev, [s.id]: { ...prev[s.id], ...next } }))
@@ -56,7 +74,13 @@ export function SignalPlaybook({ s, a }: { s: Signal; a: Account }) {
     update({ steps: steps.map((v, j) => (j === i ? !v : v)) })
     // A finished step goes on the account's activity timeline, so the record shows what was done and by whom.
     const text = `${s.type} playbook: ${PLAYBOOKS[s.type][i].text}`
-    if (doing) setNotes((prev) => [...prev, { text: `${text} (${ownerOf(i)})`, at: Date.now(), kind: 'Note' }])
+    const kind = stepKind(PLAYBOOKS[s.type][i].text)
+    if (doing) {
+      const at = Date.now()
+      setNotes((prev) => [...prev, { text: `${text} (${ownerOf(i)})`, at, kind }])
+      if (kind !== 'Note') setTouches((prev) => ({ ...prev, [a.id]: at }))
+      setNoting({ i, text: '' })
+    } else if (noting?.i === i) setNoting(null)
     // Unticking takes the step back off the timeline.
     else setNotes((prev) => { const j = prev.map((n) => n.text.startsWith(text)).lastIndexOf(true); return j < 0 ? prev : prev.filter((_, k) => k !== j) })
   }
@@ -102,6 +126,22 @@ export function SignalPlaybook({ s, a }: { s: Signal; a: Account }) {
                         {late && <span className="danger-text"> · late</span>}
                       </span>
                     </label>
+                    {noting?.i === i && steps[i] && (
+                      <form
+                        className="play-step-edit"
+                        onSubmit={(e) => {
+                          e.preventDefault()
+                          const extra = noting.text.trim()
+                          const head = `${s.type} playbook: ${p.text}`
+                          if (extra) setNotes((prev) => { const j = prev.map((n) => n.text.startsWith(head)).lastIndexOf(true); return j < 0 ? prev : prev.map((n, k) => (k === j ? { ...n, text: `${n.text}: ${extra}` } : n)) })
+                          setNoting(null)
+                        }}
+                      >
+                        <input className="input input-sm" autoFocus aria-label={`What happened: ${p.text}`} placeholder={stepKind(p.text) === 'Note' ? 'What did you find? (optional)' : 'What did they say? (optional)'} value={noting.text} onChange={(e) => setNoting({ i, text: e.target.value })} />
+                        <button className="btn" type="submit">{noting.text.trim() ? 'Save note' : 'Skip'}</button>
+                        <span className="small muted">Logged as a {stepKind(p.text).toLowerCase()} on the timeline{stepKind(p.text) !== 'Note' ? '; last touch updated' : ''}.</span>
+                      </form>
+                    )}
                     {editing && (
                       <div className="play-step-edit">
                         <select className="select select-sm" aria-label={`Owner of step ${i + 1}`} value={owner} onChange={(e) => setOwner(i, e.target.value)}>

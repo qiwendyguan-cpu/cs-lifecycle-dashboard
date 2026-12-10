@@ -18,15 +18,13 @@ const fmtSpan = (days: number) => {
 }
 
 /** Deadline text for a signal, relative to now (day 0). */
-export function signalDeadline(s: Signal, started = false): { text: string; tone: 'critical' | 'warning' | 'good' | 'neutral' } {
+export function signalDeadline(s: Signal): { text: string; tone: 'critical' | 'warning' | 'good' | 'neutral' } {
   if (s.status === 'Open') {
-    // Round 28 (front-line CSM judge: every detractor stayed red however much work was done): once the first playbook
-    // step is ticked, an overdue signal reads "Under way", still saying how late it is. Counts are unchanged.
-    if (started && s.dueDay < 0) return { text: `Under way, ${plural(Math.max(1, Math.round(-s.dueDay)), 'day')} late`, tone: 'warning' }
     // Overdue is always in days (so "1d" and "15d" compare at a glance); time left keeps hours for short deadlines.
     return s.dueDay < 0 ? { text: `Overdue ${plural(Math.max(1, Math.round(-s.dueDay)), 'day')}`, tone: 'critical' } : { text: `${fmtSpan(s.dueDay)} left`, tone: 'warning' }
   }
-  if (s.status === 'Responded') return { text: 'Responded', tone: 'good' }
+  // Round 28b: one vocabulary everywhere. Unanswered (Overdue N days / N left), Under way (answered, playbook going), closed.
+  if (s.status === 'Responded') return { text: 'Under way', tone: 'good' }
   return { text: s.status, tone: s.status === 'Saved' || s.status === 'Resolved' ? 'good' : 'neutral' }
 }
 

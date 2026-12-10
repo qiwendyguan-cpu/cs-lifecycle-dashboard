@@ -2,7 +2,8 @@
 // account: where it stands, how they use the product, what is coming that they asked for, and an
 // agenda (suggested items plus the customer's own, saved in this browser). Copy it as text.
 import { useState } from 'react'
-import { FEATURES, HEALTH_PART_LABELS, SIGNALS, type Account, type HealthParts } from '../data/generate.ts'
+import { FEATURES, HEALTH_PART_LABELS, type Account, type HealthParts, type Signal } from '../data/generate.ts'
+import { usePlayedSignals } from './Playbook.tsx'
 import * as M from '../data/metrics.ts'
 import { REQUESTS, requestsFor } from '../data/requests.ts'
 import { useLocalState } from '../localState.ts'
@@ -11,7 +12,7 @@ import { responsesFor } from '../data/voc.ts'
 import { EDITS_KEY, type EditStore } from '../data/edits.ts'
 import { fmtDate, fmtMoney, fmtPct, fmtRelDays } from '../format.ts'
 
-function brief(a: Account, nextStep?: string) {
+function brief(a: Account, signals: Signal[], nextStep?: string) {
   const plan = successPlanFor(a)
   const lastSaid = responsesFor(a).sort((x, y) => y.day - x.day)[0]
   const parts = (Object.keys(HEALTH_PART_LABELS) as (keyof HealthParts)[]).map((k) => ({ k, v: a.healthParts[k] })).sort((x, y) => x.v - y.v)
@@ -19,7 +20,7 @@ function brief(a: Account, nextStep?: string) {
   const seats4w = a.activeSeatsWeekly[12] - a.activeSeatsWeekly[8]
   const used = FEATURES.filter((_, i) => a.features[i])
   const unused = FEATURES.filter((_, i) => !a.features[i])
-  const open = SIGNALS.filter((s) => s.accountId === a.id && (s.status === 'Open' || s.status === 'Responded'))
+  const open = signals.filter((s) => s.accountId === a.id && (s.status === 'Open' || s.status === 'Responded'))
   const delivered = a.promises.filter((p) => p.status === 'Delivered')
   const overdue = a.promises.filter((p) => p.status === 'Overdue')
   // "Strongest: promises kept" beside an overdue promise read as a contradiction (front-line CSM judge, round 22):
@@ -73,7 +74,8 @@ function brief(a: Account, nextStep?: string) {
 
 export function QbrPrep({ a }: { a: Account }) {
   const [edits] = useLocalState<EditStore>(EDITS_KEY, {})
-  const b = brief(a, edits[a.id]?.nextStep)
+  const played = usePlayedSignals()
+  const b = brief(a, played, edits[a.id]?.nextStep)
   const [theirs, setTheirs] = useLocalState<string>(`qbr-agenda:${a.id}`, '')
   const [copied, setCopied] = useState(false)
   const sections: [string, string[]][] = [

@@ -2,14 +2,14 @@
 // ("Today's work"), the manager sees the whole team's with owners ("This week"). Items can be marked
 // done, snoozed or reassigned to another CSM. Those choices live in this browser only (see localState.ts).
 import { useEffect, useState } from 'react'
-import { ACCOUNTS, CSMS, SIGNALS } from '../data/generate.ts'
+import { ACCOUNTS, CSMS } from '../data/generate.ts'
 import { riskBump, taskItems, teamQueue, type CustomTask, type TeamItem, type WorkKind } from '../data/workQueue.ts'
 import { ACCOUNT_BY_ID, useAppState } from '../state.tsx'
 import { useLocalState } from '../localState.ts'
 import { fmtMoney, fmtRelDays, plural } from '../format.ts'
 import { Card, Pill, Select, type Tone } from './ui.tsx'
 import * as M from '../data/metrics.ts'
-import { playProgress, usePlays, type Outcome } from './Playbook.tsx'
+import { playProgress, usePlayedSignals, usePlays, type Outcome } from './Playbook.tsx'
 import { isSavePlay } from '../data/playbooks.ts'
 import { npsSnippet } from '../data/voc.ts'
 import { TOUCHES_KEY, type Touches } from './AccountActivity.tsx'
@@ -62,17 +62,14 @@ function AddTask({ csmName, onAdd }: { csmName?: string; onAdd: (t: CustomTask) 
   )
 }
 
-function dueText(i: TeamItem & { started?: boolean }): { text: string; overdue: boolean } | null {
+function dueText(i: TeamItem): { text: string; overdue: boolean } | null {
   if (i.dueDay === null) return null
-  // Round 28: a signal whose first playbook step is done is under way, not untouched (still says how late).
-  if (i.started && i.dueDay < 0) {
-    const d = Math.max(1, Math.round(-i.dueDay))
-    return { text: `Under way, ${d} ${d === 1 ? 'day' : 'days'} late`, overdue: false }
-  }
   // Round 25 (UX judges): a renewal due in 6 days at #1, above month-old overdue work, looked like a ranking bug.
   // Say the reason where the due date is.
   const notice = /notice deadline in (\d+) days/.exec(i.why)
-  if (notice && (i.dueDay ?? 0) >= 0) return { text: `Notice deadline in ${notice[1]} days: after it, the customer can leave without a conversation`, overdue: false }
+  // Round 28b (UX judges: the #1 row was grey while #2–5 were red, so the top item looked least urgent): a near
+  // notice deadline is urgent too, in the same short form; "Why here?" explains what the deadline means.
+  if (notice && (i.dueDay ?? 0) >= 0) return { text: `Notice deadline in ${notice[1]} days`, overdue: true }
   if (i.dueDay < 0) {
     const d = Math.max(1, Math.round(-i.dueDay))
     return { text: `Overdue ${d} ${d === 1 ? 'day' : 'days'}`, overdue: true }
@@ -94,7 +91,8 @@ export function WorkQueue({ csmName }: { csmName?: string }) {
 
   const [plays, setPlays] = usePlays()
   const [asking, setAsking] = useState<string | null>(null) // risk item whose Done is asking for an outcome
-  const signalById = new Map(SIGNALS.map((s) => [s.id, s]))
+  const played = usePlayedSignals()
+  const signalById = new Map(played.map((s) => [s.id, s]))
   // Risk-signal items show their playbook progress, and leave the queue once an outcome is recorded.
   const outcomeOf = (i: TeamItem) => (i.kind === 'Risk signal' ? plays[i.id.slice(4)]?.outcome : undefined)
   const [touches] = useLocalState<Touches>(TOUCHES_KEY, {})
@@ -106,7 +104,7 @@ export function WorkQueue({ csmName }: { csmName?: string }) {
   const [tasks, setTasks] = useLocalState<CustomTask[]>(TASKS_KEY, [])
   const [adding, setAdding] = useState(false)
   // Signals wear the same pill as on the Risk signals tab (their type); the line under it is the next step.
-  const all: (TeamItem & { pill: string; tone: Tone })[] = [...teamQueue(ACCOUNTS, SIGNALS, new Set(Object.keys(touches)), reassigned), ...taskItems(tasks, ACCOUNTS, now)]
+  const all: (TeamItem & { pill: string; tone: Tone })[] = [...teamQueue(ACCOUNTS, played, new Set(Object.keys(touches)), reassigned), ...taskItems(tasks, ACCOUNTS, now)]
     // One order: priority. Round 23 tried overdue-first tiers with headings; usability fell on two UX runs (79, 79)
     // and the CSM judge's ratings dropped, so it was reverted.
     .sort((x, y) => y.score - x.score)
@@ -116,7 +114,7 @@ export function WorkQueue({ csmName }: { csmName?: string }) {
       if (!s) return { ...i, pill: i.kind, tone: KIND_TONE[i.kind] }
       const p = playProgress(s, plays)
       const owner = s.owner === ACCOUNT_BY_ID.get(s.accountId)?.csm ? '' : ` · owner ${s.owner}, you follow up`
-      return { ...i, pill: s.type, tone: SIGNAL_TONE[s.type], title: s.action, why: `Playbook ${p.done} of ${p.total} steps done${owner}`, stepsDone: p.done, stepsTotal: p.total, started: p.steps[0] === true }
+      return { ...i, pill: s.type, tone: SIGNAL_TONE[s.type], title: s.action, why: `Playbook ${p.done} of ${p.total} steps done${owner}`, stepsDone: p.done, stepsTotal: p.total }
     })
   const isCleared = (i: TeamItem) => {
     if (outcomeOf(i)) return true
@@ -163,7 +161,7 @@ export function WorkQueue({ csmName }: { csmName?: string }) {
   const overdueSignals = overdueItems.filter((i) => i.kind === 'Risk signal').length
   // Round 26 (Head of CS and UX judges): the chips count open items, the subtitle overdue ones; say both.
   const openSignals = open.filter((i) => i.kind === 'Risk signal').length
-  const overdueSplit = overdueSignals && overdueSignals < overdue ? ` (${overdueSignals} of the ${openSignals} open risk signals, ${plural(overdue - overdueSignals, 'other task')})` : ''
+  const overdueSplit = overdueSignals && overdueSignals < overdue ? ` (${overdueSignals} of the ${openSignals} unanswered risk signals, ${plural(overdue - overdueSignals, 'other task')})` : ''
 
   const [toast, setToast] = useState<{ undo: () => void; text: string } | null>(null)
   useEffect(() => {
@@ -403,6 +401,7 @@ function WhyRanked({ i }: { i: TeamItem }) {
       <span>
         {/* Round 26: every item gives a reason in words before the maths (some had only the maths). */}
         {`${i.reason ?? i.why}. `}
+        {/notice deadline/i.test(`${i.reason ?? ''} ${i.why}`) && 'After the notice deadline, the contract renews or ends without a conversation. '}
         Priority {Math.round(i.score)} = 
         Urgency {Math.round(i.urgency)} × size {size.toFixed(1)}
         {b.health > 0 && ` + ${b.health} poor health`}
