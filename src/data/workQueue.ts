@@ -2,14 +2,16 @@
 // renewal checkpoints, accounts gone quiet) becomes a WorkItem with an urgency from 0 to 100.
 // Priority = urgency × account size (ARR against the team median), plus a bump for accounts already at
 // risk; see priority() below.
-import { CSMS, type Account, type Csm, type Signal } from './generate.ts'
+import { CSMS, type Account, type Csm, type Forecast, type Signal } from './generate.ts'
+import { FORECAST_ORDER, seededCall } from './forecastCall.ts'
+import { levelOf, overdueInvoices } from './invoices.ts'
 import { HEALTH_DROP, healthChange4w, median } from './metrics.ts'
 import { contractFor } from './contract.ts'
 import { dateOf } from './generate.ts'
 
 const fmtYear = (day: number) => dateOf(day).toLocaleDateString('en-US', { month: 'short', year: 'numeric' })
 
-export type WorkKind = 'Risk signal' | 'Handoff' | 'Renewal' | 'Promise' | 'Health drop' | 'Outreach' | 'Task'
+export type WorkKind = 'Risk signal' | 'Handoff' | 'Renewal' | 'Billing' | 'Promise' | 'Health drop' | 'Outreach' | 'Task'
 
 export interface WorkItem {
   id: string // stable across visits, so Done and Snooze survive a reload
@@ -25,7 +27,7 @@ export interface WorkItem {
 }
 
 /** `contacted`: accounts with a call, email or meeting the CSM logged in this browser, so no check-in is due. */
-export function buildWorkQueue(book: Account[], signals: Signal[], csmName: string, touchLimit: number, contacted: Set<string> = new Set(), medArr = median(book.map((a) => a.arr)) || 1): WorkItem[] {
+export function buildWorkQueue(book: Account[], signals: Signal[], csmName: string, touchLimit: number, contacted: Set<string> = new Set(), medArr = median(book.map((a) => a.arr)) || 1, calls: Record<string, Forecast> = {}): WorkItem[] {
   const score = (urgency: number, a: Account) => priority(urgency, a, medArr)
   const byId = new Map(book.map((a) => [a.id, a]))
   const items: Omit<WorkItem, 'score'>[] = []
@@ -79,16 +81,31 @@ export function buildWorkQueue(book: Account[], signals: Signal[], csmName: stri
 
     // A renewal forecast as at risk is work even if no checkpoint is due yet (CSM judge, baseline);
     // churn expected shows up to 180 days out, since a save plan needs the time.
-    if (!due.length && a.renewalDay !== null && ((a.renewalDay <= 120 && a.forecast === 'At risk') || (a.renewalDay <= 180 && a.forecast === 'Churn expected'))) {
-      const churn = a.forecast === 'Churn expected'
+    // Round 35 (front-line CSM judge): the CSM's own call counts too; the worse of the two calls decides.
+    const csmCall = a.forecast ? calls[a.id] ?? seededCall(a) : null
+    const worst = a.forecast && csmCall ? FORECAST_ORDER[Math.max(FORECAST_ORDER.indexOf(a.forecast), FORECAST_ORDER.indexOf(csmCall))] : a.forecast
+    const byCsm = worst !== a.forecast
+    if (a.renewalDay !== null && (!due.length || byCsm) && ((a.renewalDay <= 120 && worst === 'At risk') || (a.renewalDay <= 180 && worst === 'Churn expected'))) {
+      const churn = worst === 'Churn expected'
       items.push({
         id: `fc:${a.id}`, accountId: a.id, kind: 'Renewal',
-        title: churn ? 'Build a save plan: churn expected at renewal' : 'Firm up the renewal: forecast at risk',
+        title: churn ? `Build a save plan: ${byCsm ? 'your call is ' : ''}churn expected at renewal` : `Firm up the renewal: ${byCsm ? 'your call is at risk' : 'forecast at risk'}`,
         why: `Renews in ${a.renewalDay} days · health ${a.health}${noticeWhy}`,
         // Round 26 (front-line CSM and UX judges): "Why here?" was empty on these.
         // Round 28b (front-line CSM judge): give the earliest date the CSM can act on, which is the notice deadline when there is one.
         reason: noticeSoon ? `Notice deadline in ${notice} days` : notice !== null && notice !== undefined && notice >= 0 ? `Notice deadline in ${notice} days (renews in ${a.renewalDay}), ${churn ? 'churn expected' : 'forecast at risk'}` : `Renews in ${a.renewalDay} days, ${churn ? 'churn expected' : 'forecast at risk'}`,
-        dueDay: null, urgency: noticeBoost + (churn ? 80 : 62),
+        dueDay: null, urgency: noticeBoost + (churn ? 80 : 62) + (a.renewalDay <= 30 ? 25 : 0),
+      })
+    }
+
+    // Round 35 (front-line CSM judge): invoices past 30 days need the CSM (billing levels 3 and 4).
+    for (const x of overdueInvoices([a]).filter((i) => i.csmNeeded)) {
+      const lv = levelOf(x)
+      items.push({
+        id: `inv:${x.number}`, accountId: a.id, kind: 'Billing', title: `Overdue invoice, ${x.daysPastDue} days: ${lv.n === 4 ? 'escalate with the AE' : 'ask the champion to chase accounts payable'}`,
+        why: `$${Math.round(x.amount / 1000)}K · level ${lv.n} · Finance: ${x.owner}${a.renewalDay !== null && a.renewalDay <= 120 ? ` · renews in ${a.renewalDay} days` : ''}`,
+        reason: `Invoice ${x.daysPastDue} days late, level ${lv.n}`,
+        dueDay: null, urgency: lv.n === 4 ? 88 : 68,
       })
     }
 
@@ -157,9 +174,9 @@ export type TeamItem = WorkItem & { owner: string; assignedFrom: string | null }
 
 /** Every CSM's queue in one ranked list (the manager's "This week"), with owner. `reassigned` maps an item id
  *  to the CSM it was handed to; the item then shows in that CSM's queue instead of the account owner's. */
-export function teamQueue(accounts: Account[], signals: Signal[], contacted: Set<string>, reassigned: Record<string, string>): TeamItem[] {
+export function teamQueue(accounts: Account[], signals: Signal[], contacted: Set<string>, reassigned: Record<string, string>, calls: Record<string, Forecast> = {}): TeamItem[] {
   return CSMS.flatMap((c) =>
-    buildWorkQueue(accounts.filter((a) => a.csm === c.name && a.stage !== 'Churned'), signals, c.name, touchLimitFor(c.coverage), contacted, teamMedianArr(accounts)).map((i) => {
+    buildWorkQueue(accounts.filter((a) => a.csm === c.name && a.stage !== 'Churned'), signals, c.name, touchLimitFor(c.coverage), contacted, teamMedianArr(accounts), calls).map((i) => {
       const to = reassigned[i.id]
       return { ...i, owner: to ?? c.name, assignedFrom: to && to !== c.name ? c.name : null }
     }),

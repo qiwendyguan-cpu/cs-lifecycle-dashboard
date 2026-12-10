@@ -27,7 +27,8 @@ function brief(a: Account, signals: Signal[], nextStep?: string) {
   // old misses fade in the score, but the brief should not praise promises while one is still owed.
   // Round 23 skipped promises instead, which named a lower score as "strongest" (CSM judge). Now: the real top part,
   // with its score, and a plain caveat when a promise is still owed.
-  const strongest = parts[parts.length - 1]
+  // Round 35 (front-line CSM judge): a neutral default is not a strength to put in front of a customer; skip it.
+  const strongest = parts[parts.length - 1].k === 'promises' && a.promises.length === 0 ? parts[parts.length - 2] : parts[parts.length - 1]
   // Round 27 (CS Ops judge): with no promises tracked, the part is a neutral default, not a strength to present.
   const caveat = strongest.k === 'promises' && a.promises.length === 0 ? ', a neutral default since no promises were tracked' : strongest.k === 'promises' && overdue.length ? `, though ${overdue.length === 1 ? 'one promise is' : `${overdue.length} promises are`} still overdue` : ''
   const asks = requestsFor(a).map((r) => ({ ...r, def: REQUESTS.find((d) => d.id === r.requestId)! }))

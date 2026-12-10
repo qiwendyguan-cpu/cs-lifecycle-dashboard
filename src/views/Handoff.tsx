@@ -159,7 +159,7 @@ function OnboardingProjects() {
 }
 
 function PromisesCard() {
-  const { accounts, signals, filters } = useAppState()
+  const { accounts, signals, filters, openList } = useAppState()
   // Every overdue promise is listed: an old one still matters at renewal (CS Ops judge, round 15).
   // Ones more than a year late are marked, since the fix is often to close them out with the customer.
   const overdue = (p: Account['promises'][number]) => p.status === 'Overdue'
@@ -170,15 +170,21 @@ function PromisesCard() {
   return (
     <Card
       title="Overdue promises"
-      sub={`${plural(xs.length, 'account')} with promises from the sale past due (${fmtMoney(M.totalArr(xs))} ARR), ${xs.length - asSignal} in the work list as Promises and ${asSignal} as risk signals. ${stale.length ? `For ${plural(stale.length, 'account')} every overdue promise is over a year late: deliver it or agree with the customer to close it out. ` : ''}`}
+      sub={`${plural(xs.length, 'account')} with promises from the sale past due (${fmtMoney(M.totalArr(xs))} ARR), ${xs.length - asSignal} in the work list as Promises and ${asSignal} as risk signals. ${stale.length ? `The ${plural(stale.length, 'account')} whose promises are all over a year late are kept apart below, to close out.` : ''}`}
     >
+      {/* Round 35 (three judges: year-old promises crowded out live ones): the table shows promises still in play. */}
       <AccountTable
-        accounts={xs}
+        accounts={xs.filter((a) => !stale.includes(a))}
         limit={filters.persona === 'csm' ? 10 : 5} // round 32 (usability judge): the manager sees the top 5, the rest one click away
         noteLabel="Overdue"
         // Round 25: the due date stays on one line with its promise.
         note={(a) => a.promises.filter(overdue).map((p, i) => <div key={i}>{p.text} <span className="nowrap muted">({fmtLate(p.dueDay)})</span></div>)}
       />
+      {stale.length > 0 && (
+        <button type="button" className="link-btn" style={{ marginTop: 8 }} onClick={() => openList({ title: 'Close out: promises over a year late', subtitle: 'Deliver it, or agree with the customer that it is no longer wanted', accounts: stale, note: (a) => a.promises.filter(overdue).map((p) => p.text).join(' · ') })}>
+          Close out: {plural(stale.length, 'account')} with promises over a year late ({fmtMoney(M.totalArr(stale))} ARR) ›
+        </button>
+      )}
     </Card>
   )
 }

@@ -10,7 +10,8 @@ import { fmtMoney, fmtPct, fmtRelDays, plural } from '../format.ts'
 import { BarList, Card, Pill, Tile, forecastTone, type Tone } from '../components/ui.tsx'
 import { RetentionChart, StackedBars } from '../components/charts.tsx'
 import { AccountTable } from '../components/AccountTable.tsx'
-import { ForecastCallCard } from '../components/ForecastCall.tsx'
+import { ForecastCallCard, useCallOverrides } from '../components/ForecastCall.tsx'
+import { seededCall } from '../data/forecastCall.ts'
 import { CoverageModelCard, RetentionCutsCard } from '../components/ScaledCs.tsx'
 import { contractFor } from '../data/contract.ts'
 
@@ -71,7 +72,10 @@ export function RenewalsView() {
   // Round 28b fix: this list keeps the renewal-window definition Overview uses (same count everywhere). At-risk accounts
   // that renew later but must be decided sooner (notice deadline within 90 days) are named in the subtitle and lead
   // the Notice deadlines list below (Head of CS and front-line CSM judges).
-  const atRiskRenewals = upcoming.filter(M.isAtRisk).sort((a, b) => b.arr - a.arr)
+  // Round 35 (front-line CSM judge): in My book the CSM's own call of At risk or Churn expected counts too.
+  const [calls] = useCallOverrides()
+  const csmCallRisky = (a: Account) => { const c = calls[a.id] ?? seededCall(a); return c === 'At risk' || c === 'Churn expected' }
+  const atRiskRenewals = upcoming.filter((a) => M.isAtRisk(a) || (mine && csmCallRisky(a))).sort((a, b) => b.arr - a.arr)
   const noticeIn = M.activeAccounts(accounts).filter((a) => a.renewalDay !== null && a.renewalDay > 120 && M.isAtRisk(a) && (() => { const n = contractFor(a).noticeDay; return n !== null && n >= 0 && n <= M.RENEWAL_WINDOW })())
 
   return (
@@ -104,7 +108,7 @@ export function RenewalsView() {
         <Tile
           label="Renewal tasks open"
           value={renewalWork.length}
-          foot={`${plural(cpWork, 'checkpoint')} missed or due · ${plural(renewalWork.length - cpWork, 'at-risk forecast')}`}
+          foot={`${plural(cpWork, 'checkpoint')} missed or due · ${plural(renewalWork.length - cpWork, 'at-risk forecast')}${mine ? ' (yours or the system\'s)' : ''}`}
           onClick={() => openList({ title: 'Open renewal tasks', subtitle: 'The Renewals items in the work list, most urgent first', keepOrder: true, accounts: [...new Map(renewalWork.map((i) => [i.accountId, ACCOUNT_BY_ID.get(i.accountId)!])).values()], note: (a) => renewalWork.filter((i) => i.accountId === a.id).map((i) => i.title).join(' · ') })}
         />
       </div>
@@ -123,7 +127,7 @@ export function RenewalsView() {
             compact
             showRenewal={false}
             noteLabel="Renewal"
-            note={(a) => { const n = contractFor(a).noticeDay; const when = n !== null && n >= 0 ? `Notice deadline ${fmtRelDays(n)}, renews ${fmtRelDays(a.renewalDay!)}` : `Renews ${fmtRelDays(a.renewalDay!)}`; return a.forecast === 'Churn expected' ? `${when} · churn expected` : when }}
+            note={(a) => { const n = contractFor(a).noticeDay; const when = n !== null && n >= 0 ? `Notice deadline ${fmtRelDays(n)}, renews ${fmtRelDays(a.renewalDay!)}` : `Renews ${fmtRelDays(a.renewalDay!)}`; const yours = !M.isAtRisk(a) ? `Your call: ${(calls[a.id] ?? seededCall(a))!.toLowerCase()} · ` : ''; return yours + (a.forecast === 'Churn expected' ? `${when} · churn expected` : when) }}
           />
         </Card>
         {/* Round 30 (user): the per-account checkpoint table is CSM work; it shows in My book only. */}

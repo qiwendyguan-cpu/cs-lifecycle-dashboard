@@ -15,11 +15,12 @@ import { npsSnippet } from '../data/voc.ts'
 import { TOUCHES_KEY, type Touches } from './AccountActivity.tsx'
 import { SIGNAL_TONE } from './signals.tsx'
 import { ContactLine } from './ContactLine.tsx'
+import { useCallOverrides } from './ForecastCall.tsx'
 
 type Mark = { status: 'done' | 'snoozed'; until?: number; at: number }
 type Filter = 'All' | WorkKind
 const DAY_MS = 86_400_000
-const KIND_TONE: Record<WorkKind, Tone> = { 'Risk signal': 'critical', Handoff: 'accent', Renewal: 'warning', Promise: 'serious', 'Health drop': 'serious', Outreach: 'neutral', Task: 'accent' }
+const KIND_TONE: Record<WorkKind, Tone> = { 'Risk signal': 'critical', Handoff: 'accent', Renewal: 'warning', Billing: 'serious', Promise: 'serious', 'Health drop': 'serious', Outreach: 'neutral', Task: 'accent' }
 const REASSIGN_KEY = 'reassigned'
 export const TASKS_KEY = 'my-tasks'
 const SNOOZE_OPTIONS = [
@@ -100,8 +101,9 @@ export function useWorkItems(csmName?: string) {
     return (!who || i.owner === who) && (filters.segment === 'All' || a.segment === filters.segment) && (filters.region === 'All' || a.region === filters.region)
   }
   const [tasks, setTasks] = useLocalState<CustomTask[]>(TASKS_KEY, [])
+  const [calls] = useCallOverrides()
   // Signals wear the same pill as on the Risk signals tab (their type); the line under it is the next step.
-  const all: (TeamItem & { pill: string; tone: Tone })[] = [...teamQueue(ACCOUNTS, played, new Set(Object.keys(touches)), reassigned), ...taskItems(tasks, ACCOUNTS, now)]
+  const all: (TeamItem & { pill: string; tone: Tone })[] = [...teamQueue(ACCOUNTS, played, new Set(Object.keys(touches)), reassigned, calls), ...taskItems(tasks, ACCOUNTS, now)]
     // One order: priority. Round 23 tried overdue-first tiers with headings; usability fell on two UX runs (79, 79)
     // and the CSM judge's ratings dropped, so it was reverted.
     .sort((x, y) => y.score - x.score)
@@ -169,8 +171,7 @@ export function WorkQueue({ csmName }: { csmName?: string }) {
   // Round 25 (UX judges): "83 items overdue" sat next to "74 overdue signals" with nothing linking them.
   const overdueSignals = overdueItems.filter((i) => i.kind === 'Risk signal').length
   // Round 26 (Head of CS and UX judges): the chips count open items, the subtitle overdue ones; say both.
-  const openSignals = open.filter((i) => i.kind === 'Risk signal').length
-  const overdueSplit = overdueSignals && overdueSignals < overdue ? ` (${overdueSignals} of the ${openSignals} unanswered risk signals, ${plural(overdue - overdueSignals, 'other task')})` : ''
+  const overdueSplit = overdueSignals && overdueSignals < overdue ? `: ${overdueSignals} risk signals and ${plural(overdue - overdueSignals, 'other task')}` : ''
 
   const [toast, setToast] = useState<{ undo: () => void; text: string } | null>(null)
   useEffect(() => {

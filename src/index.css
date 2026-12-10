@@ -686,6 +686,6 @@ td.nowrap { white-space: nowrap; }
   .team-table .minibar-label { text-align: left; }
 }
 /* Round 33 (usability judge): work-list row buttons reach 24px; small aging segments stay tappable on phones. */
-.queue .link-btn { min-height: 24px; }
+.queue .link-btn, .queue select, .queue .btn { min-height: 24px; display: inline-flex; align-items: center; }
 @media (max-width: 600px) { .aging-seg { min-width: 28px; } }
 @media (max-width: 600px) { .stage-text { white-space: normal; } }
