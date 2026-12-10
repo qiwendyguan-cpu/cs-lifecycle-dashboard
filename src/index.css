@@ -652,3 +652,30 @@ tr.clickable:hover .acct-name, button.row:hover .acct-name { text-decoration: un
 /* Round 31: a level divider in the overdue invoices table. */
 table.data tr.group-row td { background: var(--surface-2); font-size: 12px; font-weight: 600; color: var(--text-2); padding-top: 6px; padding-bottom: 6px; }
 @media (max-width: 600px) { table.data tr.group-row { display: block; } table.data tr.group-row td { display: block; } }
+/* Round 31: overdue invoices, aging bar + lean rows */
+.aging { display: flex; flex-direction: column; gap: 10px; margin-bottom: 14px; }
+.aging-bar { display: flex; gap: 2px; height: 14px; }
+.aging-seg { border: 0; padding: 0; min-width: 6px; cursor: pointer; flex-basis: 0; transition: opacity 150ms ease; }
+.aging-seg:first-child { border-radius: 4px 0 0 4px; }
+.aging-seg:last-child { border-radius: 0 4px 4px 0; }
+.aging-seg.level-1 { background: var(--primary); }
+.aging-seg.level-2 { background: var(--warning); }
+.aging-seg.level-3 { background: var(--serious); }
+.aging-seg.level-4 { background: var(--critical); }
+.aging-bar:has([aria-pressed=true]) .aging-seg[aria-pressed=false] { opacity: 0.3; }
+.aging-seg:focus-visible { outline: 2px solid var(--text); outline-offset: 2px; }
+.aging-legend { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 8px; }
+.aging-key { display: flex; flex-direction: column; gap: 2px; text-align: left; background: none; border: 0.5px solid var(--border); border-radius: var(--radius); padding: 8px 10px; cursor: pointer; color: var(--text); font: inherit; }
+.aging-key:hover { background: var(--hover); }
+.aging-key[aria-pressed=true] { border-color: var(--series-1); box-shadow: inset 0 0 0 1px var(--series-1); }
+.aging-key-head { font-size: 12px; font-weight: 600; color: var(--text-2); }
+.aging-key-num { font-size: 16px; font-weight: 600; }
+.aging-key-num .muted { font-size: 12px; font-weight: 400; }
+.aging-key-step { font-size: 12px; color: var(--text-2); line-height: 1.4; }
+.aging-sort { display: flex; justify-content: flex-end; margin-bottom: 8px; }
+.inv-table td { vertical-align: middle; }
+.inv-table .inv-amt { font-weight: 600; }
+td.nowrap { white-space: nowrap; }
+@media (max-width: 900px) { .aging-legend { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+@media (max-width: 600px) { .aging-sort { justify-content: flex-start; } }
+@media (max-width: 600px) { .aging-key-step { display: none; } }

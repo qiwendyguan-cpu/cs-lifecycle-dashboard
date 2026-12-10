@@ -4,8 +4,26 @@ import { BUCKETS, LEVELS, levelOf, overdueInvoices, type Invoice } from '../data
 import * as M from '../data/metrics.ts'
 import { useAppState } from '../state.tsx'
 import { fmtMoney, fmtRelDays, plural } from '../format.ts'
-import { BarList, Card, Pill, Tile } from '../components/ui.tsx'
-import { Fragment, useState } from 'react'
+import { BarList, Card, Pill, Segmented, Tile } from '../components/ui.tsx'
+import { useState } from 'react'
+
+type SortKey = 'amount' | 'age' | 'renewal'
+const SORT_LABEL: Record<SortKey, string> = { amount: 'Largest first', age: 'Oldest first', renewal: 'Renewing soonest' }
+const SORTS: Record<SortKey, (a: Invoice, b: Invoice) => number> = {
+  amount: (a, b) => b.amount - a.amount,
+  age: (a, b) => b.daysPastDue - a.daysPastDue || b.amount - a.amount,
+  renewal: (a, b) => (a.account.renewalDay ?? 1e9) - (b.account.renewalDay ?? 1e9) || b.amount - a.amount,
+}
+
+/** The next step for this invoice: the level's playbook, made specific by renewal timing and risk. */
+function nextStep(x: Invoice): { who: string; what: string } {
+  const n = levelOf(x).n
+  const renew = x.account.renewalDay !== null && x.account.renewalDay <= M.RENEWAL_WINDOW
+  if (n === 4) return { who: 'CSM + AE', what: renew ? 'Escalate before the renewal; hold expansion' : 'Escalate to the sponsor; hold expansion' }
+  if (n === 3) return { who: 'CSM', what: M.isAtRisk(x.account) ? 'Call the sponsor: payment and risk together' : 'Ask the champion to chase accounts payable' }
+  if (n === 2) return { who: 'Finance', what: 'Second reminder; check the PO and billing contact' }
+  return { who: 'Finance', what: renew ? 'Reminder sent; raise it in the renewal call' : 'Automated reminder sent' }
+}
 
 // Same colour per level as the chips and pills above (round 29, usability judge).
 const LEVEL_COLOR = ['var(--primary)', 'var(--warning)', 'var(--serious)', 'var(--critical)']
@@ -24,66 +42,86 @@ export function BillingView() {
   const invCtx = (x: Invoice) => `Overdue invoice ${x.number} · ${fmtMoney(x.amount)} · ${x.daysPastDue} days late · ${x.stage} (Finance: ${x.owner})`
   const list = (title: string, xs: Invoice[]) => openList({ title, keepOrder: true, accounts: xs.map((x) => x.account), note: (a) => { const x = xs.find((i) => i.account === a)!; return `${x.number} · ${fmtMoney(x.amount)} · ${x.daysPastDue} days late · ${x.stage}` } })
   const shown = level === null ? inv : inv.filter((x) => levelOf(x).n === level)
+  const [sort, setSort] = useState<SortKey>('amount')
+  const sorted = [...shown].sort(SORTS[sort])
   const byBucket = BUCKETS.map((b) => { const xs = inv.filter((x) => x.bucket === b); return { b, xs, amount: xs.reduce((s, x) => s + x.amount, 0) } })
   return (
     <div className="stack">
       <div className="tiles">
-        <Tile label="Overdue" value={fmtMoney(total)} foot={`${plural(inv.length, 'invoice')}, highest level first`} onClick={() => list('Overdue invoices', inv)} />
+        <Tile label="Overdue" value={fmtMoney(total)} foot={`${plural(inv.length, 'invoice')} · ${fmtMoney(inv.filter((x) => levelOf(x).n >= 3).reduce((t, x) => t + x.amount, 0))} over 30 days`} onClick={() => list('Overdue invoices', inv)} />
         <Tile label="Needs the CSM" value={csm.length} foot={`${fmtMoney(csm.reduce((s, x) => s + x.amount, 0))} · over 30 days, Finance has asked for help`} danger={csm.length > 0} onClick={() => list('Over 30 days: CSM help needed', csm)} />
         <Tile label="Owed, renewing soon" value={fmtMoney(atRenewal.reduce((s, x) => s + x.amount, 0))} foot={`${plural(atRenewal.length, 'invoice')} · renews in 120 days · ${riskyRenewing} at risk`} onClick={() => list('Overdue and renewing in 120 days', atRenewal)} />
         <Tile label="Owed, at risk, renews later" value={fmtMoney(risky.reduce((s, x) => s + x.amount, 0))} foot={`${plural(risky.length, 'invoice')} · renews after 120 days`} hint="Late payment on an at-risk account often means they are leaving" onClick={() => list('Overdue, at risk, renewal more than 120 days out', risky)} />
       </div>
-      {/* Round 29 (user): one master table. Each invoice sits at one of four collection levels (colour-coded), with who
-          acts and the next step on the row; the separate "Who does what" card is gone. */}
-      <Card title="Overdue invoices" sub={`${plural(shown.length, 'invoice')}${level ? ` at level ${level}` : ''}, highest level first, then largest amount${showAll || shown.length <= 5 ? '' : '; the first 5 shown'}. Click a level to filter; click a row to open the account.`}>
-        <div className="chip-row" role="group" aria-label="Filter by collection level" style={{ display: 'flex', flexWrap: 'wrap', gap: 8, marginBottom: 12 }}>
-          <button type="button" className="chip" aria-pressed={level === null} onClick={() => setLevel(null)}>All · {inv.length}</button>
-          {LEVELS.map((l) => {
-            const xs = inv.filter((x) => x.bucket === l.bucket)
-            return (
-              <button key={l.n} type="button" className={`chip level-chip level-${l.n}`} aria-pressed={level === l.n} onClick={() => setLevel(level === l.n ? null : l.n)}>
-                <span className={`level-dot level-${l.n}`} aria-hidden="true" />
-                Level {l.n} · {l.bucket} · {xs.length} · {fmtMoney(xs.reduce((t, x) => t + x.amount, 0))}
-              </button>
-            )
-          })}
+      {/* Round 31 (user: "bad UI/UX"; ui-ux-pro-max table and colour rules, Vitally's actionable watchlist): an aging
+          bar sized by dollars replaces the chips and dividers; each section names its owner and the playbook once. Rows
+          say what is specific to that invoice: days late, why it matters, the next step. */}
+      <Card title="Overdue invoices" sub={`${plural(shown.length, 'invoice')}${level ? ` at level ${level}` : ''} (${fmtMoney(shown.reduce((t, x) => t + x.amount, 0))}), ${SORT_LABEL[sort].toLowerCase()}. Click a section of the bar to show one level; click a row to open the account.`}>
+        <div className="aging">
+          <div className="aging-bar" role="group" aria-label="Overdue amount by collection level; choose one to filter">
+            {LEVELS.map((l) => {
+              const xs = inv.filter((x) => x.bucket === l.bucket)
+              const amt = xs.reduce((t, x) => t + x.amount, 0)
+              return (
+                <button key={l.n} type="button" className={`aging-seg level-${l.n}`} aria-pressed={level === l.n}
+                  style={{ flexGrow: Math.max(amt, total * 0.04) }}
+                  aria-label={`Level ${l.n}, ${l.bucket}: ${fmtMoney(amt)}, ${plural(xs.length, 'invoice')}`}
+                  onClick={() => setLevel(level === l.n ? null : l.n)} />
+              )
+            })}
+          </div>
+          <div className="aging-legend">
+            {LEVELS.map((l) => {
+              const xs = inv.filter((x) => x.bucket === l.bucket)
+              return (
+                <button key={l.n} type="button" className="aging-key" aria-pressed={level === l.n} onClick={() => setLevel(level === l.n ? null : l.n)}>
+                  <span className="aging-key-head"><span className={`level-dot level-${l.n}`} aria-hidden="true" /> Level {l.n} · {l.bucket}</span>
+                  <span className="aging-key-num num">{fmtMoney(xs.reduce((t, x) => t + x.amount, 0))} <span className="muted">· {plural(xs.length, 'invoice')}</span></span>
+                  <span className="aging-key-step"><strong>{l.who}:</strong> {l.todo}</span>
+                </button>
+              )
+            })}
+          </div>
+          {level !== null && <button type="button" className="link-btn" onClick={() => setLevel(null)}>Show all levels</button>}
         </div>
+
+        <div className="aging-sort">
+          <Segmented<SortKey> label="Sort by" value={sort} onChange={setSort} options={(Object.keys(SORT_LABEL) as SortKey[]).map((k) => ({ value: k, label: SORT_LABEL[k] }))} />
+        </div>
+
         {shown.length === 0 ? <div className="empty">No overdue invoices for this filter.</div> : (
           <div className="table-wrap">
-            <table className="data">
-              <thead><tr><th>Account</th><th className="right">Amount</th><th>Level</th><th>Next step</th><th>Flags</th></tr></thead>
+            <table className="data inv-table">
+              <thead><tr><th>Account</th><th className="right">Amount</th><th>Days late</th><th>Why it matters</th><th>Next step</th></tr></thead>
               <tbody>
-                {(showAll ? shown : shown.slice(0, 5)).map((x, i, arr) => {
+                {(showAll ? sorted : sorted.slice(0, 10)).map((x) => {
                   const l = levelOf(x)
-                  // Round 31 (usability judge): a divider at each level, so a small level-4 invoice above a large
-                  // level-3 one reads as intended.
-                  const newLevel = level === null && (i === 0 || levelOf(arr[i - 1]).n !== l.n)
-                  const n = shown.filter((y) => levelOf(y).n === l.n)
+                  const step = nextStep(x)
+                  const renew = x.account.renewalDay !== null && x.account.renewalDay <= M.RENEWAL_WINDOW
+                  const risk = M.isAtRisk(x.account)
                   return (
-                    <Fragment key={x.account.id}>
-                    {newLevel && (
-                      <tr className="group-row"><td colSpan={5}><span className={`level-dot level-${l.n}`} aria-hidden="true" /> Level {l.n} · {l.bucket} · {plural(n.length, 'invoice')} · {fmtMoney(n.reduce((t, y) => t + y.amount, 0))}</td></tr>
-                    )}
-                    <tr className="clickable" onClick={() => openAccount(x.account.id, invCtx(x))}>
-                      <td><button type="button" className="row-link acct-name" aria-label={`Open ${x.account.name}, invoice ${x.number}`} onClick={(e) => { e.stopPropagation(); openAccount(x.account.id, invCtx(x)) }}>{x.account.name}</button><div className="acct-sub" title={`Finance owner: ${x.owner}`}>{x.number} · {x.billing} · {x.account.csm}</div></td>
-                      <td className="right num">{fmtMoney(x.amount)}</td>
-                      <td><Pill tone={l.tone} dot={false}>Level {l.n} · {plural(x.daysPastDue, 'day')}</Pill></td>
-                      <td className="small"><strong className="who-tag">{l.who}</strong> {l.todo}</td>
-                      <td className="small">
-                        {x.account.renewalDay !== null && x.account.renewalDay <= M.RENEWAL_WINDOW && <Pill tone="warning" dot={false}>Renews {fmtRelDays(x.account.renewalDay)}</Pill>}
-                        {M.isAtRisk(x.account) && <> <Pill tone="critical" dot={false}>At risk</Pill></>}
+                    <tr key={x.account.id} className="clickable" onClick={() => openAccount(x.account.id, invCtx(x))}>
+                      <td>
+                        <button type="button" className="row-link acct-name" title={`${x.number} · ${x.billing} · Finance: ${x.owner}`} aria-label={`Open ${x.account.name}, invoice ${x.number}, ${x.billing}`} onClick={(e) => { e.stopPropagation(); openAccount(x.account.id, invCtx(x)) }}>{x.account.name}</button>
+                        <div className="acct-sub">{x.account.csm}</div>
                       </td>
+                      <td className="right num inv-amt">{fmtMoney(x.amount)}</td>
+                      <td className="nowrap"><span className={`level-dot level-${l.n}`} aria-hidden="true" /> <span className="num">{plural(x.daysPastDue, 'day')}</span> <span className="muted">· L{l.n}</span></td>
+                      <td className="small">
+                        {renew ? <strong>Renews {fmtRelDays(x.account.renewalDay!)}</strong> : <span className="muted">{x.account.renewalDay !== null ? `Renews ${fmtRelDays(x.account.renewalDay)}` : 'No renewal date'}</span>}
+                        {risk && <> <Pill tone="critical" dot={false}>At risk</Pill></>}
+                      </td>
+                      <td className="small"><strong className="who-tag">{step.who}</strong> {step.what}</td>
                     </tr>
-                    </Fragment>
                   )
                 })}
               </tbody>
             </table>
           </div>
         )}
-        {shown.length > 5 && (
+        {sorted.length > 10 && (
           <button className="link-btn" style={{ marginTop: 8 }} aria-expanded={showAll} onClick={() => setShowAll((v) => !v)}>
-            {showAll ? 'Show the first 5' : `Show all ${shown.length}`}
+            {showAll ? 'Show the first 10' : `Show all ${sorted.length}`}
           </button>
         )}
       </Card>
