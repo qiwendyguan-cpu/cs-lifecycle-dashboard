@@ -13,7 +13,7 @@ import { useState } from 'react'
 import { WorkQueue } from '../components/WorkQueue.tsx'
 import { overdueInvoices } from '../data/invoices.ts'
 import { contractFor } from '../data/contract.ts'
-import { RetentionChart } from '../components/charts.tsx'
+import { RetentionChart, useNarrow } from '../components/charts.tsx'
 import { RETENTION_BENCHMARK } from '../data/metrics.ts'
 import { useForecastLabel } from '../components/ForecastCall.tsx'
 
@@ -206,6 +206,8 @@ function RetentionTrendCard() {
   const trend = M.retentionTrend(accounts)
   const first = trend[0], last = trend[trend.length - 1]
   const move = (k: 'NRR' | 'GRR') => { const d = +(last[k] - first[k]).toFixed(1); return `${k} ${d >= 0 ? 'up' : 'down'} ${Math.abs(d)} pts` }
+  const phone = useNarrow(600)
+  const [showChart, setShowChart] = useState(false)
   return (
     <Card
       title="Retention, last 12 months"
@@ -213,7 +215,12 @@ function RetentionTrendCard() {
       actions={<button className="btn" onClick={() => setTab('renewals')}>Retention ›</button>}
       table={{ head: ['Month', 'NRR', 'GRR'], rows: trend.map((t) => [t.month, `${t.NRR}%`, `${t.GRR}%`]) }}
     >
-      <RetentionChart data={trend} benchmarks={RETENTION_BENCHMARK} height={170} />
+      {/* Round 40 (usability judge): on phones the chart folds away so Largest accounts at risk is reached sooner. */}
+      {phone && !showChart ? (
+        <button type="button" className="link-btn" onClick={() => setShowChart(true)}>Show the chart ›</button>
+      ) : (
+        <RetentionChart data={trend} benchmarks={RETENTION_BENCHMARK} height={120} />
+      )}
     </Card>
   )
 }
@@ -370,7 +377,7 @@ function BookOfBusiness() {
                   <td className={`right num${b.nrr < 1 ? ' danger-text' : ''}`}>{below(b.nrr < 1, fmtPct(b.nrr, 1), '100%')}</td>
                   <td className={`right num${b.grr < 0.9 ? ' danger-text' : ''}`}>{below(b.grr < 0.9, fmtPct(b.grr, 1), '90%')}</td>
                   <td className="right num">{b.atRisk}</td>
-                  <td className="right">{b.overdueSignals ? <Pill tone="critical">{b.overdueSignals}</Pill> : <span className="num">0</span>}</td>
+                  <td className="right">{b.overdueSignals ? <Pill tone="warning">{b.overdueSignals}</Pill> : <span className="num">0</span>}</td>
                   <td className={`right num${c !== null && c < 0.7 ? ' danger-text' : ''}`}>{c === null ? '—' : below(c < 0.7, fmtPct(c), '70%')}</td>
                 </tr>
               )

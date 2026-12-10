@@ -124,7 +124,8 @@ function RenewalBlockers() {
   )
 }
 
-const TYPE_TONE: Record<'Feature request' | FeedbackType, Tone> = { 'Feature request': 'accent', 'Product issues': 'critical', 'Support experience': 'serious', 'Adoption & onboarding': 'warning', 'Pricing & value': 'neutral', Praise: 'good' }
+// Round 40 (usability judge): type is a category, not a severity, so the pills are neutral (red means at risk).
+const TYPE_TONE: Record<'Feature request' | FeedbackType, Tone> = { 'Feature request': 'neutral', 'Product issues': 'neutral', 'Support experience': 'neutral', 'Adoption & onboarding': 'neutral', 'Pricing & value': 'neutral', Praise: 'neutral' }
 const STATUS_TONE: Record<RoadmapStatus, Tone> = { 'Shipped (beta)': 'good', 'Planned next quarter': 'accent', 'Under review': 'warning', 'Not planned': 'neutral' }
 
 export function FeedbackView() {

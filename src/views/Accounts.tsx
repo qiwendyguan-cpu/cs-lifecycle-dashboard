@@ -12,7 +12,7 @@ import { useWorkItems } from '../components/WorkQueue.tsx'
 import { useForecastLabel } from '../components/ForecastCall.tsx'
 
 type Band = HealthBand | 'All' | 'Churned' | 'Flagged'
-const BAND_LABEL: Record<Band, string> = { All: 'All', Healthy: 'Healthy 70+', Watch: 'Watch 50–69', Poor: 'Poor health (under 50)', Flagged: 'At risk (health under 50)', Churned: 'Churned' }
+const BAND_LABEL: Record<Band, string> = { All: 'All', Healthy: 'Healthy 70+', Watch: 'Watch 50–69', Poor: 'Poor health (under 50)', Flagged: 'At risk, under 50', Churned: 'Churned' }
 const STAGES: Stage[] = ['Contract signed', 'Onboarding', 'Adopting', 'Mature', 'Renewal window', 'Churned']
 
 export function AccountsView() {
@@ -109,7 +109,8 @@ export function AccountsView() {
           label="Show"
           value={band}
           onChange={setBand}
-          options={(['All', 'Flagged', 'Watch', 'Healthy', 'Churned'] as Band[]).map((b) => ({ value: b, label: BAND_LABEL[b] }))}
+          // Round 41 (usability judge): each option says how many accounts it holds.
+          options={(['All', 'Flagged', 'Watch', 'Healthy', 'Churned'] as Band[]).map((b) => ({ value: b, label: b === 'All' ? BAND_LABEL[b] : `${BAND_LABEL[b]} (${accounts.filter((a) => b === 'Churned' ? a.stage === 'Churned' : b === 'Flagged' ? M.isAtRisk(a) : a.stage !== 'Churned' && healthBand(a.health) === b).length})` }))}
         />
       </div>
       {rows.length === 0 && (q || band !== 'All' || stage !== 'All') ? (

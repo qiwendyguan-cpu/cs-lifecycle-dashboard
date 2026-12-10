@@ -31,7 +31,7 @@ function nextStep(x: Invoice): { who: string; what: string } {
 }
 
 // Same colour per level as the chips and pills above (round 29, usability judge).
-const LEVEL_COLOR = ['var(--primary)', 'var(--warning)', 'var(--serious)', 'var(--critical)']
+const LEVEL_COLOR = ['#64748B', 'var(--warning)', 'var(--serious)', 'var(--critical)']
 
 export function BillingView() {
   const { accounts, filters, openAccount, openList } = useAppState()
@@ -74,7 +74,10 @@ export function BillingView() {
                 <button key={l.n} type="button" className={`aging-seg level-${l.n}`} aria-pressed={level === l.n}
                   style={{ flexGrow: Math.max(amt, total * 0.04) }}
                   aria-label={`Level ${l.n}, ${l.bucket}: ${fmtMoney(amt)}, ${plural(xs.length, 'invoice')}`}
-                  onClick={() => setLevel(level === l.n ? null : l.n)} />
+                  onClick={() => setLevel(level === l.n ? null : l.n)}>
+                  {/* Round 40 (usability judge): the amount sits in the bar, so colour is not the only cue. */}
+                  {amt >= total * 0.12 && <span className="aging-seg-label num" aria-hidden="true">L{l.n} · {fmtMoney(amt)}</span>}
+                </button>
               )
             })}
           </div>

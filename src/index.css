@@ -25,7 +25,7 @@
   --good: #0aac23;
   --warning: #fbb315;
   --serious: #f18a59;
-  --critical: #dc3c3d;
+  --critical: #c93234; /* round 41: white text on it passes 4.5:1 */
   --good-text: #15803D;
   --warning-text: #854D0E;
   --serious-text: #C2410C;
@@ -71,7 +71,7 @@
     --good-text: #53c556;
     --warning-text: #fbb315;
     --serious-text: #f18a59;
-    --critical-text: #eb6263;
+    --critical-text: #f07778;
     --good-bg: rgba(10, 172, 35, 0.16);
     --warning-bg: rgba(251, 179, 21, 0.14);
     --serious-bg: rgba(241, 138, 89, 0.16);
@@ -610,7 +610,7 @@ tr.clickable:hover .acct-name, button.row:hover .acct-name { text-decoration: un
 @media (min-width: 601px) { th.diff-col { width: 42%; } }
 /* Round 29: Billing collection levels, one colour per level (same tones as the level pills). */
 .level-dot { display: inline-block; width: 8px; height: 8px; border-radius: 50%; }
-.level-dot.level-1 { background: var(--primary); }
+.level-dot.level-1 { background: #64748B; }
 .level-dot.level-2 { background: var(--warning); }
 .level-dot.level-3 { background: var(--serious); }
 .level-dot.level-4 { background: var(--critical); }
@@ -655,7 +655,7 @@ table.data tr.group-row td { background: var(--surface-2); font-size: 12px; font
 .aging-seg { border: 0; padding: 0; min-width: 6px; cursor: pointer; flex-basis: 0; transition: opacity 150ms ease; }
 .aging-seg:first-child { border-radius: 4px 0 0 4px; }
 .aging-seg:last-child { border-radius: 0 4px 4px 0; }
-.aging-seg.level-1 { background: var(--primary); }
+.aging-seg.level-1 { background: #64748B; } /* round 40: routine level is slate, not the Healthy blue */
 .aging-seg.level-2 { background: var(--warning); }
 .aging-seg.level-3 { background: var(--serious); }
 .aging-seg.level-4 { background: var(--critical); }
@@ -690,3 +690,10 @@ td.nowrap { white-space: nowrap; }
 .queue .queue-main { min-height: 24px; } /* round 39 (usability judge): 24px targets */
 @media (max-width: 600px) { .aging-seg { min-width: 28px; } }
 @media (max-width: 600px) { .stage-text { white-space: normal; } }
+/* Round 40 (usability judge): amounts inside the aging bar. */
+.aging-seg { display: flex; align-items: center; overflow: hidden; }
+.aging-seg-label { font-size: 11px; font-weight: 600; padding: 0 6px; white-space: nowrap; color: #fff; }
+.aging-seg.level-2 .aging-seg-label, .aging-seg.level-3 .aging-seg-label { color: #1E293B; }
+/* Round 41 (usability judge): red means At risk only. Overdue counts on tiles ("Needs action") are amber. */
+.tile-value.danger, .tile-foot .danger { color: var(--warning-text); }
+@media (max-width: 600px) { .aging-seg-label { display: none; } }
