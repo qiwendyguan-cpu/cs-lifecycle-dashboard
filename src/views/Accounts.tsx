@@ -50,7 +50,7 @@ export function AccountsView() {
   const note = (a: Account) => {
     if (a.stage === 'Churned') return `Churned: ${a.churnReason ?? 'reason not recorded'}`
     const c = openByAccount.get(a.id)
-    return [a.industry, a.forecast ? `forecast ${forecastLabel(a)!.toLowerCase()}` : null, c?.open ? plural(c.open, 'signal') + ' unanswered' : null, c?.working ? `${c.working} under way` : null].filter(Boolean).join(' · ')
+    return [a.industry, a.forecast ? `call: ${forecastLabel(a)}` : null, c?.open ? plural(c.open, 'signal') + ' unanswered' : null, c?.working ? `${c.working} under way` : null].filter(Boolean).join(' · ')
   }
 
   const live = M.activeAccounts(accounts)

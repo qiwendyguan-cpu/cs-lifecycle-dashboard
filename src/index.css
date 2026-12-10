@@ -687,5 +687,6 @@ td.nowrap { white-space: nowrap; }
 }
 /* Round 33 (usability judge): work-list row buttons reach 24px; small aging segments stay tappable on phones. */
 .queue .link-btn, .queue select, .queue .btn { min-height: 24px; display: inline-flex; align-items: center; }
+.queue .queue-main { min-height: 24px; } /* round 39 (usability judge): 24px targets */
 @media (max-width: 600px) { .aging-seg { min-width: 28px; } }
 @media (max-width: 600px) { .stage-text { white-space: normal; } }

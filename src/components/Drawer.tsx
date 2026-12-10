@@ -13,7 +13,7 @@ import { SignalPlaybook, usePlayedSignals } from './Playbook.tsx'
 import { Relationships } from './Relationships.tsx'
 import { NextStepField } from './NextStep.tsx'
 import { HealthWhy } from './HealthWhy.tsx'
-import { BarList, Pill, forecastTone, healthTone } from './ui.tsx'
+import { BarList, Pill, healthTone } from './ui.tsx'
 import { useForecastCalls } from './ForecastCall.tsx'
 import { FORECAST_ORDER } from '../data/forecastCall.ts'
 import { SuccessPlanSection } from './SuccessPlan.tsx'
@@ -105,7 +105,7 @@ function AccountHeader({ a }: { a: Account }) {
       <div style={{ display: 'flex', gap: 6, marginTop: 8, flexWrap: 'wrap' }}>
         <StatusPill a={a} />
         <Pill tone="neutral">{a.stage}</Pill>
-        {a.forecast && <Pill tone={forecastTone(a.forecast)}>Forecast: {a.forecast}{a.forecastReason ? ` · ${a.forecastReason}` : ''}</Pill>}
+        {a.forecast && <span className="chip chip-static">call: {a.forecast}{a.forecastReason ? ` · ${a.forecastReason}` : ''}</span>}
         {a.partialData && <Pill tone="warning">Partial data</Pill>}
       </div>
       {a.renewsByContract && (

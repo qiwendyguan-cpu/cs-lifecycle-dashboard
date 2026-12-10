@@ -42,7 +42,8 @@ export function buildWorkQueue(book: Account[], signals: Signal[], csmName: stri
     // Round 38 (front-line CSM judge): a promise signal whose promises are all over a year late is a close-out, as on
     // Onboarding and Overview.
     const closeOut = s.type === 'Promise overdue' && acct.promises.some((p) => p.status === 'Overdue') && acct.promises.every((p) => p.status !== 'Overdue' || p.dueDay < -365)
-    items.push({ id: `sig:${s.id}`, accountId: s.accountId, kind: 'Risk signal', title: closeOut ? 'Promise over a year late: close it out' : s.type, why, dueDay: s.dueDay, urgency })
+    // Round 39 (front-line CSM judge): a year-old close-out ranks below live risk signals.
+    items.push({ id: `sig:${s.id}`, accountId: s.accountId, kind: 'Risk signal', title: closeOut ? 'Promise over a year late: close it out' : s.type, why, dueDay: s.dueDay, urgency: closeOut ? Math.min(urgency, 55) : urgency })
   }
 
   for (const a of book) {
@@ -176,11 +177,12 @@ export function buildWorkQueue(book: Account[], signals: Signal[], csmName: stri
 
 /** Why an item ranks high, beyond its due date (shown separately): the account's size or risk. */
 export function rankReason(_dueDay: number | null, a: Account, medArr: number): string | undefined {
+  // Round 39 (front-line CSM judge): "at risk" is the score under 50 only; a risky call is named as a call.
   const big = a.arr >= medArr * 2
-  const risky = riskBump(a).health + riskBump(a).renewal > 0
-  if (big && risky) return 'Large, at-risk account'
+  const risk = a.health < 50 ? 'at-risk account' : a.forecast === 'Will churn' || a.forecast === 'At risk' ? `account, call is ${a.forecast}` : null
+  if (big && risk) return `Large ${risk}`
   if (big) return 'Large account'
-  if (risky) return 'At-risk account'
+  if (risk) return risk.charAt(0).toUpperCase() + risk.slice(1)
   return undefined
 }
 

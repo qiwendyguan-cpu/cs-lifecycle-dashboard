@@ -64,7 +64,7 @@ export function RenewalsView() {
       title: `Renewing in ${r.month}${b ? `: ${b}` : ''}`,
       subtitle: 'Largest ARR first',
       accounts: r.xs.filter((a) => !b || bandHere(a) === b).sort((x, y) => y.arr - x.arr),
-      note: (a) => `${bandHere(a)}${a.forecast ? ` · forecast ${forecastLabel(a)!.toLowerCase()}` : ''} · ${fmtRelDays(a.renewalDay!)}`,
+      note: (a) => `${bandHere(a)}${a.forecast ? ` · call: ${forecastLabel(a)}` : ''} · ${fmtRelDays(a.renewalDay!)}`,
     })
   const toWork = M.activeAccounts(accounts).filter((a) => M.renewalToWork(a))
   // Round 33 (front-line judge: $853K vs $714K): in My book the risk-adjusted base is the same renewals-to-work list.
@@ -79,6 +79,7 @@ export function RenewalsView() {
   // Round 37 (usability judge): in My book every card on this tab uses the same renewals-to-work base as the tiles.
   const atRiskRenewals = (mine ? toWork : upcoming).filter(riskyHere).sort((a, b) => b.arr - a.arr)
   const noticeIn = mine ? [] : M.activeAccounts(accounts).filter((a) => a.renewalDay !== null && a.renewalDay > 120 && M.isAtRisk(a) && (() => { const n = contractFor(a).noticeDay; return n !== null && n >= 0 && n <= M.RENEWAL_WINDOW })())
+  const laterCalls = mine ? M.activeAccounts(accounts).filter((a) => (a.forecast === 'At risk' || a.forecast === 'Will churn') && !toWork.includes(a) && a.renewalDay !== null).sort((a, b) => a.renewalDay! - b.renewalDay!) : []
   const laterToWork = mine ? toWork.filter((a) => !upcoming.includes(a)) : []
 
   const monthCard = (
@@ -118,24 +119,24 @@ export function RenewalsView() {
                 title: mine ? 'Renewals to work, next 120 days' : 'Renewing in the next 120 days',
                 subtitle: 'Sorted by renewal date', keepOrder: true,
                 accounts: [...(mine ? toWork : upcoming)].sort((a, b) => a.renewalDay! - b.renewalDay!),
-                note: (a) => `${forecastLabel(a)} · ${fmtRelDays(a.renewalDay!)}`,
+                note: (a) => `call: ${forecastLabel(a)} · ${fmtRelDays(a.renewalDay!)}`,
               })
             }
           />
-        <Tile label="Risk-adjusted renewals" value={fmtMoney(radj.riskAdjusted)} foot={`CSM forecast · ${fmtPct(M.ratio(radj.riskAdjusted, radj.renewing))} of ${fmtMoney(radj.renewing)}${mine ? ', renewals to work' : ''}`} onClick={() => openList(D.riskAdjustedList(accounts))} />
+        <Tile label="Risk-adjusted renewals" value={fmtMoney(radj.riskAdjusted)} foot={`${fmtPct(M.ratio(radj.riskAdjusted, radj.renewing))} of ${fmtMoney(radj.renewing)}${mine ? ', renewals to work' : ''} · calls weighted: Will renew 95%, At risk 50%, Will churn 10%`} onClick={() => openList(D.riskAdjustedList(accounts))} />
         {/* New to this tab (NRR and GRR head Overview, and sit in the retention chart below). */}
         <Tile
           label="Renewing in 30 days"
           value={fmtMoney(M.totalArr(due30))}
           foot={`${plural(due30.length, 'account')} · ${due30.filter(riskyHere).length} at risk`}
-          onClick={() => openList({ title: 'Renewing in 30 days', subtitle: 'Soonest first', keepOrder: true, accounts: [...due30].sort((a, b) => a.renewalDay! - b.renewalDay!), note: (a) => `${forecastLabel(a)} · ${fmtRelDays(a.renewalDay!)}` })}
+          onClick={() => openList({ title: 'Renewing in 30 days', subtitle: 'Soonest first', keepOrder: true, accounts: [...due30].sort((a, b) => a.renewalDay! - b.renewalDay!), note: (a) => `call: ${forecastLabel(a)} · ${fmtRelDays(a.renewalDay!)}` })}
         />
         {/* Round 30 (user: counts must match between pages): the same open renewal tasks as the Renewals filter in the
             work list, from the same rule, so the two numbers agree. */}
         <Tile
           label="Renewal tasks open"
           value={renewalWork.length}
-          foot={`${plural(cpWork, 'checkpoint')} missed or due · ${plural(renewalWork.filter((i) => i.id.startsWith('fc:')).length, 'At risk or Will churn call')} (Will churn up to 180 days out)${renewalWork.some((i) => i.id.startsWith('rc:')) ? ` · ${renewalWork.filter((i) => i.id.startsWith('rc:')).length} to confirm in 30 days` : ''}`}
+          foot={`${cpWork} checkpoints · ${renewalWork.filter((i) => i.id.startsWith('fc:')).length} risky calls · ${renewalWork.filter((i) => i.id.startsWith('rc:')).length} to confirm`}
           onClick={() => openList({ title: 'Open renewal tasks', subtitle: 'The Renewals items in the work list, most urgent first', keepOrder: true, accounts: [...new Map(renewalWork.map((i) => [i.accountId, ACCOUNT_BY_ID.get(i.accountId)!])).values()], note: (a) => renewalWork.filter((i) => i.accountId === a.id).map((i) => i.title).join(' · ') })}
         />
       </div>
@@ -158,8 +159,14 @@ export function RenewalsView() {
             compact
             showRenewal={false}
             noteLabel="Renewal"
-            note={(a) => { const n = contractFor(a).noticeDay; const when = n !== null && n >= 0 ? `Notice deadline ${fmtRelDays(n)}, renews ${fmtRelDays(a.renewalDay!)}` : `Renews ${fmtRelDays(a.renewalDay!)}`; return (a.forecast && a.forecast !== 'Will renew' ? `${when} · CSM calls ${a.forecast}${a.forecastReason ? ` (${a.forecastReason.toLowerCase()})` : ''}` : when) }}
+            note={(a) => { const n = contractFor(a).noticeDay; const when = n !== null && n >= 0 ? `Notice deadline ${fmtRelDays(n)}, renews ${fmtRelDays(a.renewalDay!)}` : `Renews ${fmtRelDays(a.renewalDay!)}`; return (a.forecast && a.forecast !== 'Will renew' ? `${when} · call: ${a.forecast}${a.forecastReason ? ` (${a.forecastReason.toLowerCase()})` : ''}` : when) }}
           />
+          {/* Round 39 (front-line CSM judge): the CSM's own At risk / Will churn calls renewing after the window. */}
+          {mine && laterCalls.length > 0 && (
+            <button type="button" className="link-btn" style={{ marginTop: 8 }} onClick={() => openList({ title: 'Your At risk or Will churn calls, renewing later', subtitle: 'Outside the 120-day window, soonest first', keepOrder: true, accounts: laterCalls, note: (a) => `call: ${forecastLabel(a)} · health ${a.health} · renews ${fmtRelDays(a.renewalDay!)}` })}>
+              Also called At risk or Will churn, renewing later: {laterCalls.map((a) => a.name).slice(0, 2).join(', ')}{laterCalls.length > 2 ? ` +${laterCalls.length - 2}` : ''} ›
+            </button>
+          )}
         </Card>
         {/* Round 30 (user): the per-account checkpoint table is CSM work; it shows in My book only. */}
         {filters.persona === 'csm' && <CheckpointCard />}

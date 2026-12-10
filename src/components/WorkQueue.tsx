@@ -330,7 +330,7 @@ export function WorkQueue({ csmName }: { csmName?: string }) {
     <Card
       title={team ? 'Most urgent this week' : "Today's work"}
       // The subtitle follows the type filter (UX judge, round 22: "Handoffs 0" still said "8 items overdue").
-      sub={filter !== 'All' ? `${plural(rows.length, 'item')} of this type, ${rows.filter((i) => i.dueDay !== null && i.dueDay < 0).length} overdue.` : team ? `Top ${Math.min(top, leads.length)} of ${plural(new Set(leads.map((i) => i.accountId)).size, 'account')} needing action, ${overdue} of ${open.length} open items overdue${overdueSplit}.${skipped ? ` ${plural(skipped, 'account')} in the table above ${skipped === 1 ? 'is' : 'are'} left out.` : ''}` : `${plural(open.length, 'item')} across ${plural(new Set(open.map((i) => i.accountId)).size, 'account')}, highest priority first; ${plural(overdue, 'overdue item')}${overdueSplit}.`}
+      sub={filter !== 'All' ? `${plural(rows.length, 'item')} of this type, ${rows.filter((i) => i.dueDay !== null && i.dueDay < 0).length} overdue.` : team ? `Top ${Math.min(top, leads.length)} of ${plural(new Set(leads.map((i) => i.accountId)).size, 'account')} needing action, ${overdueSignals} risk signals and ${plural(overdue - overdueSignals, 'other task')} past due, of ${open.length} open items.${skipped ? ` ${plural(skipped, 'account')} in the table above ${skipped === 1 ? 'is' : 'are'} left out.` : ''}` : `${plural(open.length, 'item')} across ${plural(new Set(open.map((i) => i.accountId)).size, 'account')}, highest priority first; ${plural(overdue, 'overdue item')}${overdueSplit}.`}
       actions={
         <Select<Filter>
           label="Show work of type"

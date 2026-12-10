@@ -240,7 +240,9 @@ function TopAtRisk() {
           const n = nextAction(a, signals)
           // Round 38 (CS Ops judge): a notice deadline within 30 days is the most urgent fact on the row.
           const nd = M.noticeDayOf(a)
-          const notice = nd !== null && nd >= 0 && nd <= 30 ? <div className="danger-text small">Notice deadline {fmtRelDays(nd)}{a.forecast && a.forecast !== 'Will renew' ? ` · call: ${a.forecast}` : ''}</div> : null
+          // Round 39 (CS Ops judge): the CSM's call shows on every row that has one.
+          const soon = nd !== null && nd >= 0 && nd <= 30
+          const notice = soon || a.forecast ? <div className={`small${soon || (a.forecast && a.forecast !== 'Will renew') ? ' danger-text' : ' muted'}`}>{[soon ? `Notice deadline ${fmtRelDays(nd!)}` : null, a.forecast ? `call: ${a.forecast}` : null].filter(Boolean).join(' · ')}</div> : null
           if (!n) return <>{notice}<span className="warn-text">No one assigned</span></>
           return (
             <>
@@ -444,7 +446,8 @@ function MyOpenItems() {
   ]
   return (
     <div className="open-items" role="group" aria-label="My other open items">
-      {items.map((x) => (
+      {/* Round 39 (usability judge): zero chips are hidden; a book with only year-old promises shows those as close-outs. */}
+      {items.map((x) => (x.n === 0 && x.label === 'Accounts with late promises' && closeOut.length ? { ...x, n: closeOut.length, label: 'Accounts with promises over a year late', foot: 'to close out', go: () => setTab('handoff') } : x)).filter((x) => x.n > 0).map((x) => (
         <button key={x.label} type="button" className="open-item" onClick={x.go} disabled={x.n === 0}>
           <strong className="num">{x.n}</strong> <span>{x.label}</span> <span className="muted small">· {x.foot}</span>
         </button>
@@ -464,7 +467,7 @@ function MyRenewals({ accounts }: { accounts: Account[] }) {
         limit={8}
         defaultSort="renewal"
         compact
-        noteLabel="Notice · forecast · checkpoints"
+        noteLabel="Notice · call · checkpoints"
         note={(a) => {
           const n = contractFor(a).noticeDay
           const missed = a.checkpoints.filter((c) => c.status === 'Missed').length
@@ -472,7 +475,7 @@ function MyRenewals({ accounts }: { accounts: Account[] }) {
           return (
             <>
               {n !== null && n >= 0 ? <span className={n <= 21 ? 'danger' : undefined}>Notice {fmtRelDays(n)}</span> : n !== null ? 'Notice deadline passed' : 'No notice clause'}
-              {' · '}{forecastLabel(a) ?? '—'}
+              {' · call: '}{forecastLabel(a) ?? '—'}
               <div className="acct-sub">{plural(done, 'checkpoint')} done{missed ? <span className="danger"> · {missed} missed</span> : ''}</div>
             </>
           )

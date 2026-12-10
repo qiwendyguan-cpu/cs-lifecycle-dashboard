@@ -44,7 +44,7 @@ export function Legend({ items }: { items: { label: string; color: string; shape
 const BANDS = [
   { key: 'Healthy', color: 'var(--good)', label: 'Healthy (70+)' },
   { key: 'Watch', color: 'var(--warning)', label: 'Watch (50–69)' },
-  { key: 'Poor', color: 'var(--critical)', label: 'Poor (under 50)' },
+  { key: 'Poor', color: 'var(--critical)', label: 'At risk (under 50)' },
 ] as const
 
 /** Weekly count of accounts in each health band (stacked). */

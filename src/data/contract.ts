@@ -65,14 +65,14 @@ export function contractFor(a: Account): Contract {
   const bought = ADDONS.filter((m) => (m.feature !== null && a.features[m.feature]) || r() < 0.12 + big * 0.5)
   let shares = bought.map((m) => m.share)
   const total = shares.reduce((s, x) => s + x, 0)
-  if (total > 0.55) shares = shares.map((x) => (x * 0.55) / total) // the platform licence is always the bulk
+  if (total > 0.55) shares = shares.map((x) => (x * 0.55) / total) // the platform license is always the bulk
   const addonItems: LineItem[] = bought.map((m, i) => ({
     name: m.name,
     amount: round100(a.arr * shares[i]),
     used: m.feature === null ? null : a.features[m.feature],
   }))
   const platform = a.arr - addonItems.reduce((s, x) => s + x.amount, 0)
-  const items: LineItem[] = [{ name: `Platform licence, ${a.seats} seats`, amount: platform, used: null }, ...addonItems]
+  const items: LineItem[] = [{ name: `Platform license, ${a.seats} seats`, amount: platform, used: null }, ...addonItems]
 
   const termDays = Math.round(a.termMonths * DAYS_PER_MONTH)
   const endDay = a.renewalDay

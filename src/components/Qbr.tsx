@@ -33,7 +33,7 @@ function brief(a: Account, signals: Signal[], nextStep?: string) {
   const caveat = strongest.k === 'promises' && a.promises.length === 0 ? ', a neutral default since no promises were tracked' : strongest.k === 'promises' && overdue.length ? `, though ${overdue.length === 1 ? 'one promise is' : `${overdue.length} promises are`} still overdue` : ''
   const asks = requestsFor(a).map((r) => ({ ...r, def: REQUESTS.find((d) => d.id === r.requestId)! }))
   const state = [
-    `ARR ${fmtMoney(a.arr)} · ${a.seats} seats · renews ${a.renewalDay !== null ? `${fmtDate(a.renewalDay)} (${fmtRelDays(a.renewalDay)})` : '—'}${a.forecast ? ` · forecast ${a.forecast.toLowerCase()}` : ''}`,
+    `ARR ${fmtMoney(a.arr)} · ${a.seats} seats · renews ${a.renewalDay !== null ? `${fmtDate(a.renewalDay)} (${fmtRelDays(a.renewalDay)})` : '—'}${a.forecast ? ` · CSM call: ${a.forecast}` : ''}`,
     `Health ${a.health} (${dHealth >= 0 ? '+' : '−'}${Math.abs(dHealth)} over 13 weeks). Strongest: ${HEALTH_PART_LABELS[strongest.k].toLowerCase()} (${strongest.v})${caveat}. Weakest: ${HEALTH_PART_LABELS[parts[0].k].toLowerCase()} (${parts[0].v}).`,
     open.length ? `${open.length} open risk signal${open.length > 1 ? 's' : ''}: ${[...new Set(open.map((s) => s.type))].join(', ').toLowerCase()}.` : 'No open risk signals.',
     ...(lastSaid ? [`Latest survey: NPS ${lastSaid.score} from ${lastSaid.who} (${fmtRelDays(lastSaid.day)}): “${lastSaid.comment}”`] : []),

@@ -85,10 +85,10 @@ export function HealthView() {
           onClick={() => openList({ title: 'Poor health', subtitle: 'Health score under 50', accounts: atRisk, note: (a) => `Weakest: ${weakestPart(a)}` })}
         />
         <Tile
-          label="Newly poor"
+          label="Newly at risk"
           value={fmtMoney(M.totalArr(newlyRed))}
           foot={`${plural(newlyRed.length, 'account')} crossed under 50 in 4 weeks`}
-          onClick={() => openList({ title: 'Newly poor health', subtitle: 'Were 50 or above 4 weeks ago, under 50 now', accounts: newlyRed, note: moveNote })}
+          onClick={() => openList({ title: 'Newly at risk (health under 50)', subtitle: 'Were 50 or above 4 weeks ago, under 50 now', accounts: newlyRed, note: moveNote })}
         />
       </div>
 
