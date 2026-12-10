@@ -1,7 +1,7 @@
 // Renewals (SPEC §9, §11): are we keeping revenue, what is coming up, are the renewal
 // checkpoints happening on time, and why do customers leave?
 import { useState } from 'react'
-import { healthBand, monthStartDay, type Account, type Checkpoint, type Forecast } from '../data/generate.ts'
+import { healthBand, monthStartDay, type Account, type Checkpoint } from '../data/generate.ts'
 import * as M from '../data/metrics.ts'
 import * as D from '../data/drill.ts'
 import { useAppState } from '../state.tsx'
@@ -11,93 +11,21 @@ import { RetentionChart, StackedBars } from '../components/charts.tsx'
 import { AccountTable } from '../components/AccountTable.tsx'
 import { ForecastCallCard } from '../components/ForecastCall.tsx'
 import { CoverageModelCard, RetentionCutsCard } from '../components/ScaledCs.tsx'
-import { NOTICE_DAYS, contractFor } from '../data/contract.ts'
+import { contractFor } from '../data/contract.ts'
 
-/** Notice deadlines (RUBRIC C6): the last day a customer can say no reaches past the 120-day renewal
- *  window, so a renewal can be decided before it shows up in the window. */
-function NoticeCard() {
-  const { accounts } = useAppState()
-  const xs = M.activeAccounts(accounts)
-    .filter((a) => { const n = contractFor(a).noticeDay; return n !== null && n >= 0 && n <= 90 })
-    // Round 28b fix: at-risk accounts first (the ones to act on), then soonest deadline.
-    .sort((a, b) => Number(M.isAtRisk(b)) - Number(M.isAtRisk(a)) || contractFor(a).noticeDay! - contractFor(b).noticeDay!)
-  const risky = xs.filter((a) => a.forecast === 'At risk' || a.forecast === 'Churn expected')
-  const beyond = xs.filter((a) => a.renewalDay! > M.RENEWAL_WINDOW)
-  return (
-    <Card
-      title="Notice deadlines in the next 90 days"
-      sub={`Contracts that renew automatically: the customer can give notice up to ${NOTICE_DAYS} days before renewal, so this list covers renewals 60–150 days out, a different window from the ${M.RENEWAL_WINDOW}-day renewal tiles. ${plural(xs.length, 'account')}, ${fmtMoney(M.totalArr(xs))}; ${beyond.length} renew after the ${M.RENEWAL_WINDOW}-day window, and ${risky.length} are at risk or expected to churn. At-risk accounts first, then soonest.`}
-    >
-      <AccountTable
-        accounts={xs}
-        limit={8}
-        compact
-        defaultSort="given"
-        noteLabel="Notice deadline"
-        note={(a) => { const c = contractFor(a); return `${fmtRelDays(c.noticeDay!)} · renews ${fmtRelDays(a.renewalDay!)} unless they give notice${a.forecast ? ` · ${a.forecast.toLowerCase()}` : ''}` }}
-      />
-    </Card>
-  )
-}
 
 type Band = 'At risk' | 'Watch' | 'Healthy'
-const BAND_TONE: Record<Band, Tone> = { 'At risk': 'critical', Watch: 'warning', Healthy: 'good' }
+// Round 29 (user): renewals by month are stacked by health band, not by forecast.
+const BANDS: { key: Band; color: string }[] = [
+  { key: 'At risk', color: 'var(--critical)' },
+  { key: 'Watch', color: 'var(--warning)' },
+  { key: 'Healthy', color: 'var(--good)' },
+]
 /** At risk uses the same rule as the ARR at risk tile; Watch is health 50–69; the rest are healthy. */
 const bandOf = (a: Account): Band => (M.isAtRisk(a) ? 'At risk' : healthBand(a.health) === 'Watch' ? 'Watch' : 'Healthy')
 
-/** Renewals filterable by person: one CSM's (or the whole team's) renewals in the next 30 days, by band.
- *  Same 30-day window as the "Renewing in 30 days" tile, so the two always agree. */
-function ThisMonthCard() {
-  const { accounts, filters, openList } = useAppState()
-  const xs = M.activeAccounts(accounts)
-    .filter((a) => a.renewalDay !== null && a.renewalDay >= 0 && a.renewalDay <= 30)
-    .sort((a, b) => a.renewalDay! - b.renewalDay!)
-  // The subtitle names every filter in force (the global CSM, segment and region filters).
-  const scope = [filters.segment !== 'All' ? filters.segment : null, filters.region !== 'All' ? filters.region : null].filter(Boolean).join(', ')
-  const who = `${filters.csm === 'All' ? 'the team' : filters.csm}${scope ? ` (${scope})` : ''}`
-  const bands: Band[] = ['At risk', 'Watch', 'Healthy']
-  return (
-    <Card
-      title="Next 30 days: renewals by group"
-      sub={`Renewing in the next 30 days for ${who}: ${plural(xs.length, 'account')}, ${fmtMoney(M.totalArr(xs))}. At risk = poor health or the system forecast is At risk or Churn expected; Watch = health 50–69 and not already at risk. Click a group to see the accounts.`}
-    >
-      {/* Round 13: groups as chips, not a second row of headline tiles. */}
-      <div className="forecast-cats" role="group" aria-label="Renewals in the next 30 days by group" style={{ marginTop: 0, marginBottom: 10 }}>
-        {bands.map((b) => {
-          const g = xs.filter((a) => bandOf(a) === b)
-          return (
-            <button
-              type="button"
-              className="chip"
-              key={b}
-              onClick={() => openList({ title: `${b}: renewing in 30 days`, subtitle: `${who === 'the team' ? 'Whole team' : `${who}'s book`} · soonest first`, keepOrder: true, accounts: g, note: (a) => `${fmtRelDays(a.renewalDay!)} · health ${a.health}${a.forecast ? ` · ${a.forecast.toLowerCase()}` : ''}${filters.csm === 'All' ? ` · ${a.csm}` : ''}` })}
-            >
-              <Pill tone={BAND_TONE[b]} dot={false}>{b}</Pill> {g.length} · {fmtMoney(M.totalArr(g))}
-            </button>
-          )
-        })}
-      </div>
-      {xs.length > 0 && (
-        <AccountTable
-          accounts={xs}
-          limit={10}
-          compact
-          defaultSort="given"
-        />
-      )}
-      {xs.length === 0 && <div className="empty">No renewals in the next 30 days for {who}.</div>}
-    </Card>
-  )
-}
-
 /** Median for private B2B SaaS companies (SaaS Capital, 2025). Sources are listed on the About tab. */
 const BENCHMARK = { NRR: 101, GRR: 91, source: 'SaaS Capital 2025' }
-const FORECASTS: { key: Forecast; color: string }[] = [
-  { key: 'Committed', color: 'var(--good)' },
-  { key: 'Likely', color: 'var(--series-1)' },
-  { key: 'At risk', color: 'var(--serious)' },
-  { key: 'Churn expected', color: 'var(--critical)' },
-]
 const CP_TONE: Record<Checkpoint['status'], Tone> = { Done: 'good', 'Done late': 'warning', Missed: 'critical', 'Due soon': 'accent', Upcoming: 'neutral' }
 const CP_SHORT: Record<Checkpoint['status'], string> = { Done: 'Done', 'Done late': 'Late', Missed: 'Missed', 'Due soon': 'Due', Upcoming: 'Later' }
 const CP_NAME: Record<Checkpoint['t'], string> = { 120: 'Value review', 90: 'Exec sponsor', 60: 'Proposal', 30: 'Signature' }
@@ -108,7 +36,11 @@ export function RenewalsView() {
   const upcoming = M.activeAccounts(accounts).filter((a) => a.renewalDay !== null && a.renewalDay <= 120 && a.forecast)
   const trend = M.retentionTrend(accounts)
   // Account count in each month's label, so the bars show both ARR and how many accounts.
-  const byMonth = M.renewalsByMonth(accounts).map((r) => ({ ...r, label: `${r.month} · ${plural(r.accounts, 'acct')}` }))
+  const byMonth = M.renewalsByMonth(accounts).map((r, i) => {
+    const xs = upcoming.filter((a) => a.renewalDay! >= monthStartDay(24 + i) && a.renewalDay! < monthStartDay(25 + i))
+    const sumBand = (b: Band) => M.totalArr(xs.filter((a) => bandOf(a) === b))
+    return { month: r.month, accounts: r.accounts, label: `${r.month} · ${plural(r.accounts, 'acct')}`, 'At risk': sumBand('At risk'), Watch: sumBand('Watch'), Healthy: sumBand('Healthy') }
+  })
   const due30 = upcoming.filter((a) => a.renewalDay! <= 30)
   const missed = upcoming.filter((a) => a.checkpoints.some((c) => c.status === 'Missed'))
   // Round 28b fix: this list keeps the renewal-window definition Overview uses (same count everywhere). At-risk accounts
@@ -149,14 +81,13 @@ export function RenewalsView() {
         />
       </div>
 
-      <ThisMonthCard />
 
       {/* Who to act on first, above the charts (round 2 panel): at-risk renewals by size, then checkpoints. */}
       <div className="grid grid-2">
         <Card
           title="Largest renewals at risk"
           // The visible first sentence carries the count and the later-renewing accounts; the definition follows.
-          sub={`${plural(atRiskRenewals.length, 'account')} (${fmtMoney(M.totalArr(atRiskRenewals))}) renewing in 120 days and at risk${noticeIn.length ? `, plus ${noticeIn.length} renewing later with a notice deadline within 90 days (${noticeIn.slice(0, 2).map((a) => a.name).join(', ')}${noticeIn.length > 2 ? '…' : ''}), listed under Notice deadlines below` : ''}. At risk means poor health, or the system forecast is At risk or Churn expected, the same rule everywhere.`}
+          sub={`${plural(atRiskRenewals.length, 'account')} (${fmtMoney(M.totalArr(atRiskRenewals))}) renewing in 120 days and at risk${noticeIn.length ? `, plus ${noticeIn.length} renewing later with a notice deadline within 90 days (${noticeIn.slice(0, 2).map((a) => a.name).join(', ')}${noticeIn.length > 2 ? '…' : ''})` : ''}. At risk means poor health, or the system forecast is At risk or Churn expected, the same rule everywhere.`}
         >
           <AccountTable
             accounts={atRiskRenewals}
@@ -172,24 +103,23 @@ export function RenewalsView() {
 
       <ForecastCallCard />
 
-      <NoticeCard />
 
       <Card
         title="Renewals by month"
-        sub="ARR and account count up for renewal in the next 120 days (the renewal window used everywhere), by month and forecast. Click a month to see the accounts."
-        table={{ head: ['Month', 'Accounts', ...FORECASTS.map((f) => f.key)], rows: byMonth.map((r) => [r.month, r.accounts, ...FORECASTS.map((f) => fmtMoney(r[f.key]))]) }}
+        sub="ARR and account count up for renewal in the next 120 days (the renewal window used everywhere), by month and health: At risk (the same rule as everywhere), Watch (health 50–69), Healthy. Click a month to see the accounts."
+        table={{ head: ['Month', 'Accounts', ...BANDS.map((b) => b.key)], rows: byMonth.map((r) => [r.month, r.accounts, ...BANDS.map((b) => fmtMoney(r[b.key]))]) }}
       >
         <StackedBars
           data={byMonth}
           x="label"
-          series={FORECASTS.map((f) => ({ key: f.key, label: f.key, color: f.color }))}
+          series={BANDS.map((b) => ({ key: b.key, label: b.key, color: b.color }))}
           format={fmtMoney}
           onBarClick={(row) => {
             const i = byMonth.findIndex((r) => r.label === row.label)
             openList({
               title: `Renewing in ${row.month}`,
               accounts: upcoming.filter((a) => a.renewalDay! >= monthStartDay(24 + i) && a.renewalDay! < monthStartDay(25 + i)).sort((a, b) => b.arr - a.arr),
-              note: (a) => `${a.forecast} · ${fmtRelDays(a.renewalDay!)}`,
+              note: (a) => `${bandOf(a)}${a.forecast ? ` · forecast ${a.forecast.toLowerCase()}` : ''} · ${fmtRelDays(a.renewalDay!)}`,
             })
           }}
         />

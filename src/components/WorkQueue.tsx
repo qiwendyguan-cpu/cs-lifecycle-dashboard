@@ -237,35 +237,49 @@ export function WorkQueue({ csmName }: { csmName?: string }) {
 
   const renderItem = (i: (typeof rows)[number], n: number, sub = false) => {
     const a = ACCOUNT_BY_ID.get(i.accountId)!
-    const due = dueText(i)
+    // A notice deadline in the reason is a due date too: it shows as the chip on the right, red within three weeks.
+    const nm = !dueText(i) ? /^Notice deadline in (\d+) days(?: \((renews in \d+)\))?,? ?(.*)$/.exec(i.reason ?? '') : null
+    const due = dueText(i) ?? (nm ? { text: `Notice deadline in ${nm[1]} days`, overdue: Number(nm[1]) <= 21 } : null)
+    const restReason = nm ? [nm[2] && `${nm[2]} days`, nm[3]].filter(Boolean).join(', ') : (i.reason ?? i.why)
     const k = groupKey(i)
     const extra = others.get(k) ?? []
     const open = expanded.has(k)
     return (
       <li key={i.id} className={`queue-item${sub ? ' queue-sub' : ''}`}>
         <span className="queue-rank num" aria-hidden="true">{sub ? '' : n + 1}</span>
-        <button className="queue-main" onClick={() => openAccount(a.id)} aria-label={`${i.title}, ${a.name}. Open the account.`}>
-          {/* Round 24 (user: too cluttered): line 1 says what to do where; line 2 is the context, lighter. */}
-          <span className="queue-line">
-            <Pill tone={i.tone}>{i.pill}</Pill>
-            <span className="acct-name">{a.name}</span>
-            <span className="queue-title">{i.title}</span>
-          </span>
-          <span className="acct-sub">
-            {team && `${i.owner} · `}
-            {i.assignedFrom && `Reassigned from ${i.assignedFrom} · `}
-            {fmtMoney(a.arr)} · health {a.health}{i.kind === 'Risk signal' && /Detractor/.test(i.title) && npsSnippet(a) ? ` · ${npsSnippet(a)}` : ''}{i.kind === 'Risk signal' && (i as { stepsTotal?: number }).stepsTotal ? ` · ${(i as { stepsDone?: number }).stepsDone} of ${(i as { stepsTotal?: number }).stepsTotal} playbook steps done` : ''}
-          </span>
-        </button>
+        {/* Round 29 (user: Today's work still cramped): two lines. Line 1 is who and what; line 2 is the type, size and
+            reason, with the detail (NPS comment, playbook progress, priority maths) behind "Why here?". Due and
+            actions sit on the right. */}
+        <div className="queue-body">
+          <button className="queue-main" onClick={() => openAccount(a.id)} aria-label={`${i.title}, ${a.name}. Open the account.`}>
+            <span className="queue-line">
+              <span className="acct-name">{a.name}</span>
+              <span className="queue-title">{i.title}</span>
+            </span>
+          </button>
+          <div className="queue-ctx">
+            <Pill tone={i.tone} dot={false}>{i.pill}</Pill>
+            <span className="acct-sub">
+              {team && `${i.owner} · `}
+              {i.assignedFrom && `from ${i.assignedFrom} · `}
+              {fmtMoney(a.arr)} · health {a.health}
+              {(!dueText(i) && restReason) ? ` · ${restReason}` : ''}
+            </span>
+            <WhyRanked i={i} detail={[
+              i.kind === 'Risk signal' && /Detractor/.test(i.title) ? npsSnippet(a, 120) ?? '' : '',
+              i.kind === 'Risk signal' && (i as { stepsTotal?: number }).stepsTotal ? `Playbook: ${(i as { stepsDone?: number }).stepsDone} of ${(i as { stepsTotal?: number }).stepsTotal} steps done.` : '',
+            ]} />
+            {!sub && extra.length > 0 && (
+              <button type="button" className="link-btn small" aria-expanded={open} onClick={() => toggle(k)}>
+                {open ? 'Hide the others' : `+${extra.length} more for this account`}
+              </button>
+            )}
+          </div>
+        </div>
         <span className="queue-side">
-          <span className="queue-meta">
-            <WhyRanked i={i} />
-            {due ? <span className={`small ${due.overdue ? 'danger' : 'muted'}`}>{due.text}</span> : (i.reason || i.why) && <span className="small muted">{i.reason ?? i.why}</span>}
-            {/* Round 27 (UX and front-line judges): items with no due date showed only "Why here?"; say the reason. */}
-          </span>
+          {due && <Pill tone={due.overdue ? 'critical' : 'neutral'} dot={false}>{due.text}</Pill>}
           <span className="queue-actions">
             <button className="btn" onClick={() => markDone(i, Date.now())} aria-label={`Mark done: ${label(i)}`}>Done</button>
-            {/* One compact menu for the less common actions: snooze for a chosen time, or hand to another CSM. */}
             <select
               className="select select-sm"
               aria-label={`Snooze or reassign: ${label(i)}`}
@@ -289,11 +303,6 @@ export function WorkQueue({ csmName }: { csmName?: string }) {
           </span>
         </span>
         {asking === i.id && outcomeAsk(i)}
-        {!sub && extra.length > 0 && (
-          <button type="button" className="link-btn queue-more" aria-expanded={open} onClick={() => toggle(k)}>
-            {open ? 'Hide' : 'Show'} {plural(extra.length, 'more item')} for {a.name}
-          </button>
-        )}
       </li>
     )
   }
@@ -391,7 +400,7 @@ export function WorkQueue({ csmName }: { csmName?: string }) {
 }
 
 /** "Why is this ranked here?": the priority split into its parts, on demand. */
-function WhyRanked({ i }: { i: TeamItem }) {
+function WhyRanked({ i, detail = [] }: { i: TeamItem; detail?: string[] }) {
   const a = ACCOUNT_BY_ID.get(i.accountId)!
   const b = riskBump(a)
   const size = i.urgency ? (i.score - b.health - b.renewal) / i.urgency : 1
@@ -402,6 +411,7 @@ function WhyRanked({ i }: { i: TeamItem }) {
         {/* Round 26: every item gives a reason in words before the maths (some had only the maths). */}
         {`${i.reason ?? i.why}. `}
         {/notice deadline/i.test(`${i.reason ?? ''} ${i.why}`) && 'After the notice deadline, the contract renews or ends without a conversation. '}
+        {detail.filter(Boolean).map((d) => <span key={d} className="why-line">{d}</span>)}
         Priority {Math.round(i.score)} = 
         Urgency {Math.round(i.urgency)} × size {size.toFixed(1)}
         {b.health > 0 && ` + ${b.health} poor health`}

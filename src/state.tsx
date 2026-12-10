@@ -29,7 +29,7 @@ export type TabId = (typeof TABS)[number]['id']
  *  Routes keep their old ids (#/renewals still works), so links survive. */
 export const TOP_TABS: { id: TabId; label: string; views: TabId[] }[] = [
   { id: 'overview', label: 'Overview', views: ['overview'] },
-  { id: 'handoff', label: 'Handoff & Onboarding', views: ['handoff'] },
+  { id: 'handoff', label: 'Onboarding', views: ['handoff'] },
   { id: 'accounts', label: 'Accounts', views: ['accounts', 'health', 'signals', 'adoption', 'renewals', 'expansion', 'feedback', 'billing'] },
 ]
 export const SUB_TABS: { id: TabId; label: string }[] = [

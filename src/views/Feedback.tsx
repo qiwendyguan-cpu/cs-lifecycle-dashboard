@@ -7,6 +7,7 @@ import { fmtMoney, fmtRelDays, plural } from '../format.ts'
 import { Card, Pill, Tile, type Tone } from '../components/ui.tsx'
 import { useLocalState } from '../localState.ts'
 import { useState } from 'react'
+import { FEEDBACK_TYPES, feedbackThemes, type FeedbackTheme, type FeedbackType } from '../data/feedbackThemes.ts'
 
 /** The default summary of how customers' versions differ: each variant with how many asked for it. */
 const autoSummary = (details: string[]) => {
@@ -46,10 +47,12 @@ function DiffCell({ id, auto }: { id: string; auto: string }) {
   )
 }
 
+const TYPE_TONE: Record<'Feature request' | FeedbackType, Tone> = { 'Feature request': 'accent', 'Product issues': 'critical', 'Support experience': 'serious', 'Adoption & onboarding': 'warning', 'Pricing & value': 'neutral', Praise: 'good' }
 const STATUS_TONE: Record<RoadmapStatus, Tone> = { 'Shipped (beta)': 'good', 'Planned next quarter': 'accent', 'Under review': 'warning', 'Not planned': 'neutral' }
 
 export function FeedbackView() {
   const { accounts, openView, openAccount, openList } = useAppState()
+  const [type, setType] = useState<'All' | 'Feature requests' | FeedbackType>('All')
   const board = requestBoard(accounts)
   const asks = board.flatMap((g) => g.asks)
   const blockers = asks.filter((x) => x.blocker)
@@ -78,6 +81,20 @@ export function FeedbackView() {
         </div>
       ),
     })
+  const themes = feedbackThemes(accounts)
+  const openTheme = (t: FeedbackTheme) =>
+    openList({
+      title: t.def.title,
+      subtitle: `${t.def.type} · ${plural(t.accounts.length, 'customer')} · ${fmtMoney(t.arr)} ARR · ${t.nps} NPS comments, ${t.tickets} tickets`,
+      accounts: t.accounts,
+      note: (a) => t.items.filter((x) => x.account.id === a.id).map((x) => x.text).join(' · '),
+    })
+  type Row = { id: string; title: string; sub?: string; type: 'Feature request' | FeedbackType; customers: number; arr: number; source: string; quote: string; open: () => void }
+  const rows: Row[] = [
+    ...(type === 'All' ? board.map((g): Row => ({ id: `req:${g.def.id}`, title: g.def.title, sub: `${g.def.area} · ${g.def.status}${g.blockers ? ` · ${plural(g.blockers, 'renewal blocker')}` : ''}`, type: 'Feature request', customers: g.accounts, arr: g.arr, source: `${plural(g.asks.length, 'request')}`, quote: g.asks[0] ? `"${g.asks[0].detail}"` : '', open: () => open(g) })) : []),
+    ...themes.filter((t) => type === 'All' || t.def.type === type).map((t): Row => ({ id: t.def.id, title: t.def.title, type: t.def.type, customers: t.accounts.length, arr: t.arr, source: [t.nps ? `${t.nps} NPS` : '', t.tickets ? `${plural(t.tickets, 'ticket')}` : ''].filter(Boolean).join(' · '), quote: t.items[0]?.text ?? '', open: () => openTheme(t) })),
+  ].sort((x, y) => y.arr - x.arr)
+
   return (
     <div className="stack">
       <div className="tiles">
@@ -85,30 +102,61 @@ export function FeedbackView() {
         <Tile label="ARR of accounts asking for the top request" value={board[0] ? fmtMoney(board[0].arr) : '—'} foot={board[0] ? `${board[0].def.title} · ${plural(board[0].accounts, 'customer')}` : ''} onClick={board[0] ? () => open(board[0]) : undefined} />
         <Tile label="Customers with a renewal blocker" value={blockerAccts.length} foot={`${fmtMoney(M.totalArr(blockerAccts))} ARR · ${plural(blockers.length, 'blocker request')}`} onClick={() => openList({ title: 'Requests called a renewal blocker', accounts: blockerAccts, note: (a) => blockers.filter((x) => x.account === a).map((x) => board.find((g) => g.def.id === x.requestId)!.def.title).join(', ') })} />
       </div>
+      {/* Round 29 (user): all feedback, not only feature requests. One card, one row of type chips; Feature requests
+          keeps its own columns (roadmap, blockers, how the asks differ), the other types group NPS comments and tickets. */}
       <Card
-        title="Feature requests, grouped"
-        sub="Each request once, with every customer who asked for it, sorted by the ARR behind it. The last column lists each version of the ask with how many customers asked for it; click ✎ to rewrite it as a summary for Product. Click a row for each customer's own words."
+        title="Customer feedback, grouped"
+        sub={type === 'Feature requests'
+          ? 'Each request once, with every customer who asked for it, sorted by the ARR behind it. Click ✎ to rewrite how the asks differ as a summary for Product.'
+          : `Feature requests, plus NPS comments (last two quarters) and open or priority-1 support tickets (last 90 days) grouped by theme. Sorted by the ARR behind each. Click a row for every customer and what they said.`}
       >
-        <div className="table-wrap">
-          <table className="data">
-            <thead><tr><th>Request</th><th>Roadmap</th><th className="right">Customers</th><th className="right">Blockers</th><th className="right">ARR</th><th className="diff-col">How the asks differ</th></tr></thead>
-            <tbody>
-              {board.map((g) => {
-                return (
-                  <tr key={g.def.id} className="clickable" tabIndex={0} onClick={() => open(g)} onKeyDown={(e) => (e.key === 'Enter' || e.key === ' ') && (e.preventDefault(), open(g))}>
-                    <td><div className="acct-name">{g.def.title}</div><div className="acct-sub">{g.def.area}{g.renewing ? ` · ${g.renewing} renewing in 120 days` : ''}</div></td>
-                    <td><Pill tone={STATUS_TONE[g.def.status]}>{g.def.status}</Pill></td>
-                    {/* Round 28 (UX judges): blockers had been stacked in red under the customer count; own column now. */}
-                    <td className="right num">{g.accounts}</td>
-                    <td className={`right num${g.blockers ? ' danger-text' : ' muted'}`}>{g.blockers || '—'}</td>
-                    <td className="right num">{fmtMoney(g.arr)}</td>
-                    <td className="small cell-wide"><DiffCell id={g.def.id} auto={autoSummary(g.asks.map((x) => x.detail))} /></td>
-                  </tr>
-                )
-              })}
-            </tbody>
-          </table>
+        <div role="group" aria-label="Filter by feedback type" style={{ display: 'flex', flexWrap: 'wrap', gap: 8, marginBottom: 12 }}>
+          {(['All', 'Feature requests', ...FEEDBACK_TYPES] as const).map((t) => (
+            <button key={t} type="button" className="chip" aria-pressed={type === t} onClick={() => setType(t)}>
+              {t} · {t === 'All' ? board.length + themes.length : t === 'Feature requests' ? board.length : themes.filter((x) => x.def.type === t).length}
+            </button>
+          ))}
         </div>
+        {type === 'Feature requests' ? (
+          <div className="table-wrap">
+            <table className="data">
+              <thead><tr><th>Request</th><th>Roadmap</th><th className="right">Customers</th><th className="right">Blockers</th><th className="right">ARR</th><th className="diff-col">How the asks differ</th></tr></thead>
+              <tbody>
+                {board.map((g) => {
+                  return (
+                    <tr key={g.def.id} className="clickable" tabIndex={0} onClick={() => open(g)} onKeyDown={(e) => (e.key === 'Enter' || e.key === ' ') && (e.preventDefault(), open(g))}>
+                      <td><div className="acct-name">{g.def.title}</div><div className="acct-sub">{g.def.area}{g.renewing ? ` · ${g.renewing} renewing in 120 days` : ''}</div></td>
+                      <td><Pill tone={STATUS_TONE[g.def.status]}>{g.def.status}</Pill></td>
+                      {/* Round 28 (UX judges): blockers had been stacked in red under the customer count; own column now. */}
+                      <td className="right num">{g.accounts}</td>
+                      <td className={`right num${g.blockers ? ' danger-text' : ' muted'}`}>{g.blockers || '—'}</td>
+                      <td className="right num">{fmtMoney(g.arr)}</td>
+                      <td className="small cell-wide"><DiffCell id={g.def.id} auto={autoSummary(g.asks.map((x) => x.detail))} /></td>
+                    </tr>
+                  )
+                })}
+              </tbody>
+            </table>
+          </div>
+        ) : (
+          <div className="table-wrap">
+            <table className="data">
+              <thead><tr><th>Feedback</th><th>Type</th><th className="right">Customers</th><th className="right">ARR</th><th>Source</th><th className="diff-col">What they say</th></tr></thead>
+              <tbody>
+                {rows.map((r) => (
+                  <tr key={r.id} className="clickable" tabIndex={0} onClick={r.open} onKeyDown={(e) => (e.key === 'Enter' || e.key === ' ') && (e.preventDefault(), r.open())}>
+                    <td><div className="acct-name">{r.title}</div>{r.sub && <div className="acct-sub">{r.sub}</div>}</td>
+                    <td><Pill tone={TYPE_TONE[r.type]} dot={false}>{r.type}</Pill></td>
+                    <td className="right num">{r.customers}</td>
+                    <td className="right num">{fmtMoney(r.arr)}</td>
+                    <td className="small">{r.source}</td>
+                    <td className="small"><span className="clamp-2">{r.quote}</span></td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        )}
       </Card>
     </div>
   )

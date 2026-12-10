@@ -12,6 +12,20 @@ import { usePlays } from '../components/Playbook.tsx'
 import { useState } from 'react'
 import { WorkQueue } from '../components/WorkQueue.tsx'
 
+/** Round 29 (user): the Active ARR tile moved here from All accounts, for both views (My book shows the CSM's book). */
+function ActiveArrTile({ accounts }: { accounts: Account[] }) {
+  const { openList } = useAppState()
+  const live = M.activeAccounts(accounts)
+  return (
+    <Tile
+      label="Active ARR"
+      value={fmtMoney(M.totalArr(live))}
+      foot={`${plural(live.length, 'account')}: ${M.liveAccounts(accounts).length} live, ${live.filter((a) => a.stage === 'Onboarding').length} onboarding, ${live.filter((a) => a.stage === 'Contract signed').length} signed`}
+      onClick={() => openList(D.activeList(accounts))}
+    />
+  )
+}
+
 const missingItems = (h: Handoff) => (h.kind === 'A' ? HANDOFF_A_ITEMS : HANDOFF_B_ITEMS).filter((_, i) => !h.items[i])
 
 export function Overview() {
@@ -49,6 +63,7 @@ function HeadlineTiles() {
 
   return (
     <div className="tiles">
+      <ActiveArrTile accounts={accounts} />
       <Tile
         label="NRR, 12 months"
         value={fmtPct(now.nrr, 1)}
@@ -264,7 +279,7 @@ function BookOfBusiness() {
   return (
     <Card
       title="Book of business"
-      sub={`${plural(books.length, 'CSM')} · ${plural(live.length, 'account')} · ${fmtMoney(totalArr)} ARR. Click a CSM to see their book everywhere.`}
+      sub={`${plural(books.length, 'CSM')} · ${plural(live.length, 'account')} · ${fmtMoney(totalArr)} ARR`}
     >
       {/* Round 28 (UX judges): on phones the 7 CSM cards pushed Most urgent 4–6 screens down; phones show the total and
           the top 3, with the rest one tap away. Desktop shows every row. */}
@@ -275,7 +290,6 @@ function BookOfBusiness() {
               {head('csm', 'CSM', false)}
               {head('accounts', 'Accounts')}
               {head('arr', 'ARR')}
-              <th>Share of ARR</th>
               {head('nrr', 'NRR')}
               {head('grr', 'GRR')}
               {head('atRisk', 'At risk')}
@@ -289,7 +303,6 @@ function BookOfBusiness() {
                 <td><div className="acct-name">All CSMs</div></td>
                 <td className="right num">{live.length}</td>
                 <td className="right num">{fmtMoney(totalArr)}</td>
-                <td className="small muted">100%</td>
                 <td className={`right num${team.nrr < 1 ? ' danger-text' : ''}`}>{below(team.nrr < 1, fmtPct(team.nrr, 1), '100%')}</td>
                 <td className={`right num${team.grr < 0.9 ? ' danger-text' : ''}`}>{below(team.grr < 0.9, fmtPct(team.grr, 1), '90%')}</td>
                 <td className="right num">{live.filter(M.isAtRisk).length}</td>
@@ -313,12 +326,11 @@ function BookOfBusiness() {
                     <div className="acct-name">{b.csm}</div>
                     <div className="acct-sub">{b.coverage}</div>
                   </td>
-                  <td className="right">
-                    <div className="num">{b.accounts}</div>
-                    <div className={`acct-sub${near ? ' warn-text' : ''}`}>of {b.benchmark}{near ? ' · near limit' : ''}</div>
+                  {/* Round 29 (user): accounts against capacity as a bar again; amber above 90% of the benchmark. */}
+                  <td title={`${b.accounts} accounts of a ${b.benchmark}-account benchmark for ${b.coverage.toLowerCase()} coverage${near ? ': near the limit' : ''}`}>
+                    <MiniBar value={b.accounts} max={b.benchmark} label={`${b.accounts} of ${b.benchmark}`} width={80} color={near ? 'var(--warning)' : 'var(--series-1)'} />
                   </td>
                   <td className="right num">{fmtMoney(b.arr)}</td>
-                  <td><MiniBar value={b.arr} max={totalArr} label={fmtPct(M.ratio(b.arr, totalArr))} width={90} color="var(--series-1)" /></td>
                   <td className={`right num${b.nrr < 1 ? ' danger-text' : ''}`}>{below(b.nrr < 1, fmtPct(b.nrr, 1), '100%')}</td>
                   <td className={`right num${b.grr < 0.9 ? ' danger-text' : ''}`}>{below(b.grr < 0.9, fmtPct(b.grr, 1), '90%')}</td>
                   <td className="right num">{b.atRisk}</td>
@@ -336,7 +348,7 @@ function BookOfBusiness() {
         </button>
       )}
       <div className="small muted" style={{ marginTop: 8 }}>
-        Accounts “of N”: the industry benchmark for the CSM's coverage (about 22 high-touch, 49 mid-touch, 144 pooled); “near limit” is above 90%. NRR and GRR cover the last 12 months. ▼ red = below target (NRR 100%, GRR 90%, checkpoints on time 70%).
+        Accounts bar: accounts against the industry benchmark for the CSM's coverage (about 22 high-touch, 49 mid-touch, 144 pooled); amber means above 90%. NRR and GRR cover the last 12 months. ▼ red = below target (NRR 100%, GRR 90%, checkpoints on time 70%).
       </div>
     </Card>
   )
@@ -362,7 +374,7 @@ function MyBook() {
   return (
     <>
       <div className="tiles">
-        <Tile label="Book ARR" value={fmtMoney(M.totalArr(book))} foot={`${plural(book.length, 'account')} · ${csm.coverage}`} onClick={() => openList({ title: 'My book', subtitle: `${csm.name}'s active accounts, largest first`, accounts: book })} />
+        <ActiveArrTile accounts={accounts} />
         <Tile label="Average health" value={avgHealth} foot={`${book.filter((a) => a.health < 50).length} in Poor health`} onClick={() => openList({ title: 'Lowest health in my book', subtitle: 'Lowest score first', keepOrder: true, accounts: [...book].sort((x, y) => x.health - y.health) })} />
         <Tile label="Unanswered signals" value={open.length} danger={overdue.length > 0} foot={overdue.length ? `${overdue.length} past deadline · oldest ${Math.round(-Math.min(...overdue.map((s) => s.dueDay)))} days` : 'None past deadline'} onClick={() => openList({ title: 'Open signals in my book', subtitle: 'Accounts with an open risk signal, largest first', accounts: book.filter((a) => open.some((s) => s.accountId === a.id)), note: (a) => open.filter((s) => s.accountId === a.id).map((s) => `${s.type}: ${s.dueDay < 0 ? `overdue ${-Math.round(s.dueDay)} days` : 'open'}`).join(' · ') })} />
         <Tile label="Renewing in 120 days" value={fmtMoney(M.totalArr(renewingSoon))} foot={plural(renewingSoon.length, 'account')} onClick={() => openList({ title: 'Renewing in 120 days', subtitle: 'Soonest first', keepOrder: true, accounts: [...renewingSoon].sort((x, y) => x.renewalDay! - y.renewalDay!) })} />
