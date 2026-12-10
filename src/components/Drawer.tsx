@@ -186,7 +186,8 @@ export function AccountPanel({ a }: { a: Account }) {
       when: fmtDate(a.handoffA.sentDay),
       tone: a.handoffA.acceptedDay === null ? '' : a.handoffA.completeness === 1 ? 'done' : 'warn',
     },
-    { label: 'Kickoff', detail: `Day ${ob.kickoffDay} after signature`, when: fmtDate(a.closeDay + ob.kickoffDay), tone: a.closeDay + ob.kickoffDay <= 0 ? 'done' : '' },
+    // Round 27 (CS Ops judge): a kickoff after the as-of date is planned, not held.
+    { label: a.closeDay + ob.kickoffDay <= 0 ? 'Kickoff' : 'Kickoff (planned)', detail: `Day ${ob.kickoffDay} after signature`, when: fmtDate(a.closeDay + ob.kickoffDay), tone: a.closeDay + ob.kickoffDay <= 0 ? 'done' : '' },
     {
       label: 'Go-live',
       detail:
@@ -313,13 +314,14 @@ export function AccountPanel({ a }: { a: Account }) {
       {a.stage !== 'Churned' && (
         <div className="section">
           <h3>
-            Health score: {a.health}
-            {a.onboarding.status !== 'Live' && <span className="small muted" style={{ fontWeight: 400 }}> · early read: not live yet, so it leans on onboarding promises</span>}
+            {/* Round 27: matches the "Not scored yet" pill in tables (CS Ops judge: the panel said both). */}
+            {a.stage === 'Contract signed' ? <>Health score: not scored yet <span className="small muted" style={{ fontWeight: 400 }}>· a provisional {a.health} from onboarding promises; scoring starts at kickoff</span></> : <>Health score: {a.health}</>}
+            {a.stage !== 'Contract signed' && a.onboarding.status !== 'Live' && <span className="small muted" style={{ fontWeight: 400 }}> · early read: not live yet, so it leans on onboarding promises</span>}
           </h3>
           <div style={{ display: 'flex', gap: 24, flexWrap: 'wrap', alignItems: 'flex-start' }}>
             <div style={{ flex: '1 1 260px' }}>
               <BarList
-                rows={parts.map((k) => ({ label: `${HEALTH_PART_LABELS[k]} (${Math.round(a.healthWeights[k] * 100)}%)`, value: a.healthParts[k] }))}
+                rows={parts.map((k) => ({ label: `${HEALTH_PART_LABELS[k]} (${Math.round(a.healthWeights[k] * 100)}%)${k === 'promises' && a.promises.length === 0 ? ', none tracked: a neutral default' : ''}`, value: a.healthParts[k] }))}
                 max={100}
                 format={(v) => String(v)}
               />

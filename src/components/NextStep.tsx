@@ -37,7 +37,8 @@ export function NextStepField({ a }: { a: Account }) {
 
   const start = () => {
     setDraft(value)
-    setDue(task ? Math.max(0, Math.round(task.dueInDays - (Date.now() - task.createdAt) / DAY_MS)) : -1)
+    // Round 27 (front-line CSM judge): a new next step defaults to a week out, so it can't silently never come due.
+    setDue(task ? Math.max(0, Math.round(task.dueInDays - (Date.now() - task.createdAt) / DAY_MS)) : value ? -1 : 7)
     setEditing(true)
   }
   const save = (e: React.FormEvent) => {

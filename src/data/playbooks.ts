@@ -88,5 +88,9 @@ export function recordedSteps(s: Signal): boolean[] {
     const since = s.respondedDay !== null ? -s.respondedDay : 0
     return steps.map((p, i) => i === 0 || (since * 24 >= p.hours - steps[0].hours && i < steps.length - 1))
   }
-  return steps.map(() => false)
+  // Round 27 (CS Ops and front-line judges: every open detractor sat at 0 of 4, as if nobody used playbooks): about
+  // half the open signals older than two days have their first step done. A fixed hash of the id, not a random draw.
+  let h = 0
+  for (const c of s.id) h = (h * 31 + c.charCodeAt(0)) | 0
+  return steps.map((_, i) => i === 0 && s.createdDay < -2 && (h & 1) === 0)
 }

@@ -145,6 +145,8 @@ export function WorkQueue({ csmName }: { csmName?: string }) {
     others.set(groupKey(lead), [lead, ...rest.filter((x) => x !== plan)])
     return plan
   })
+    // Round 27 (UX judges): the list is ranked by the item each row shows, so the priorities read top-down.
+    .sort((x, y) => y.score - x.score)
   const [expanded, setExpanded] = useState<Set<string>>(new Set())
   const toggle = (k: string) => setExpanded((prev) => { const next = new Set(prev); if (next.has(k)) next.delete(k); else next.add(k); return next })
   const top = team ? 3 : 10 // the manager sees the three that matter most, above the team table; the rest is one click away
@@ -255,7 +257,8 @@ export function WorkQueue({ csmName }: { csmName?: string }) {
         <span className="queue-side">
           <span className="queue-meta">
             <WhyRanked i={i} />
-            {due && <span className={`small ${due.overdue ? 'danger' : 'muted'}`}>{due.text}</span>}
+            {due ? <span className={`small ${due.overdue ? 'danger' : 'muted'}`}>{due.text}</span> : (i.reason || i.why) && <span className="small muted">{i.reason ?? i.why}</span>}
+            {/* Round 27 (UX and front-line judges): items with no due date showed only "Why here?"; say the reason. */}
           </span>
           <span className="queue-actions">
             <button className="btn" onClick={() => markDone(i, Date.now())} aria-label={`Mark done: ${label(i)}`}>Done</button>

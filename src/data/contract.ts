@@ -18,15 +18,20 @@ export interface Contract {
 
 /** Paid add-ons and their price as a share of ARR; `feature` links to usage (FEATURES index). */
 // Built on first use, not at load: generate.ts imports this module, so FEATURES may not be ready yet.
-let addonList: { name: string; share: number; feature: number | null }[] | null = null
-const addons = () => (addonList ??= [
+// Round 27: everything contractFor touches is hoisted (var and function declarations), so a call from generate.ts
+// before this module's body has run (they import each other) can't hit an uninitialised binding.
+// eslint-disable-next-line no-var
+var addonList: { name: string; share: number; feature: number | null }[] | undefined
+function addons() {
+  return (addonList ??= [
   { name: 'Integrations pack', share: 0.08, feature: FEATURES.indexOf('Integrations') },
   { name: 'Advanced analytics', share: 0.1, feature: FEATURES.indexOf('Analytics') },
   { name: 'AI assistant', share: 0.12, feature: FEATURES.indexOf('AI assistant') },
   { name: 'SSO / SCIM', share: 0.06, feature: FEATURES.indexOf('SSO / SCIM') },
   { name: 'Public API', share: 0.07, feature: FEATURES.indexOf('Public API') },
   { name: 'Premium support', share: 0.1, feature: null },
-])
+  ])
+}
 export const NOTICE_DAYS = 60
 
 function seeded(id: string) {
@@ -41,11 +46,17 @@ function seeded(id: string) {
   }
 }
 
-const round100 = (x: number) => Math.round(x / 100) * 100
-const cache = new Map<string, Contract>()
+function round100(x: number) {
+  return Math.round(x / 100) * 100
+}
+// eslint-disable-next-line no-var
+var cacheMap: Map<string, Contract> | undefined
+function contractCache() {
+  return (cacheMap ??= new Map<string, Contract>())
+}
 
 export function contractFor(a: Account): Contract {
-  const hit = cache.get(a.id)
+  const hit = contractCache().get(a.id)
   if (hit) return hit
   const r = seeded(a.id)
   const big = a.segment === 'Enterprise' ? 0.35 : a.segment === 'Mid-Market' ? 0.15 : 0
@@ -76,13 +87,13 @@ export function contractFor(a: Account): Contract {
       const lock = a.promises.find((p) => p.text.startsWith('Pricing locked'))
       return !lock ? null : lock.status === 'Delivered' ? 'Price locked (promised at sale, in the contract)' : lock.status === 'Overdue' ? 'Price lock promised at sale, not yet in the contract (overdue)' : 'Price lock promised at sale, not yet in the contract'
     })() ?? `Up to ${r() < 0.5 ? 5 : 7}% a year`,
-    noticeDay: endDay !== null ? endDay - NOTICE_DAYS : null,
+    noticeDay: endDay !== null ? endDay - 60 /* NOTICE_DAYS, inlined: this can run before the const is initialised */ : null,
     unused: addonItems.filter((x) => x.used === false).map((x) => x.name),
     whitespace: ADDONS.filter((m) => !bought.includes(m)).map((m) => ({ name: m.name, listPrice: round100(a.arr * m.share) })),
   }
   // A notice deadline only applies to contracts that renew automatically; one that needs a signature
   // simply doesn't renew until it is signed (CS Ops judge, round 15).
   if (!out.autoRenew) out.noticeDay = null
-  cache.set(a.id, out)
+  contractCache().set(a.id, out)
   return out
 }

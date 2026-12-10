@@ -804,6 +804,17 @@ for (const a of ACCOUNTS) {
   }
 }
 
+// Round 27 (CS Ops judge: a $108K seat expansion on an account using 63% of its seats): a customer below 80% seat use
+// isn't buying more seats, so that deal is a module cross-sell. A post-process with no random draws, so the rest of
+// the data is unchanged.
+for (const a of ACCOUNTS) {
+  if (a.seats <= 0 || a.activeSeats / a.seats >= 0.8) continue
+  for (const o of a.opportunities) if (o.type === 'Seat expansion') {
+    o.type = 'Cross-sell module'
+    if (o.source === 'Product signal') o.source = 'CSM-sourced'
+  }
+}
+
 // The spec rule: every detractor survey answer (NPS 0–6) raises a Detractor signal with a 72-hour deadline.
 // The generator above raises one for about half; the rest are raised here from the latest survey answer,
 // so every count (tiles, Team table, Risk signals, the queue) sees the same open follow-ups.

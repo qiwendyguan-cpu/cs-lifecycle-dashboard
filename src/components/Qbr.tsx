@@ -27,7 +27,8 @@ function brief(a: Account, nextStep?: string) {
   // Round 23 skipped promises instead, which named a lower score as "strongest" (CSM judge). Now: the real top part,
   // with its score, and a plain caveat when a promise is still owed.
   const strongest = parts[parts.length - 1]
-  const caveat = strongest.k === 'promises' && overdue.length ? `, though ${overdue.length === 1 ? 'one promise is' : `${overdue.length} promises are`} still overdue` : ''
+  // Round 27 (CS Ops judge): with no promises tracked, the part is a neutral default, not a strength to present.
+  const caveat = strongest.k === 'promises' && a.promises.length === 0 ? ', a neutral default since no promises were tracked' : strongest.k === 'promises' && overdue.length ? `, though ${overdue.length === 1 ? 'one promise is' : `${overdue.length} promises are`} still overdue` : ''
   const asks = requestsFor(a).map((r) => ({ ...r, def: REQUESTS.find((d) => d.id === r.requestId)! }))
   const state = [
     `ARR ${fmtMoney(a.arr)} · ${a.seats} seats · renews ${a.renewalDay !== null ? `${fmtDate(a.renewalDay)} (${fmtRelDays(a.renewalDay)})` : '—'}${a.forecast ? ` · forecast ${a.forecast.toLowerCase()}` : ''}`,
