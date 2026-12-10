@@ -2,7 +2,7 @@
 // ticked off, and an outcome that can be recorded. Visitor changes are saved in this browser only.
 import { useMemo, useState } from 'react'
 import type { Account, Signal } from '../data/generate.ts'
-import { PLAYBOOKS, isSavePlay, ownerName, recordedSteps, withPlay, type Role } from '../data/playbooks.ts'
+import { PLAYBOOKS, answerStep, isSavePlay, ownerName, recordedSteps, stepKind, withPlay, type Role } from '../data/playbooks.ts'
 import { AS_OF, SIGNALS, dateOf } from '../data/generate.ts'
 import { responsesFor } from '../data/voc.ts'
 import { useLocalState } from '../localState.ts'
@@ -10,14 +10,6 @@ import { fmtDate, signalDeadline } from '../format.ts'
 import { Pill } from './ui.tsx'
 import { TOUCHES_KEY, type Touches } from './AccountActivity.tsx'
 
-/** Round 28b (front-line CSM judge: ticking "Call the person who responded" logged a Note, so last touch never moved):
- *  a step that is a conversation is logged as that kind of touch. */
-function stepKind(text: string): 'Call' | 'Meeting' | 'Email' | 'Note' {
-  if (/^Call |live handoff call/i.test(text)) return 'Call'
-  if (/^(Meet|Hold|Run a targeted)/i.test(text)) return 'Meeting'
-  if (/^Send /i.test(text)) return 'Email'
-  return 'Note'
-}
 
 export type Outcome = 'Saved' | 'Lost' | 'Resolved'
 /** owners / due: per-step overrides (step index → person name / day offset), set by the visitor. */
@@ -80,9 +72,18 @@ export function SignalPlaybook({ s, a }: { s: Signal; a: Account }) {
       setNotes((prev) => [...prev, { text: `${text} (${ownerOf(i)})`, at, kind }])
       if (kind !== 'Note') setTouches((prev) => ({ ...prev, [a.id]: at }))
       setNoting({ i, text: '' })
-    } else if (noting?.i === i) setNoting(null)
-    // Unticking takes the step back off the timeline.
-    else setNotes((prev) => { const j = prev.map((n) => n.text.startsWith(text)).lastIndexOf(true); return j < 0 ? prev : prev.filter((_, k) => k !== j) })
+    } else {
+      // Unticking takes the step back off the timeline (round 28b fix: even while its note box is open).
+      if (noting?.i === i) setNoting(null)
+      setNotes((prev) => {
+        const j = prev.map((n) => n.text.startsWith(text)).lastIndexOf(true)
+        if (j < 0) return prev
+        // The touch it logged goes too, unless something later has touched the account since.
+        const at = prev[j].at
+        setTouches((t) => { if (t[a.id] !== at) return t; const rest = { ...t }; delete rest[a.id]; return rest })
+        return prev.filter((_, k) => k !== j)
+      })
+    }
   }
   const setOwner = (i: number, name: string) => update({ owners: { ...plays[s.id]?.owners, [i]: name } })
   const setDue = (i: number, day: number) => update({ due: { ...plays[s.id]?.due, [i]: day } })
@@ -124,6 +125,8 @@ export function SignalPlaybook({ s, a }: { s: Signal; a: Account }) {
                       <span className="small muted">
                         {owner}{owner === ownerName(p.owner, a) ? ` (${p.owner})` : ''} · due {fmtDate(Math.floor(due))}
                         {late && <span className="danger-text"> · late</span>}
+                        {/* Says which tick moves the signal from Unanswered to Under way. */}
+                        {i === answerStep(s.type) && <span> · {steps[i] ? 'answered the signal' : 'ticking this answers the signal'}</span>}
                       </span>
                     </label>
                     {noting?.i === i && steps[i] && (

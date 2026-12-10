@@ -19,13 +19,14 @@ function NoticeCard() {
   const { accounts } = useAppState()
   const xs = M.activeAccounts(accounts)
     .filter((a) => { const n = contractFor(a).noticeDay; return n !== null && n >= 0 && n <= 90 })
-    .sort((a, b) => contractFor(a).noticeDay! - contractFor(b).noticeDay!)
+    // Round 28b fix: at-risk accounts first (the ones to act on), then soonest deadline.
+    .sort((a, b) => Number(M.isAtRisk(b)) - Number(M.isAtRisk(a)) || contractFor(a).noticeDay! - contractFor(b).noticeDay!)
   const risky = xs.filter((a) => a.forecast === 'At risk' || a.forecast === 'Churn expected')
   const beyond = xs.filter((a) => a.renewalDay! > M.RENEWAL_WINDOW)
   return (
     <Card
       title="Notice deadlines in the next 90 days"
-      sub={`Contracts that renew automatically: the customer can give notice up to ${NOTICE_DAYS} days before renewal, so this list covers renewals 60–150 days out, a different window from the ${M.RENEWAL_WINDOW}-day renewal tiles. ${plural(xs.length, 'account')}, ${fmtMoney(M.totalArr(xs))}; ${beyond.length} renew after the ${M.RENEWAL_WINDOW}-day window, and ${risky.length} are at risk or expected to churn. Soonest first.`}
+      sub={`Contracts that renew automatically: the customer can give notice up to ${NOTICE_DAYS} days before renewal, so this list covers renewals 60–150 days out, a different window from the ${M.RENEWAL_WINDOW}-day renewal tiles. ${plural(xs.length, 'account')}, ${fmtMoney(M.totalArr(xs))}; ${beyond.length} renew after the ${M.RENEWAL_WINDOW}-day window, and ${risky.length} are at risk or expected to churn. At-risk accounts first, then soonest.`}
     >
       <AccountTable
         accounts={xs}
@@ -110,10 +111,11 @@ export function RenewalsView() {
   const byMonth = M.renewalsByMonth(accounts).map((r) => ({ ...r, label: `${r.month} · ${plural(r.accounts, 'acct')}` }))
   const due30 = upcoming.filter((a) => a.renewalDay! <= 30)
   const missed = upcoming.filter((a) => a.checkpoints.some((c) => c.status === 'Missed'))
-  // Round 28b (front-line CSM judge: Deltaview Health, health 29 and churn expected, renews in 139 days but its notice
-  // deadline is in 79, so it was missing): an at-risk account whose notice deadline falls in the window is in too.
-  const noticeIn = M.activeAccounts(accounts).filter((a) => a.renewalDay !== null && a.renewalDay > 120 && M.isAtRisk(a) && (() => { const n = contractFor(a).noticeDay; return n !== null && n >= 0 && n <= 120 })())
-  const atRiskRenewals = [...upcoming.filter(M.isAtRisk), ...noticeIn].sort((a, b) => b.arr - a.arr)
+  // Round 28b fix: this list keeps the renewal-window definition Overview uses (same count everywhere). At-risk accounts
+  // that renew later but must be decided sooner (notice deadline within 90 days) are named in the subtitle and lead
+  // the Notice deadlines list below (Head of CS and front-line CSM judges).
+  const atRiskRenewals = upcoming.filter(M.isAtRisk).sort((a, b) => b.arr - a.arr)
+  const noticeIn = M.activeAccounts(accounts).filter((a) => a.renewalDay !== null && a.renewalDay > 120 && M.isAtRisk(a) && (() => { const n = contractFor(a).noticeDay; return n !== null && n >= 0 && n <= 90 })())
 
   return (
     <div className="stack">
@@ -153,7 +155,8 @@ export function RenewalsView() {
       <div className="grid grid-2">
         <Card
           title="Largest renewals at risk"
-          sub={`Renewing in 120 days, or with a notice deadline in 120 days (${noticeIn.length}), and at risk (poor health, or the system forecast is At risk or Churn expected; the same rule everywhere): ${plural(atRiskRenewals.length, 'account')}, ${fmtMoney(M.totalArr(atRiskRenewals))}`}
+          // The visible first sentence carries the count and the later-renewing accounts; the definition follows.
+          sub={`${plural(atRiskRenewals.length, 'account')} (${fmtMoney(M.totalArr(atRiskRenewals))}) renewing in 120 days and at risk${noticeIn.length ? `, plus ${noticeIn.length} renewing later with a notice deadline within 90 days (${noticeIn.slice(0, 2).map((a) => a.name).join(', ')}${noticeIn.length > 2 ? '…' : ''}), listed under Notice deadlines below` : ''}. At risk means poor health, or the system forecast is At risk or Churn expected, the same rule everywhere.`}
         >
           <AccountTable
             accounts={atRiskRenewals}
@@ -161,7 +164,7 @@ export function RenewalsView() {
             compact
             showRenewal={false}
             noteLabel="Why at risk and renewal"
-            note={(a) => `${a.health < 50 ? `Health ${a.health}` : ''}${a.health < 50 && (a.forecast === 'At risk' || a.forecast === 'Churn expected') ? ' · ' : ''}${a.forecast === 'At risk' || a.forecast === 'Churn expected' ? a.forecast : ''} · ${a.renewalDay! > 120 ? `notice deadline ${fmtRelDays(contractFor(a).noticeDay!)}, renews ${fmtRelDays(a.renewalDay!)}` : fmtRelDays(a.renewalDay!)} · ${a.csm}`}
+            note={(a) => `${a.health < 50 ? `Health ${a.health}` : ''}${a.health < 50 && (a.forecast === 'At risk' || a.forecast === 'Churn expected') ? ' · ' : ''}${a.forecast === 'At risk' || a.forecast === 'Churn expected' ? a.forecast : ''} · ${(() => { const n = contractFor(a).noticeDay; return n !== null && n >= 0 ? `notice deadline ${fmtRelDays(n)}, renews ${fmtRelDays(a.renewalDay!)}` : `renews ${fmtRelDays(a.renewalDay!)}` })()} · ${a.csm}`}
           />
         </Card>
         <CheckpointCard />

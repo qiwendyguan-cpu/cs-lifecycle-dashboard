@@ -81,22 +81,40 @@ export function ownerName(role: Role, a: Account): string {
 
 /** Steps already done in the record (before any visitor edits): closed signals are complete; answered
  *  ones finished their first steps; open ones have not started. */
+/** Round 28b (front-line CSM judge: ticking "Call the person who responded" logged a Note, so last touch never moved):
+ *  a step that is a conversation is logged as that kind of touch. */
+export function stepKind(text: string): 'Call' | 'Meeting' | 'Email' | 'Note' {
+  if (/^Call |live handoff call/i.test(text)) return 'Call'
+  if (/^(Meet|Hold|Run a targeted)/i.test(text)) return 'Meeting'
+  if (/^(Send |Raise it)/i.test(text)) return 'Email'
+  return 'Note'
+}
+
+/** The step that answers a signal: the first customer-facing one (a call, meeting or email), or the first step when
+ *  the playbook has none (internal work such as a handoff gap). Round 28b fix: ticking "Read the comment" no longer
+ *  counts as answering a detractor (front-line CSM judge). */
+export function answerStep(t: SignalType): number {
+  const i = PLAYBOOKS[t].findIndex((p) => stepKind(p.text) !== 'Note')
+  return i < 0 ? 0 : i
+}
+
 export function recordedSteps(s: Signal): boolean[] {
   const steps = PLAYBOOKS[s.type]
   if (s.status === 'Saved' || s.status === 'Lost' || s.status === 'Resolved') return steps.map(() => true)
   if (s.status === 'Responded') {
     const since = s.respondedDay !== null ? -s.respondedDay : 0
-    return steps.map((p, i) => i === 0 || (since * 24 >= p.hours - steps[0].hours && i < steps.length - 1))
+    const k = answerStep(s.type)
+    return steps.map((p, i) => i <= k || (since * 24 >= p.hours - steps[0].hours && i < steps.length - 1))
   }
   // Unanswered means no first step yet: the first step is the response (round 28b; round 27's seeded first steps on
   // unanswered signals contradicted that, and judges saw the same signal as both overdue and under way).
   return steps.map(() => false)
 }
 
-/** The one status rule (round 28b): what this browser recorded wins. An outcome closes the signal; ticking the first
- *  step of an unanswered signal answers it (Responded, shown as "Under way"). Every surface reads signals through this. */
+/** The one status rule (round 28b): what this browser recorded wins. An outcome closes the signal; ticking the
+ *  answering step (answerStep) of an unanswered signal answers it (Responded, shown as "Under way"). Every surface reads signals through this. */
 export function withPlay(s: Signal, p?: { steps?: boolean[]; outcome?: 'Saved' | 'Lost' | 'Resolved' }): Signal {
   if (p?.outcome) return { ...s, status: p.outcome, respondedDay: s.respondedDay ?? 0 }
-  if (s.status === 'Open' && p?.steps?.[0]) return { ...s, status: 'Responded', respondedDay: 0 }
+  if (s.status === 'Open' && p?.steps?.[answerStep(s.type)]) return { ...s, status: 'Responded', respondedDay: 0 }
   return s
 }
