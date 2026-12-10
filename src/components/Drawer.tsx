@@ -321,7 +321,7 @@ export function AccountPanel({ a }: { a: Account }) {
           <div style={{ display: 'flex', gap: 24, flexWrap: 'wrap', alignItems: 'flex-start' }}>
             <div style={{ flex: '1 1 260px' }}>
               <BarList
-                rows={parts.map((k) => ({ label: `${HEALTH_PART_LABELS[k]} (${Math.round(a.healthWeights[k] * 100)}%)${k === 'promises' && a.promises.length === 0 ? ', none tracked, so set to the average of the other parts' : ''}`, value: a.healthParts[k] }))}
+                rows={parts.map((k) => ({ label: `${HEALTH_PART_LABELS[k]} (${Math.round(a.healthWeights[k] * 100)}%)${k === 'promises' && a.promises.length === 0 ? ', none tracked: a neutral default' : ''}`, value: a.healthParts[k] }))}
                 max={100}
                 format={(v) => String(v)}
               />
