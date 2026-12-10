@@ -41,11 +41,12 @@ export function buildWorkQueue(book: Account[], signals: Signal[], csmName: stri
   }
 
   for (const a of book) {
-    const h = a.handoffB
-    if (h && h.receiver === csmName && h.acceptedDay === null) {
+    // The one handoff (AE → CSM): the CSM accepts it.
+    const h = a.handoffA
+    if (a.stage !== 'Churned' && h.receiver === csmName && h.acceptedDay === null) {
       const waiting = -h.sentDay
       items.push({
-        id: `hb:${a.id}`, accountId: a.id, kind: 'Handoff', title: 'Accept the onboarding handoff',
+        id: `ha:${a.id}`, accountId: a.id, kind: 'Handoff', title: `Accept the handoff from ${a.ae}`,
         why: `Sent ${waiting} ${waiting === 1 ? 'day' : 'days'} ago, ${Math.round(h.completeness * 100)}% of required items filled`,
         dueDay: h.sentDay + 2, urgency: Math.min(95, 70 + waiting * 5),
       })

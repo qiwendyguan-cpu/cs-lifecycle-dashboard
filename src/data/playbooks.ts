@@ -2,25 +2,21 @@
 // time counted from when the signal was raised. Step 1 is always due by the signal's response deadline.
 import { CS_MANAGER, SIGNAL_RULES, type Account, type Signal, type SignalType } from './generate.ts'
 
-export type Role = 'CSM' | 'AE' | 'Onboarding' | 'CS manager' | 'Support lead' | 'Finance'
+export type Role = 'CSM' | 'AE' | 'CS manager' | 'Support lead' | 'Finance'
 export interface PlaybookStep { text: string; owner: Role; hours: number }
 
 export const PLAYBOOKS: Record<SignalType, PlaybookStep[]> = {
-  'Sales handoff incomplete': [
+  // Round 35 (user): one handoff, AE → CSM; the CSM runs onboarding.
+  'Handoff incomplete': [
     { text: 'Fill the missing required handoff items', owner: 'AE', hours: 48 },
-    { text: 'Walk the onboarding specialist through the deal', owner: 'AE', hours: 96 },
-    { text: 'Confirm the kickoff date with the customer', owner: 'Onboarding', hours: 120 },
-  ],
-  'Onboarding handoff incomplete': [
-    { text: 'Fill the missing required handoff items', owner: 'Onboarding', hours: 48 },
-    { text: 'Run a live handoff call with the CSM', owner: 'Onboarding', hours: 96 },
-    { text: 'CSM accepts the handoff and books the first check-in', owner: 'CSM', hours: 120 },
+    { text: 'Walk the CSM through the deal on a live handoff call', owner: 'AE', hours: 96 },
+    { text: 'CSM accepts the handoff and confirms the kickoff date with the customer', owner: 'CSM', hours: 120 },
   ],
   'Onboarding stalled': [
-    { text: 'Name the blocker and who owns it on the customer side', owner: 'Onboarding', hours: 48 },
-    { text: 'Agree a recovery plan with new milestone dates', owner: 'Onboarding', hours: 120 },
+    { text: 'Name the blocker and who owns it on the customer side', owner: 'CSM', hours: 48 },
+    { text: 'Agree a recovery plan with new milestone dates', owner: 'CSM', hours: 120 },
     { text: 'Bring in the CSM and AE if the blocker is commercial', owner: 'CS manager', hours: 168 },
-    { text: 'Confirm the first milestone on the new plan is met', owner: 'Onboarding', hours: 336 },
+    { text: 'Confirm the first milestone on the new plan is met', owner: 'CSM', hours: 336 },
   ],
   'Promise overdue': [
     { text: 'Confirm what was promised and to whom', owner: 'AE', hours: 48 },
@@ -74,7 +70,6 @@ export const isSavePlay = (t: SignalType) => SIGNAL_RULES.find((r) => r.type ===
 export function ownerName(role: Role, a: Account): string {
   if (role === 'CSM') return a.csm
   if (role === 'AE') return a.ae
-  if (role === 'Onboarding') return a.onboardingSpecialist
   if (role === 'CS manager') return CS_MANAGER
   return role
 }

@@ -1,6 +1,6 @@
 import { useEffect, useRef } from 'react'
 import {
-  HANDOFF_A_ITEMS, HANDOFF_B_ITEMS, HEALTH_PART_LABELS, WEEK_LABELS,
+  HANDOFF_A_ITEMS, HEALTH_PART_LABELS, WEEK_LABELS,
   type Account, type Forecast, type Handoff, type HealthParts,
 } from '../data/generate.ts'
 import { utilization } from '../data/metrics.ts'
@@ -181,7 +181,7 @@ export function AccountPanel({ a }: { a: Account }) {
   const steps: Step[] = [
     { label: 'Contract signed', detail: `${fmtMoney(a.arrHistory.find((x) => x > 0) ?? a.arr)} ARR · ${a.termMonths}-month term · AE ${a.ae}`, when: fmtDate(a.closeDay), tone: 'done' },
     {
-      label: 'Sales handoff: Sales → Onboarding',
+      label: `Handoff: AE → CSM (${a.csm})`,
       detail: `${fmtPct(a.handoffA.completeness)} complete${a.handoffA.acceptedDay === null ? ' · awaiting acceptance' : ''}`,
       when: fmtDate(a.handoffA.sentDay),
       tone: a.handoffA.acceptedDay === null ? '' : a.handoffA.completeness === 1 ? 'done' : 'warn',
@@ -196,12 +196,6 @@ export function AccountPanel({ a }: { a: Account }) {
           : `Planned day ${ob.plannedGoLiveDay}${ob.stallReason ? ` · ${ob.stallReason}` : ''}`,
       when: fmtDate(goLiveAbs ?? plannedAbs),
       tone: goLiveAbs !== null ? (ob.goLiveDay! <= ob.plannedGoLiveDay ? 'done' : 'warn') : ob.stalled ? 'bad' : '',
-    },
-    {
-      label: 'Onboarding handoff: Onboarding → CSM',
-      detail: a.handoffB ? `${fmtPct(a.handoffB.completeness)} complete${a.handoffB.acceptedDay === null ? ' · awaiting acceptance' : ''}` : 'After go-live',
-      when: a.handoffB ? fmtDate(a.handoffB.sentDay) : '',
-      tone: !a.handoffB || a.handoffB.acceptedDay === null ? '' : a.handoffB.completeness === 1 ? 'done' : 'warn',
     },
     a.churnDay !== null
       ? { label: 'Churned', detail: a.churnReason ?? '', when: fmtDate(a.churnDay), tone: 'bad' }
@@ -238,7 +232,7 @@ export function AccountPanel({ a }: { a: Account }) {
         <ReadOnlyField label="Active seats" source="seats"><span className="num">{a.activeSeats} of {a.seats} ({fmtPct(utilization(a))})</span>{a.onboarding.status !== 'Live' && a.stage !== 'Churned' && <div className="small muted">Pilot group until go-live</div>}{a.activeSeats > a.seats && <div><Pill tone="serious" dot={false}>Over licence: true-up due</Pill></div>}</ReadOnlyField>
         <ReadOnlyField label="Renewal" source="renewal">{fmtDate(a.renewalDay)}</ReadOnlyField>
         <div><dt>Coverage</dt><dd>{a.coverage}</dd></div>
-        <div><dt>Last touch</dt><dd>{touches[a.id] ? 'Today (you logged it)' : `${a.lastTouchDays} days ago · ${a.handoffB?.acceptedDay != null || a.coverage === 'Pooled' ? a.csm : `${a.onboardingSpecialist} (onboarding)`}`}</dd></div>
+        <div><dt>Last touch</dt><dd>{touches[a.id] ? 'Today (you logged it)' : `${a.lastTouchDays} days ago · ${a.csm}`}</dd></div>
         <div><dt>NPS</dt><dd>{a.nps ?? '—'}</dd></div>
       </dl>
 
@@ -283,10 +277,9 @@ export function AccountPanel({ a }: { a: Account }) {
       </div>
 
       <div className="section">
-        <h3>Handoff records</h3>
+        <h3>Handoff record</h3>
         <div className="stack">
-          <HandoffChecklist h={a.handoffA} items={HANDOFF_A_ITEMS} title="Sales handoff: Sales → Onboarding" />
-          <HandoffChecklist h={a.handoffB} items={HANDOFF_B_ITEMS} title="Onboarding handoff: Onboarding → CSM" />
+          <HandoffChecklist h={a.handoffA} items={HANDOFF_A_ITEMS} title={`Handoff: AE ${a.ae} → CSM ${a.csm}`} />
         </div>
       </div>
 
@@ -306,7 +299,7 @@ export function AccountPanel({ a }: { a: Account }) {
           </div>
         ) : (
           <div className="empty" style={{ padding: 0 }}>
-            {a.handoffA.items[3] ? 'No promises recorded.' : 'Promises were not captured in the sales handoff, so none can be tracked.'}
+            {a.handoffA.items[3] ? 'No promises recorded.' : 'Promises were not captured in the handoff, so none can be tracked.'}
           </div>
         )}
       </div>

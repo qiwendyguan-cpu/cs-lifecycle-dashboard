@@ -49,7 +49,7 @@ export function PendingHandoffs() {
   const flows = recentFlows(accounts.filter((a) => a.stage !== 'Churned'), 30)
   const pending = flows.filter((f) => f.pending)
   const overdue = pending.filter((f) => f.overdue)
-  // Round 30 (user: counts must match): the first number is the Overview journey's "not yet accepted by onboarding".
+  // Round 30 (user: counts must match): the first number is the Overview journey's "not yet accepted by the CSM".
   const waitingA = accounts.filter((a) => a.stage === 'Contract signed' && a.handoffA.acceptedDay === null).length
   const [showAll, setShowAll] = useState(false)
   const shownFlows = showAll ? flows : pending
@@ -57,7 +57,7 @@ export function PendingHandoffs() {
   return (
     <Card
       title="Signed in the last 30 days"
-      sub={`${plural(flows.length, 'new signing')} in the last 30 days, ${waitingA} not yet accepted by onboarding (as on Overview), ${Math.max(0, pending.length - waitingA)} more not yet with their CSM, and ${overdue.length} past a deadline. Not the same group as the journey's Onboarding stage. Click an account to see its stages and checklist.`}
+      sub={`${plural(flows.length, 'new signing')} in the last 30 days, ${waitingA} not yet accepted by the CSM (as on Overview), ${pending.length > waitingA ? `${pending.length - waitingA} more accepted but not yet kicked off, ` : ''}and ${overdue.length} past a deadline. Not the same group as the journey's Onboarding stage. Click an account to see its stages and checklist.`}
     >
       {flows.length === 0 ? (
         <div className="empty">No accounts signed in the last 30 days for this filter.</div>

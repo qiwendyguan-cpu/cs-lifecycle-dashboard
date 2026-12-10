@@ -1,4 +1,4 @@
-import { CSMS, HANDOFF_A_ITEMS, HANDOFF_B_ITEMS, type Account, type Handoff, type Stage } from '../data/generate.ts'
+import { CSMS, HANDOFF_A_ITEMS, type Account, type Handoff, type Stage } from '../data/generate.ts'
 import * as M from '../data/metrics.ts'
 import * as D from '../data/drill.ts'
 import { useAppState } from '../state.tsx'
@@ -30,7 +30,7 @@ function ActiveArrTile({ accounts }: { accounts: Account[] }) {
   )
 }
 
-const missingItems = (h: Handoff) => (h.kind === 'A' ? HANDOFF_A_ITEMS : HANDOFF_B_ITEMS).filter((_, i) => !h.items[i])
+const missingItems = (h: Handoff) => HANDOFF_A_ITEMS.filter((_, i) => !h.items[i])
 
 export function Overview() {
   const { filters } = useAppState()
@@ -125,7 +125,7 @@ export function Journey() {
   const inStage = (s: Stage) => active.filter((a) => a.stage === s)
 
   const stageFlag: Record<string, { n: number; label: string; filter: (a: Account) => boolean; note: (a: Account) => string }> = {
-    'Contract signed': { n: 0, label: 'not yet accepted by onboarding', filter: (a) => a.handoffA.acceptedDay === null, note: (a) => `Sales handoff sent ${fmtRelDays(a.handoffA.sentDay)}` },
+    'Contract signed': { n: 0, label: 'not yet accepted by the CSM', filter: (a) => a.handoffA.acceptedDay === null, note: (a) => `Handoff to ${a.csm} sent ${fmtRelDays(a.handoffA.sentDay)}` },
     Onboarding: { n: 0, label: 'stalled', filter: (a) => a.onboarding.stalled, note: (a) => a.onboarding.stallReason ?? a.onboarding.status },
     Adopting: { n: 0, label: 'at risk', filter: M.isAtRisk, note: riskReason },
     Mature: { n: 0, label: 'at risk', filter: M.isAtRisk, note: riskReason },
@@ -142,10 +142,10 @@ export function Journey() {
     return (
       <button
         className="gate"
-        title={kind === 'A' ? 'Sales handoff (Sales → Onboarding), the same rate as Complete sales handoffs on Onboarding' : 'Onboarding handoff (Onboarding → CSM)'}
+        title="Handoff (AE → CSM), the same rate as Complete handoffs on Onboarding"
         onClick={() =>
           openList({
-            title: kind === 'A' ? 'Sales handoff: Sales → Onboarding' : 'Onboarding handoff: Onboarding → CSM',
+            title: 'Handoff: AE → CSM',
             subtitle: `Handoffs in the last ${p} days, and any still awaiting acceptance`,
             accounts: [...new Set([...pending, ...hs.map((x) => x.account)])],
             note: (a) => {
@@ -157,7 +157,7 @@ export function Journey() {
           })
         }
       >
-        <span>{kind === 'A' ? 'Sales handoff' : 'Onboarding handoff'}</span>
+        <span>Handoff, AE → CSM</span>
         <strong className="num">{rate === null ? '—' : fmtPct(rate)}</strong>
         <span>complete, last {p} days{pending.length ? ` · ${pending.length} pending` : ''}</span>
       </button>
@@ -190,7 +190,7 @@ export function Journey() {
         {stageBox('Contract signed')}
         {gate('A')}
         {stageBox('Onboarding')}
-        {/* Round 30 (user): the Handoff B gate is taken out of the journey; it stays on the Onboarding tab. */}
+        {/* Round 35 (user): there is one handoff, AE → CSM; the CSM runs onboarding. */}
         {stageBox('Adopting')}
         {stageBox('Mature')}
         {stageBox('Renewal window')}

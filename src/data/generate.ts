@@ -35,7 +35,7 @@ export const CSMS: Csm[] = [
 
 export interface Sender {
   name: string
-  role: 'Account Executive' | 'Onboarding Specialist'
+  role: 'Account Executive'
   diligence: number // 0–1: how completely this person fills in handoffs
 }
 export const AES: Sender[] = [
@@ -43,9 +43,12 @@ export const AES: Sender[] = [
   { name: 'Chris Walsh', role: 'Account Executive', diligence: 0.8 },
   { name: 'Leo Park', role: 'Account Executive', diligence: 0.62 },
 ]
-export const ONBOARDING_SPECIALISTS: Sender[] = [
-  { name: 'Maya Chen', role: 'Onboarding Specialist', diligence: 0.9 },
-  { name: 'Sam Rivera', role: 'Onboarding Specialist', diligence: 0.72 },
+// Round 35 (user): ONE handoff, AE → CSM at signature. The CSM runs onboarding and the rest of the post-sale
+// journey; there is no onboarding team and no second handoff. The draws below that used to build the second
+// handoff are still made (and thrown away) so the rest of the synthetic data stays the same.
+const RETIRED_SENDERS: { name: string; diligence: number }[] = [
+  { name: 'Maya Chen', diligence: 0.9 },
+  { name: 'Sam Rivera', diligence: 0.72 },
 ]
 
 // ---------- Handoffs (SPEC §5) ----------
@@ -56,15 +59,6 @@ export const HANDOFF_A_ITEMS = [
   'Promises made',
   'Risks and concerns',
   'Technical requirements',
-] as const
-export const HANDOFF_B_ITEMS = [
-  'Success plan started',
-  'Use cases live',
-  'Integrations live vs. planned',
-  'Training completed',
-  'Open issues and tickets',
-  'Promise status',
-  'Stakeholder map updated',
 ] as const
 const A_ITEM_EASE = [0.99, 0.9, 0.97, 0.82, 0.9, 0.93] // how often a diligent sender fills each item
 const B_ITEM_EASE = [0.92, 0.98, 0.95, 0.94, 0.9, 0.93, 0.86]
@@ -149,9 +143,8 @@ export const HEALTH_PART_LABELS: Record<keyof HealthParts, string> = {
 
 // ---------- Risk signals (SPEC §8) ----------
 export const SIGNAL_RULES = [
-  { type: 'Sales handoff incomplete', owner: 'AE', hours: 48, action: 'Complete handoff', save: false },
-  { type: 'Onboarding handoff incomplete', owner: 'Onboarding Specialist', hours: 48, action: 'Complete handoff', save: false },
-  { type: 'Onboarding stalled', owner: 'Onboarding Specialist', hours: 48, action: 'Unblock implementation', save: true },
+  { type: 'Handoff incomplete', owner: 'AE', hours: 48, action: 'Complete handoff', save: false },
+  { type: 'Onboarding stalled', owner: 'CSM', hours: 48, action: 'Unblock implementation', save: true },
   { type: 'Promise overdue', owner: 'CSM + AE', hours: 120, action: 'Commitment review', save: true },
   { type: 'Usage drop', owner: 'CSM', hours: 48, action: 'Adoption recovery', save: true },
   { type: 'Champion or sponsor left', owner: 'CSM', hours: 24, action: 'Multi-thread to exec', save: true },
@@ -210,7 +203,6 @@ export interface Account {
   coverage: Coverage
   csm: string
   ae: string
-  onboardingSpecialist: string
   closeDay: number // contract signature (close-won)
   termMonths: number
   renewalDay: number | null
@@ -400,11 +392,11 @@ function generate(): { accounts: Account[]; signals: Signal[] } {
   ) => {
     const rule = SIGNAL_RULES.find((r) => r.type === type)!
     const owner =
-      rule.owner === 'AE' ? acct.ae : rule.owner === 'Onboarding Specialist' ? acct.onboardingSpecialist : acct.csm
+      rule.owner === 'AE' ? acct.ae : acct.csm
     const resp = CSMS.find((c) => c.name === acct.csm)!.responsiveness
     const slaDays = rule.hours / 24
     const due = createdDay + slaDays
-    const onTime = chance(rule.owner === 'AE' ? 0.7 : rule.owner === 'Onboarding Specialist' ? 0.8 : resp)
+    const onTime = chance(rule.owner === 'AE' ? 0.7 : rule.type === 'Onboarding stalled' ? 0.8 : resp)
     let respondedDay: number | null = createdDay + (onTime ? between(0.1, slaDays) : between(slaDays, slaDays * 2.5))
     let status: Signal['status'] = 'Responded'
     if (respondedDay > 0) respondedDay = null
@@ -451,7 +443,7 @@ function generate(): { accounts: Account[]; signals: Signal[] } {
       const id = `ACC-${seq++}`
       const csm = segCsms[i % segCsms.length]
       const ae = pick(AES)
-      const os = pick(ONBOARDING_SPECIALISTS)
+      const os = pick(RETIRED_SENDERS) // retired draw, see RETIRED_SENDERS
       const region: Region = pick(['North America', 'North America', 'North America', 'EMEA', 'EMEA', 'APAC'] as const)
       const q = gauss() // latent account quality
       const monthsAgo = chance(0.1) ? between(0, 3.5) : between(0, 48)
@@ -459,8 +451,8 @@ function generate(): { accounts: Account[]; signals: Signal[] } {
       const termMonths = pick(cfg.terms)
       const arr0 = round500(cfg.arr[0] * Math.pow(cfg.arr[1] / cfg.arr[0], clamp(0.5 + 0.28 * gauss(), 0, 1)))
 
-      // --- Handoff A (at close) ---
-      const handoffA = buildHandoff('A', ae, os.name, closeDay + int(0, 5), A_ITEM_EASE)
+      // --- The handoff (at close): AE → CSM ---
+      const handoffA = buildHandoff('A', ae, csm.name, closeDay + int(0, 5), A_ITEM_EASE)
       const aComplete = handoffA.completeness === 1
       const promisesCaptured = handoffA.items[3]
       const techCaptured = handoffA.items[5]
@@ -508,14 +500,12 @@ function generate(): { accounts: Account[]; signals: Signal[] } {
       }
       const goLiveAbs = live ? closeDay + actualGoLive : null
 
-      // --- Handoff B (at go-live) ---
-      const handoffB = live
-        ? buildHandoff('B', os, csm.name, goLiveAbs! + int(0, 7), B_ITEM_EASE, nPromises === 0 || !promisesCaptured)
-        : null
-      const bComplete = handoffB ? handoffB.completeness === 1 : true
+      // Retired second handoff: draws made and discarded (see RETIRED_SENDERS). The CSM has owned the account since signature.
+      if (live) buildHandoff('B', { ...os, role: 'Account Executive' }, csm.name, goLiveAbs! + int(0, 7), B_ITEM_EASE, nPromises === 0 || !promisesCaptured)
+      const handoffB: Handoff | null = null
 
       // Handoff quality shifts outcomes: lost context = worse start, more churn
-      const handoffPenalty = (aComplete ? 0 : 0.35) + (bComplete ? 0 : 0.2) + (nPromises > 0 && !promisesCaptured ? 0.25 : 0)
+      const handoffPenalty = (aComplete ? 0 : 0.35) + (nPromises > 0 && !promisesCaptured ? 0.25 : 0)
       const qEff = q - handoffPenalty
 
       // --- Promises (only captured ones can be tracked) ---
@@ -727,7 +717,6 @@ function generate(): { accounts: Account[]; signals: Signal[] } {
         coverage: csm.coverage,
         csm: csm.name,
         ae: ae.name,
-        onboardingSpecialist: os.name,
         closeDay, termMonths, renewalDay,
         arr: current,
         arrHistory: history,
@@ -751,8 +740,7 @@ function generate(): { accounts: Account[]; signals: Signal[] } {
 
       // --- Signals: current state (SPEC §8) ---
       if (!churned) {
-        if (!aComplete && handoffA.sentDay >= -45) addSignal(acct, 'Sales handoff incomplete', Math.min(-0.5, closeDay + 3))
-        if (handoffB && !bComplete && handoffB.sentDay >= -45) addSignal(acct, 'Onboarding handoff incomplete', Math.min(-0.5, goLiveAbs! + 7))
+        if (!aComplete && handoffA.sentDay >= -45) addSignal(acct, 'Handoff incomplete', Math.min(-0.5, closeDay + 3))
         if (stalled) addSignal(acct, 'Onboarding stalled', -int(1, 10))
         if (overdue > 0) addSignal(acct, 'Promise overdue', -int(1, 20))
         if (usageDrop) addSignal(acct, 'Usage drop', -between(0.5, 6))

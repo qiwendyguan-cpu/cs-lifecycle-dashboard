@@ -40,7 +40,7 @@ const STATS = [
 ]
 
 const SOURCES = DATA_SOURCES.map((s) => s.name) // the same six as the freshness table
-const ENGINE = ['Handoff records (A and B)', 'Health score', 'Risk signals with owners']
+const ENGINE = ['Handoff record (AE → CSM)', 'Health score', 'Risk signals with owners']
 const OUTPUTS = ['CS manager view', 'My book (each CSM)']
 
 const BUILD: { n: number; name: string; what: string; tab: TabId }[] = [
@@ -58,7 +58,7 @@ const METRICS: [string, string][] = [
   ['GRR (trailing 12 months)', 'Same accounts: Σ min(ARR today, ARR 12 months ago) ÷ ARR 12 months ago. Expansion is excluded, so GRR can never exceed 100%.'],
   ['ARR at risk', 'ARR of active accounts with health under 50, or a system renewal forecast of At risk or Churn expected (the CSM’s own call is compared separately on Renewals).'],
   ['Logo churn', 'Accounts that were customers 12 months ago and have since left ÷ accounts active 12 months ago.'],
-  ['Complete handoffs', 'Share of handoffs (A and B) accepted in the selected period with every required item filled.'],
+  ['Complete handoffs', 'Share of handoffs (AE → CSM) accepted by the CSM in the selected period with every required item filled.'],
   ['Time to accept', 'Days from a handoff being sent to the receiver accepting it.'],
   ['Time to kickoff', 'Days from contract signature to the kickoff meeting.'],
   ['Time to value (TTV)', 'Days from contract signature to go-live (first workflow running in production). The median is shown.'],
@@ -81,8 +81,7 @@ const PART_SIGNALS: Record<keyof HealthParts, string> = {
 }
 
 const TRIGGERS: Record<string, string> = {
-  'Sales handoff incomplete': 'Required items missing 2 business days after signature',
-  'Onboarding handoff incomplete': 'Required items missing 5 business days after go-live',
+  'Handoff incomplete': 'Required items missing 2 business days after signature',
   'Onboarding stalled': 'No integration live by day 14 (day 30 for Enterprise), or a milestone 14+ days late',
   'Promise overdue': 'A promise made during the sale is past its due date',
   'Usage drop': 'Active seats down more than 25% over 4 weeks',
@@ -96,7 +95,7 @@ const TRIGGERS: Record<string, string> = {
 
 const GLOSSARY: [string, string][] = [
   ['ARR', 'Annual recurring revenue: what a customer pays per year.'],
-  ['Sales and onboarding handoffs', 'Sales handoff: Sales → Onboarding at contract signature. Onboarding handoff: Onboarding → CSM at go-live.'],
+  ['Handoff', 'One handoff, AE → CSM, at contract signature. The CSM then runs onboarding and the rest of the post-sale journey.'],
   ['Go-live', 'The customer’s first workflow running in production: the point of first value.'],
   ['Champion', 'The day-to-day advocate at the customer. An exec sponsor is the senior budget owner.'],
   ['Multi-threading', 'Building relationships with several people at an account, so one departure doesn’t put it at risk.'],
@@ -116,7 +115,7 @@ export function AboutView() {
       <Card title="Why this exists">
         <p className="lead">
           At a startup with 5–10 CSMs, the team usually finds out too late which customers are slipping. Customer data is split across the CRM, product usage, support
-          tickets and billing. The two handoffs, Sales → Onboarding at signature and Onboarding → CSM at go-live, are manual, so goals, promises and risks get lost on the
+          tickets and billing. The handoff from the AE to the CSM at signature is manual, so goals, promises and risks get lost on the
           way. CSMs spend their week on admin instead of protecting accounts, and leadership can’t see which accounts are at risk, why, or whether anyone is acting.
         </p>
         <p className="lead">

@@ -55,17 +55,19 @@ export function activityFor(a: Account, signals: Signal[]): Activity[] {
   }
 
   // Touches: the latest one is exactly lastTouchDays ago; earlier ones follow the coverage cadence.
-  // Until the CSM accepts the account, the onboarding specialist runs the conversations (weekly).
+  // The CSM runs every conversation from the handoff on (round 35, user: one handoff, AE → CSM); during
+  // onboarding the cadence is weekly and the topics are onboarding ones.
   {
-    const withCsm = a.handoffB?.acceptedDay != null || a.coverage === 'Pooled'
-    const gap = !withCsm ? 7 : a.coverage === 'High-touch' ? 14 : a.coverage === 'Mid-touch' ? 26 : 55
+    const onboarding = a.onboarding.goLiveDay === null && a.coverage !== 'Pooled'
+    const withCsm = !onboarding
+    const gap = onboarding ? 7 : a.coverage === 'High-touch' ? 14 : a.coverage === 'Mid-touch' ? 26 : 55
     let day = -a.lastTouchDays
     for (let i = 0; day >= start && day <= end && i < 30; i++) {
       const quarterly = withCsm && i % 6 === 2 && a.coverage !== 'Pooled'
       const kind: ActivityKind = quarterly ? 'Meeting' : r() < 0.55 ? 'Call' : 'Email'
       const withWho = quarterly ? (a.sponsor ?? a.champion) : r() < 0.75 ? a.champion : a.admin
       add({
-        day, kind, who: withCsm ? a.csm : a.onboardingSpecialist,
+        day, kind, who: a.csm,
         title: quarterly ? `Business review with ${withWho}` : kind === 'Call' ? `Call with ${withWho}` : `Email to ${withWho}`,
         detail: withCsm ? pick(TOPICS) : pick(ONB_TOPICS),
       })
@@ -111,11 +113,10 @@ export function activityFor(a: Account, signals: Signal[]): Activity[] {
     }
   }
 
-  for (const h of [a.handoffA, a.handoffB]) {
-    if (!h) continue
-    const name = h.kind === 'A' ? 'Sales → Onboarding' : 'Onboarding → CSM'
-    add({ day: h.sentDay, kind: 'Handoff', who: h.sender, title: `Handoff ${h.kind} sent (${name})`, detail: `${Math.round(h.completeness * 100)}% of required items` })
-    if (h.acceptedDay !== null) add({ day: h.acceptedDay, kind: 'Handoff', who: h.receiver, title: `Handoff ${h.kind} accepted` })
+  {
+    const h = a.handoffA
+    add({ day: h.sentDay, kind: 'Handoff', who: h.sender, title: 'Handoff sent (AE → CSM)', detail: `${Math.round(h.completeness * 100)}% of required items` })
+    if (h.acceptedDay !== null) add({ day: h.acceptedDay, kind: 'Handoff', who: h.receiver, title: 'Handoff accepted by the CSM' })
   }
 
   for (const e of a.renewals) {

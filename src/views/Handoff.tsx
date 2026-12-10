@@ -1,6 +1,6 @@
-// Handoff and onboarding (SPEC §11): are the two handoffs complete, does that matter, and which
+// Handoff and onboarding (SPEC §11): is the handoff (AE → CSM, the only one) complete, does that matter, and which
 // onboarding projects need help right now.
-import { HANDOFF_A_ITEMS, HANDOFF_B_ITEMS, type Account, type Handoff } from '../data/generate.ts'
+import { HANDOFF_A_ITEMS, type Account, type Handoff } from '../data/generate.ts'
 import * as M from '../data/metrics.ts'
 import { useAppState } from '../state.tsx'
 import { fmtLate, fmtMoney, fmtPct, fmtRelDays, plural } from '../format.ts'
@@ -9,7 +9,7 @@ import { Card, Delta, MiniBar, Pill, Tile, type Tone } from '../components/ui.ts
 import { AccountTable } from '../components/AccountTable.tsx'
 import { HandoffProcess, PendingHandoffs } from '../components/HandoffFlow.tsx'
 
-const missing = (h: Handoff) => (h.kind === 'A' ? HANDOFF_A_ITEMS : HANDOFF_B_ITEMS).filter((_, i) => !h.items[i])
+const missing = (h: Handoff) => HANDOFF_A_ITEMS.filter((_, i) => !h.items[i])
 
 export function HandoffView() {
   const { accounts, filters, openList } = useAppState()
@@ -18,7 +18,6 @@ export function HandoffView() {
   const ttv = M.medianTtvBetween(accounts, -p, 1)
   const ttvPrev = M.medianTtvBetween(accounts, -2 * p, -p)
   const acceptA = M.medianTimeToAcceptByKind(accounts, 'A', p)
-  const acceptB = M.medianTimeToAcceptByKind(accounts, 'B', p)
   const onTime = M.onTimeGoLive(accounts, p)
   // Round 28 (UX judges): these two tiles were the only ones with no trend. Same measure, the window before.
   const livePrev = accounts.filter((a) => a.onboarding.goLiveDay !== null && a.closeDay + a.onboarding.goLiveDay >= -2 * p && a.closeDay + a.onboarding.goLiveDay < -p)
@@ -29,7 +28,6 @@ export function HandoffView() {
   const rateOf = (xs: ReturnType<typeof M.handoffsInWindow>) => (xs.length ? xs.filter((x) => x.handoff.completeness === 1).length / xs.length : NaN)
   const inWin = M.handoffsInWindow(accounts, p)
   const rateA = rateOf(inWin.filter((x) => x.handoff.kind === 'A'))
-  const rateB = rateOf(inWin.filter((x) => x.handoff.kind === 'B'))
   const rateAPrev = rateOf(M.handoffsInWindow(accounts, 2 * p).filter((x) => x.handoff.kind === 'A' && x.handoff.sentDay < -p))
   const goLives = accounts.filter((a) => a.onboarding.goLiveDay !== null && a.closeDay + a.onboarding.goLiveDay >= -p)
   const accepted = M.handoffsInWindow(accounts, p).map((x) => ({ account: x.account, kind: x.handoff.kind, days: x.handoff.acceptedDay! - x.handoff.sentDay }))
@@ -44,15 +42,15 @@ export function HandoffView() {
       {mine && <PromisesCard />}
       {[now.n, ttv.n, goLives.length, accepted.length].some(show) && <div className="tiles">
         {show(now.n) && <Tile
-          label="Complete sales handoffs"
+          label="Complete handoffs"
           value={Number.isNaN(rateA) ? '—' : fmtPct(rateA)}
-          foot={<>{!Number.isNaN(rateAPrev) && <Delta value={(rateA - rateAPrev) * 100} suffix={`vs prior ${p} days`} />}<div>Sales → onboarding, as on Overview · onboarding → CSM: {Number.isNaN(rateB) ? '—' : fmtPct(rateB)}</div></>}
+          foot={<>{!Number.isNaN(rateAPrev) && <Delta value={(rateA - rateAPrev) * 100} suffix={`vs prior ${p} days`} />}<div>AE → CSM, every required item filled</div></>}
           onClick={() =>
             openList({
               title: 'Incomplete handoffs',
               subtitle: `Handoffs accepted in the last ${p} days with at least one required item missing`,
               accounts: [...new Set(recentIncomplete.map((x) => x.account))],
-              note: (a) => [a.handoffA, a.handoffB].filter((h): h is Handoff => !!h && h.sentDay >= -p && h.completeness < 1).map((h) => `${h.kind}: ${missing(h).join(', ')}`).join(' · '),
+              note: (a) => `Missing: ${missing(a.handoffA).join(', ').toLowerCase()}`,
             })
           }
         />}
@@ -71,8 +69,8 @@ export function HandoffView() {
         {show(accepted.length) && <Tile
           label="Time to accept"
           value={Number.isFinite(acceptA) ? `${acceptA.toFixed(1)} days` : '—'}
-          foot={Number.isFinite(acceptA) && Number.isFinite(acceptAPrev) ? <Delta value={acceptA - acceptAPrev} unit="days" goodWhen="down" suffix={`vs prior ${p} days (sales handoff)`} /> : `Sales handoff, median${Number.isFinite(acceptB) ? `; onboarding handoff ${acceptB.toFixed(1)} days` : ''}`}
-          onClick={() => openList({ title: 'Slowest handoff acceptance', subtitle: `Handoffs sent in the last ${p} days, slowest first`, keepOrder: true, accounts: [...new Set(accepted.sort((x, y) => y.days - x.days).map((x) => x.account))], note: (a) => accepted.filter((x) => x.account === a).map((x) => `${x.kind}: ${x.days} days`).join(' · ') })}
+          foot={Number.isFinite(acceptA) && Number.isFinite(acceptAPrev) ? <Delta value={acceptA - acceptAPrev} unit="days" goodWhen="down" suffix={`vs prior ${p} days`} /> : 'Handoff sent → CSM accepts, median'}
+          onClick={() => openList({ title: 'Slowest handoff acceptance', subtitle: `Handoffs sent in the last ${p} days, slowest first`, keepOrder: true, accounts: [...new Set(accepted.sort((x, y) => y.days - x.days).map((x) => x.account))], note: (a) => accepted.filter((x) => x.account === a).map((x) => `CSM accepted in ${x.days} days`).join(' · ') })}
         />}
       </div>}
 
@@ -117,7 +115,7 @@ function OnboardingProjects() {
         <div className="table-wrap">
           <table className="data">
             <thead>
-              <tr><th>Account</th><th className="right">ARR</th><th>Specialist</th><th>Progress</th><th>Status</th><th>Next milestone</th></tr>
+              <tr><th>Account</th><th className="right">ARR</th><th>CSM</th><th>Progress</th><th>Status</th><th>Next milestone</th></tr>
             </thead>
             <tbody>
               {rows.map((a) => {
@@ -138,7 +136,7 @@ function OnboardingProjects() {
                       <div className="acct-sub">{a.segment} · day {day}, go-live planned day {a.onboarding.plannedGoLiveDay}{day > a.onboarding.plannedGoLiveDay ? ` (${day - a.onboarding.plannedGoLiveDay} days past)` : ''}</div>
                     </td>
                     <td className="right num">{fmtMoney(a.arr)}</td>
-                    <td className="small">{a.onboardingSpecialist}</td>
+                    <td className="small">{a.csm}</td>
                     <td><MiniBar value={done} max={ms.length} label={`${done}/${ms.length}`} width={70} /></td>
                     <td><Pill tone={ONB_TONE[a.onboarding.status]}>{a.onboarding.status}</Pill></td>
                     <td className="small">

@@ -3,7 +3,7 @@
 import {
   type Account, type Signal, type Handoff, type Forecast,
   healthBand, dateOf, monthStartDay, MONTH_LABELS, WEEK_LABELS, FEATURES, SIGNAL_RULES,
-  HANDOFF_A_ITEMS, HANDOFF_B_ITEMS, AES, ONBOARDING_SPECIALISTS, CSMS,
+  HANDOFF_A_ITEMS, AES, CSMS,
 } from './generate.ts'
 import { contractFor } from './contract.ts'
 
@@ -75,13 +75,13 @@ export const arrAtRisk = (accts: Account[]) => sum(accts.filter(isAtRisk).map((a
 export function handoffsInWindow(accts: Account[], days = 90) {
   const out: { account: Account; handoff: Handoff }[] = []
   for (const a of accts) {
-    for (const h of [a.handoffA, a.handoffB]) {
+    for (const h of [a.handoffA]) {
       if (h && h.acceptedDay !== null && h.sentDay >= -days) out.push({ account: a, handoff: h })
     }
   }
   return out
 }
-/** % of handoffs (A and B) accepted in the window with every required item filled. */
+/** % of handoffs (AE → CSM) accepted in the window with every required item filled. */
 export function completeHandoffRate(accts: Account[], days = 90, kind?: 'A' | 'B') {
   const hs = handoffsInWindow(accts, days).filter((x) => !kind || x.handoff.kind === kind)
   return ratio(hs.filter((x) => x.handoff.completeness === 1).length, hs.length)
@@ -89,7 +89,7 @@ export function completeHandoffRate(accts: Account[], days = 90, kind?: 'A' | 'B
 /** % complete for accepted handoffs sent between fromDay and toDay (day offsets, negative = past). */
 export function completeHandoffRateBetween(accts: Account[], fromDay: number, toDay: number) {
   const hs = accts
-    .flatMap((a) => [a.handoffA, a.handoffB])
+    .map((a) => a.handoffA)
     .filter((h): h is Handoff => !!h && h.acceptedDay !== null && h.sentDay >= fromDay && h.sentDay < toDay)
   return { rate: ratio(hs.filter((h) => h.completeness === 1).length, hs.length), n: hs.length }
 }
@@ -103,13 +103,13 @@ export function handoffCompletenessTrend(accts: Account[]) {
   })
 }
 export function completenessByItem(accts: Account[], kind: 'A' | 'B', days = 365) {
-  const labels = kind === 'A' ? HANDOFF_A_ITEMS : HANDOFF_B_ITEMS
+  const labels = HANDOFF_A_ITEMS
   const hs = handoffsInWindow(accts, days).filter((x) => x.handoff.kind === kind)
   return labels.map((item, i) => ({ item, pct: ratio(hs.filter((x) => x.handoff.items[i]).length, hs.length) }))
 }
 export function completenessBySender(accts: Account[], days = 365) {
   const hs = handoffsInWindow(accts, days)
-  return [...AES, ...ONBOARDING_SPECIALISTS].map((s) => {
+  return AES.map((s) => {
     const mine = hs.filter((x) => x.handoff.sender === s.name)
     return {
       sender: s.name,
@@ -166,7 +166,7 @@ export function ttvByCohort(accts: Account[]) {
 export function outcomeByHandoffQuality(accts: Account[]) {
   const groups = { complete: [] as Account[], incomplete: [] as Account[] }
   for (const a of accts) {
-    const complete = a.handoffA.completeness === 1 && (a.handoffB ? a.handoffB.completeness === 1 : true)
+    const complete = a.handoffA.completeness === 1
     groups[complete ? 'complete' : 'incomplete'].push(a)
   }
   const summarize = (xs: Account[]) => {

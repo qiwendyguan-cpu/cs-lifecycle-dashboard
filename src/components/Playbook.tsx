@@ -15,7 +15,7 @@ export type Outcome = 'Saved' | 'Lost' | 'Resolved'
 /** owners / due: per-step overrides (step index → person name / day offset), set by the visitor. */
 export type PlayState = { steps?: boolean[]; outcome?: Outcome; owners?: Record<number, string>; due?: Record<number, number> }
 type Note = { text: string; at: number; kind?: string }
-const ROLES: Role[] = ['CSM', 'AE', 'Onboarding', 'CS manager', 'Support lead', 'Finance']
+const ROLES: Role[] = ['CSM', 'AE', 'CS manager', 'Support lead', 'Finance']
 const DAY_MS = 86400000
 const toInput = (day: number) => dateOf(day).toISOString().slice(0, 10)
 const fromInput = (v: string) => Math.round((new Date(v + 'T00:00:00').getTime() - AS_OF.getTime()) / DAY_MS)
