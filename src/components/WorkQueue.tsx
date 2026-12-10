@@ -171,7 +171,7 @@ export function WorkQueue({ csmName }: { csmName?: string }) {
   // Round 25 (UX judges): "83 items overdue" sat next to "74 overdue signals" with nothing linking them.
   const overdueSignals = overdueItems.filter((i) => i.kind === 'Risk signal').length
   // Round 26 (Head of CS and UX judges): the chips count open items, the subtitle overdue ones; say both.
-  const overdueSplit = overdueSignals && overdueSignals < overdue ? `: ${overdueSignals} risk signals and ${plural(overdue - overdueSignals, 'other task')}` : ''
+  const overdueSplit = overdueSignals && overdueSignals < overdue ? ` (${overdueSignals} risk signals, the Overdue signals count elsewhere, and ${plural(overdue - overdueSignals, 'other task')})` : ''
 
   const [toast, setToast] = useState<{ undo: () => void; text: string } | null>(null)
   useEffect(() => {
@@ -336,7 +336,7 @@ export function WorkQueue({ csmName }: { csmName?: string }) {
           onChange={(f) => { setFilter(f); setShowAll(false) }}
           options={[
             { value: 'All', label: `All types (${open.length})` },
-            { value: 'Risk signal', label: `Risk signals (${count('Risk signal')})` },
+            { value: 'Risk signal', label: `Risk signals, unanswered (${count('Risk signal')})` },
             { value: 'Handoff', label: `Handoffs (${count('Handoff')})` },
             { value: 'Renewal', label: `Renewals (${count('Renewal')})` },
             ...(count('Promise') ? [{ value: 'Promise' as const, label: `Promises (${count('Promise')})` }] : []),

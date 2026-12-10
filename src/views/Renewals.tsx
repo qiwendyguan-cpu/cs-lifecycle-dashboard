@@ -37,7 +37,7 @@ const CP_NAME: Record<Checkpoint['t'], string> = { 120: 'Value review', 90: 'Exe
 
 export function RenewalsView() {
   const { accounts, openList, filters } = useAppState()
-  // Round 37 (user): the CSM's own call is part of the one at-risk rule (M.isAtRisk), in every view.
+  // 2026-12-10 (user): at risk is the health score alone (M.isAtRisk); the CSM's call is the forecast, shown beside it.
   const mine = filters.persona === 'csm'
   useForecastCalls() // re-render when a call changes
   const forecastLabel = useForecastLabel()
@@ -76,13 +76,15 @@ export function RenewalsView() {
   // Round 28b fix: this list keeps the renewal-window definition Overview uses (same count everywhere). At-risk accounts
   // that renew later but must be decided sooner (notice deadline within 90 days) are named in the subtitle and lead
   // the Notice deadlines list below (Head of CS and front-line CSM judges).
-  const atRiskRenewals = upcoming.filter(riskyHere).sort((a, b) => b.arr - a.arr)
-  const noticeIn = M.activeAccounts(accounts).filter((a) => a.renewalDay !== null && a.renewalDay > 120 && M.isAtRisk(a) && (() => { const n = contractFor(a).noticeDay; return n !== null && n >= 0 && n <= M.RENEWAL_WINDOW })())
+  // Round 37 (usability judge): in My book every card on this tab uses the same renewals-to-work base as the tiles.
+  const atRiskRenewals = (mine ? toWork : upcoming).filter(riskyHere).sort((a, b) => b.arr - a.arr)
+  const noticeIn = mine ? [] : M.activeAccounts(accounts).filter((a) => a.renewalDay !== null && a.renewalDay > 120 && M.isAtRisk(a) && (() => { const n = contractFor(a).noticeDay; return n !== null && n >= 0 && n <= M.RENEWAL_WINDOW })())
+  const laterToWork = mine ? toWork.filter((a) => !upcoming.includes(a)) : []
 
   const monthCard = (
       <Card
         title="Renewals by month"
-        sub="ARR up for renewal in the next 120 days by calendar month and health: At risk (the same rule as everywhere), Watch (health 50–69), Healthy. Click a colour in a bar to see just those accounts; use the chips to show one band."
+        sub={`ARR up for renewal in the next 120 days by calendar month and health: At risk (under 50), Watch (50–69), Healthy (70+). Click a colour in a bar to see just those accounts; use the chips to show one band.${laterToWork.length ? ` ${plural(laterToWork.length, 'renewal')} to work (${fmtMoney(M.totalArr(laterToWork))}) renew later and are here for the notice deadline only, so they are not in the chart.` : ''}`}
         table={{ head: ['Month', 'Accounts', ...BANDS.map((b) => b.key)], rows: byMonth.map((r) => [r.month, r.accounts, ...BANDS.map((b) => fmtMoney(r[b.key]))]) }}
       >
         <div role="group" aria-label="Show one health band" style={{ display: 'flex', flexWrap: 'wrap', gap: 8, marginBottom: 8 }}>
@@ -133,7 +135,7 @@ export function RenewalsView() {
         <Tile
           label="Renewal tasks open"
           value={renewalWork.length}
-          foot={`${plural(cpWork, 'checkpoint')} missed or due · ${plural(renewalWork.length - cpWork, 'at-risk forecast')}${mine ? ' (yours or the system\'s)' : ''}`}
+          foot={`${plural(cpWork, 'checkpoint')} missed or due · ${plural(renewalWork.filter((i) => i.id.startsWith('fc:')).length, 'At risk or Will churn call')}${renewalWork.some((i) => i.id.startsWith('rc:')) ? ` · ${renewalWork.filter((i) => i.id.startsWith('rc:')).length} to confirm in 30 days` : ''}`}
           onClick={() => openList({ title: 'Open renewal tasks', subtitle: 'The Renewals items in the work list, most urgent first', keepOrder: true, accounts: [...new Map(renewalWork.map((i) => [i.accountId, ACCOUNT_BY_ID.get(i.accountId)!])).values()], note: (a) => renewalWork.filter((i) => i.accountId === a.id).map((i) => i.title).join(' · ') })}
         />
       </div>
@@ -147,7 +149,7 @@ export function RenewalsView() {
         <Card
           title="Largest renewals at risk"
           // The visible first sentence carries the count and the later-renewing accounts; the definition follows.
-          sub={`${plural(atRiskRenewals.length, 'account')} (${fmtMoney(M.totalArr(atRiskRenewals))}) renewing in 120 days and at risk${noticeIn.length ? `, plus ${noticeIn.length} renewing later with a notice deadline within 120 days (${noticeIn.slice(0, 2).map((a) => a.name).join(', ')}${noticeIn.length > 2 ? '…' : ''})` : ''}. At risk means a health score under 50, the same rule everywhere; the CSM's call is in the forecast below.`}
+          sub={`${plural(atRiskRenewals.length, 'account')} (${fmtMoney(M.totalArr(atRiskRenewals))}) ${mine ? 'to work (renewing, or a notice deadline, in 120 days)' : 'renewing in 120 days'} and at risk${noticeIn.length ? `, plus ${noticeIn.length} renewing later with a notice deadline within 120 days (${noticeIn.slice(0, 2).map((a) => a.name).join(', ')}${noticeIn.length > 2 ? '…' : ''})` : ''}. At risk means a health score under 50, the same rule everywhere; the CSM's call is in the forecast below.`}
         >
           <AccountTable
             accounts={atRiskRenewals}

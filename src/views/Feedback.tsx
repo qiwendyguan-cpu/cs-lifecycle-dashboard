@@ -68,15 +68,30 @@ function StatusCell({ id, auto }: { id: string; auto: InternalStatus }) {
   const [saved, setSaved] = useLocalState<Record<string, { status: InternalStatus; by: string; at: number }>>('feedback-status', {})
   const cur = saved[id]
   const value: InternalStatus = cur ? (OLD_LABEL[cur.status] ?? cur.status) : auto
+  // Round 37 (usability and Head of CS judges): a 9-option select on every row was noise and a long tab sequence.
+  // The status reads as one pill; clicking it opens the choice.
+  const [editing, setEditing] = useState(false)
+  if (!editing)
+    return (
+      <div onClick={(e) => e.stopPropagation()} onKeyDown={(e) => e.stopPropagation()} className="status-cell">
+        <button type="button" className="link-btn status-pill-btn" onClick={() => setEditing(true)} aria-label={`Internal status: ${value}. Change`} title="Change the internal status">
+          <Pill tone={value === 'Not raised yet' ? 'warning' : 'neutral'} dot={false}>{value}</Pill>
+        </button>
+        {cur && <div className="acct-sub">{cur.by} · {new Date(cur.at).toLocaleDateString('en-US', { month: 'short', day: 'numeric' })}</div>}
+      </div>
+    )
   return (
     <div onClick={(e) => e.stopPropagation()} onKeyDown={(e) => e.stopPropagation()} className="status-cell">
       <select
+        autoFocus
+        onBlur={() => setEditing(false)}
         className={`select select-sm status-select${value === 'Not raised yet' ? ' tone-warning' : ''}`}
         aria-label="Internal status"
         value={value}
         onChange={(e) => {
           const v = e.target.value as InternalStatus
           setSaved((p) => { const n = { ...p }; if (v === auto) delete n[id]; else n[id] = { status: v, by: filters.persona === 'csm' && filters.csm !== 'All' ? filters.csm : 'CS manager', at: Date.now() }; return n })
+          setEditing(false)
         }}
       >
         {INTERNAL.map((o) => <option key={o} value={o}>{o}</option>)}

@@ -109,7 +109,7 @@ export function AccountsView() {
           label="Show"
           value={band}
           onChange={setBand}
-          options={(['All', 'Flagged', 'Healthy', 'Watch', 'Poor', 'Churned'] as Band[]).map((b) => ({ value: b, label: BAND_LABEL[b] }))}
+          options={(['All', 'Flagged', 'Watch', 'Healthy', 'Churned'] as Band[]).map((b) => ({ value: b, label: BAND_LABEL[b] }))}
         />
       </div>
       {rows.length === 0 && (q || band !== 'All' || stage !== 'All') ? (

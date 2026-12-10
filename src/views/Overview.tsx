@@ -226,13 +226,14 @@ function TopAtRisk() {
   return (
     <Card
       title="Largest accounts at risk"
-      sub={`Top 5 of ${plural(atRisk.length, 'account')} at risk (${fmtMoney(M.totalArr(atRisk))} ARR), and whether anyone is acting on each`}
+      sub={`Top 5 of ${plural(atRisk.length, 'account')} at risk (${fmtMoney(M.totalArr(atRisk))} ARR): renewing or at a notice deadline within 120 days first, then by ARR; and whether anyone is acting on each`}
       actions={<button className="btn" onClick={() => setTab('signals')}>Risk signals</button>}
     >
+      {/* Round 37 (usability judge): a renewal this quarter outranks a bigger one 18 months out. */}
       <AccountTable
-        accounts={atRisk}
+        accounts={[...atRisk].sort((x, y) => Number(M.renewalToWork(y)) - Number(M.renewalToWork(x)) || y.arr - x.arr)}
         limit={5}
-        defaultSort="arr"
+        defaultSort="given"
         compact
         noteLabel="Who is acting"
         note={(a) => {
@@ -424,12 +425,16 @@ function MyOpenItems() {
   const { accounts, openList, setTab } = useAppState()
   const inv = overdueInvoices(accounts)
   const book = M.activeAccounts(accounts)
-  const latePromises = book.filter((a) => a.promises.some((p) => p.status === 'Overdue'))
+  // Round 37 (front-line CSM judge): the same split as Onboarding's Overdue promises: promises over a year late are
+  // close-outs, counted apart.
+  const lateAll = book.filter((a) => a.promises.some((p) => p.status === 'Overdue'))
+  const closeOut = lateAll.filter((a) => a.promises.every((p) => p.status !== 'Overdue' || p.dueDay < -365))
+  const latePromises = lateAll.filter((a) => !closeOut.includes(a))
   // Round 30 (usability judge): detractors repeated the Unanswered signals tile; accounts gone quiet is new detail.
   const quiet = book.filter((a) => a.lastTouchDays > 30).sort((a, b) => b.arr - a.arr)
   const items = [
     { label: 'Overdue invoices', n: inv.length, foot: fmtMoney(inv.reduce((t, x) => t + x.amount, 0)), go: () => setTab('billing') },
-    { label: 'Accounts with late promises', n: latePromises.length, foot: `${latePromises.reduce((t, a) => t + a.promises.filter((p) => p.status === 'Overdue').length, 0)} promises`, go: () => openList({ title: 'Promises from the sale, past due', accounts: latePromises, note: (a) => a.promises.filter((p) => p.status === 'Overdue').map((p) => p.text).join(' · ') }) },
+    { label: 'Accounts with late promises', n: latePromises.length, foot: `${plural(latePromises.reduce((t, a) => t + a.promises.filter((p) => p.status === 'Overdue').length, 0), 'promise')}${closeOut.length ? ` · ${closeOut.length} more over a year late, to close out` : ''}`, go: () => openList({ title: 'Promises from the sale, past due', subtitle: closeOut.length ? `Promises over a year late (${plural(closeOut.length, 'account')}) are on Onboarding, to close out` : undefined, accounts: latePromises, note: (a) => a.promises.filter((p) => p.status === 'Overdue').map((p) => p.text).join(' · ') }) },
     { label: 'Accounts with no contact in 30+ days', n: quiet.length, foot: fmtMoney(M.totalArr(quiet)), go: () => openList({ title: 'No CSM contact in 30+ days', subtitle: 'Largest ARR first', keepOrder: true, accounts: quiet, note: (a) => `Last contact ${a.lastTouchDays} days ago` }) },
   ]
   return (

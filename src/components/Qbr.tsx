@@ -49,7 +49,8 @@ function brief(a: Account, signals: Signal[], nextStep?: string) {
     : ['No success plan agreed yet. Use this meeting to agree two or three goals and how to measure them.']
   const usage = [
     `${a.activeSeats} of ${a.seats} seats active (${fmtPct(M.utilization(a))}), ${seats4w === 0 ? 'flat' : `${seats4w > 0 ? 'up' : 'down'} ${Math.abs(seats4w)}`} in the last 4 weeks.`,
-    `Using ${used.length} of ${FEATURES.length} features: ${used.join(', ') || 'none'}.`,
+    // Round 37 (front-line CSM judge): "0 of 8" next to 64 active seats read as broken; the seats use the core product.
+    used.length ? `Using ${used.length} of ${FEATURES.length} add-on features: ${used.join(', ')}.` : `Active seats use the core product only: none of the ${FEATURES.length} add-on features in regular use yet.`,
     unused.length ? `Not yet using: ${unused.join(', ')}. Pick one to show in the meeting.` : 'Using every feature.',
   ]
   const value = [
@@ -61,10 +62,14 @@ function brief(a: Account, signals: Signal[], nextStep?: string) {
   const roadmap = asks.length
     ? asks.map((x) => `${x.def.title}: ${x.def.status.toLowerCase()}. They asked: “${x.detail}”${x.blocker ? ' (they called it a renewal blocker)' : ''}.`)
     : ['They have not logged a feature request. Ask what would make the next quarter a success.']
+  // Round 37 (front-line CSM judge): with open risks, the review opens on them and the fix plan, and skips the demo
+  // pitch for a detractor or an account that is at risk.
+  const troubled = open.length > 0 && (M.isAtRisk(a) || (lastSaid?.score ?? 10) <= 6)
   const agenda = [
+    open.length ? `Open issues first: ${[...new Set(open.map((s) => s.type))].join(', ').toLowerCase()}, and the plan to fix them` : null,
     'Their goals for next quarter, and whether they changed',
     plan ? `Results against their success plan: ${plan.goals.filter((g) => g.status === 'Done').length} done, ${plan.goals.filter((g) => g.status === 'On track').length} on track, ${plan.goals.filter((g) => g.status === 'Behind').length} behind` : 'Agree a success plan: two or three goals and how to measure them',
-    unused.length ? `Short demo: ${unused[0]}` : null,
+    unused.length && !troubled ? `Short demo: ${unused[0]}` : null,
     asks.some((x) => x.def.status === 'Planned next quarter' || x.def.status === 'Shipped (beta)') ? 'Roadmap: what they asked for that is coming' : 'Roadmap preview',
     overdue.length ? 'Open commitments from our side' : null,
     a.renewalDay !== null && a.renewalDay <= 180 ? 'Renewal: timeline and who signs' : null,

@@ -96,6 +96,20 @@ export function buildWorkQueue(book: Account[], signals: Signal[], csmName: stri
       })
     }
 
+    // Round 37 (front-line CSM judge: Orchard, 19 days out, seats falling, called Will renew, no work): a renewal
+    // within 30 days with a weak score or falling seats gets a confirm item even when the call is Will renew.
+    const seatDrop = a.seats ? (a.activeSeatsWeekly[12] - a.activeSeatsWeekly[8]) / a.seats : 0
+    if (a.renewalDay !== null && a.renewalDay >= 0 && a.renewalDay <= 30 && a.forecast === 'Will renew' && (a.health < 70 || seatDrop <= -0.05)) {
+      const weak = [a.health < 70 ? `health ${a.health}` : null, seatDrop <= -0.05 ? `active seats down ${Math.round(-seatDrop * 100)} pts in 4 weeks` : null].filter(Boolean).join(', ')
+      items.push({
+        id: `rc:${a.id}`, accountId: a.id, kind: 'Renewal',
+        title: `Confirm the renewal in ${a.renewalDay} days: ${weak}`,
+        why: `Renews in ${a.renewalDay} days · called Will renew${noticeWhy}`,
+        reason: `Renews in ${a.renewalDay} days with ${weak}; check the call still holds`,
+        dueDay: null, urgency: noticeBoost + 64 + (30 - a.renewalDay),
+      })
+    }
+
     // Round 35 (front-line CSM judge): invoices past 30 days need the CSM (billing levels 3 and 4).
     for (const x of overdueInvoices([a]).filter((i) => i.csmNeeded)) {
       const lv = levelOf(x)

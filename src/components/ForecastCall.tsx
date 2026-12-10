@@ -34,7 +34,7 @@ export function useForecastLabel() {
 export function ForecastCallCard() {
   const { accounts, openAccount, openList, filters } = useAppState()
   useForecastCalls()
-  const rows = forecastRows(accounts)
+  const rows = forecastRows(accounts, filters.persona === 'csm')
   const drill = (title: string, xs: Account[]) =>
     openList({ title, subtitle: 'Renewals in the window, soonest first', keepOrder: true, accounts: [...xs].sort((p, q) => p.renewalDay! - q.renewalDay!), note: (a) => `${a.forecast}${a.forecastReason ? ` · ${a.forecastReason}` : ''} · health ${a.health} · renews ${fmtRelDays(a.renewalDay!)}` })
   const { total, byCsm } = forecastRollup(rows)
