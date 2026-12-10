@@ -181,7 +181,7 @@ export function AccountPanel({ a }: { a: Account }) {
   const steps: Step[] = [
     { label: 'Contract signed', detail: `${fmtMoney(a.arrHistory.find((x) => x > 0) ?? a.arr)} ARR · ${a.termMonths}-month term · AE ${a.ae}`, when: fmtDate(a.closeDay), tone: 'done' },
     {
-      label: 'Handoff A: Sales → Onboarding',
+      label: 'Sales handoff: Sales → Onboarding',
       detail: `${fmtPct(a.handoffA.completeness)} complete${a.handoffA.acceptedDay === null ? ' · awaiting acceptance' : ''}`,
       when: fmtDate(a.handoffA.sentDay),
       tone: a.handoffA.acceptedDay === null ? '' : a.handoffA.completeness === 1 ? 'done' : 'warn',
@@ -198,7 +198,7 @@ export function AccountPanel({ a }: { a: Account }) {
       tone: goLiveAbs !== null ? (ob.goLiveDay! <= ob.plannedGoLiveDay ? 'done' : 'warn') : ob.stalled ? 'bad' : '',
     },
     {
-      label: 'Handoff B: Onboarding → CSM',
+      label: 'Onboarding handoff: Onboarding → CSM',
       detail: a.handoffB ? `${fmtPct(a.handoffB.completeness)} complete${a.handoffB.acceptedDay === null ? ' · awaiting acceptance' : ''}` : 'After go-live',
       when: a.handoffB ? fmtDate(a.handoffB.sentDay) : '',
       tone: !a.handoffB || a.handoffB.acceptedDay === null ? '' : a.handoffB.completeness === 1 ? 'done' : 'warn',
@@ -285,8 +285,8 @@ export function AccountPanel({ a }: { a: Account }) {
       <div className="section">
         <h3>Handoff records</h3>
         <div className="stack">
-          <HandoffChecklist h={a.handoffA} items={HANDOFF_A_ITEMS} title="Handoff A: Sales → Onboarding" />
-          <HandoffChecklist h={a.handoffB} items={HANDOFF_B_ITEMS} title="Handoff B: Onboarding → CSM" />
+          <HandoffChecklist h={a.handoffA} items={HANDOFF_A_ITEMS} title="Sales handoff: Sales → Onboarding" />
+          <HandoffChecklist h={a.handoffB} items={HANDOFF_B_ITEMS} title="Onboarding handoff: Onboarding → CSM" />
         </div>
       </div>
 
@@ -306,7 +306,7 @@ export function AccountPanel({ a }: { a: Account }) {
           </div>
         ) : (
           <div className="empty" style={{ padding: 0 }}>
-            {a.handoffA.items[3] ? 'No promises recorded.' : 'Promises were not captured in Handoff A, so none can be tracked.'}
+            {a.handoffA.items[3] ? 'No promises recorded.' : 'Promises were not captured in the sales handoff, so none can be tracked.'}
           </div>
         )}
       </div>

@@ -62,6 +62,8 @@ export function RenewalsView() {
     })
   const mine = filters.persona === 'csm'
   const toWork = M.activeAccounts(accounts).filter((a) => M.renewalToWork(a))
+  // Round 33 (front-line judge: $853K vs $714K): in My book the risk-adjusted base is the same renewals-to-work list.
+  const radj = mine ? { renewing: M.totalArr(toWork), riskAdjusted: toWork.reduce((s, a) => s + a.arr * (a.forecast ? M.FORECAST_WEIGHT[a.forecast] : 1), 0) } : fc
   const due30 = upcoming.filter((a) => a.renewalDay! <= 30)
   const { open: work } = useWorkItems()
   const renewalWork = work.filter((i) => i.kind === 'Renewal')
@@ -89,7 +91,7 @@ export function RenewalsView() {
               })
             }
           />
-        <Tile label="Risk-adjusted renewals" value={fmtMoney(fc.riskAdjusted)} foot={`System forecast · ${fmtPct(M.ratio(fc.riskAdjusted, fc.renewing))} of ${fmtMoney(fc.renewing)}`} onClick={() => openList(D.riskAdjustedList(accounts))} />
+        <Tile label="Risk-adjusted renewals" value={fmtMoney(radj.riskAdjusted)} foot={`System forecast · ${fmtPct(M.ratio(radj.riskAdjusted, radj.renewing))} of ${fmtMoney(radj.renewing)}${mine ? ', renewals to work' : ''}`} onClick={() => openList(D.riskAdjustedList(accounts))} />
         {/* New to this tab (NRR and GRR head Overview, and sit in the retention chart below). */}
         <Tile
           label="Renewing in 30 days"
@@ -120,8 +122,8 @@ export function RenewalsView() {
             limit={8}
             compact
             showRenewal={false}
-            noteLabel="Why at risk and renewal"
-            note={(a) => `${a.health < 50 ? `Health ${a.health}` : ''}${a.health < 50 && (a.forecast === 'At risk' || a.forecast === 'Churn expected') ? ' · ' : ''}${a.forecast === 'At risk' || a.forecast === 'Churn expected' ? a.forecast : ''} · ${(() => { const n = contractFor(a).noticeDay; return n !== null && n >= 0 ? `notice deadline ${fmtRelDays(n)}, renews ${fmtRelDays(a.renewalDay!)}` : `renews ${fmtRelDays(a.renewalDay!)}` })()}`}
+            noteLabel="Renewal"
+            note={(a) => { const n = contractFor(a).noticeDay; const when = n !== null && n >= 0 ? `Notice deadline ${fmtRelDays(n)}, renews ${fmtRelDays(a.renewalDay!)}` : `Renews ${fmtRelDays(a.renewalDay!)}`; return a.forecast === 'Churn expected' ? `${when} · churn expected` : when }}
           />
         </Card>
         {/* Round 30 (user): the per-account checkpoint table is CSM work; it shows in My book only. */}

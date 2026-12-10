@@ -6,12 +6,12 @@ export type Role = 'CSM' | 'AE' | 'Onboarding' | 'CS manager' | 'Support lead' |
 export interface PlaybookStep { text: string; owner: Role; hours: number }
 
 export const PLAYBOOKS: Record<SignalType, PlaybookStep[]> = {
-  'Handoff A incomplete': [
+  'Sales handoff incomplete': [
     { text: 'Fill the missing required handoff items', owner: 'AE', hours: 48 },
     { text: 'Walk the onboarding specialist through the deal', owner: 'AE', hours: 96 },
     { text: 'Confirm the kickoff date with the customer', owner: 'Onboarding', hours: 120 },
   ],
-  'Handoff B incomplete': [
+  'Onboarding handoff incomplete': [
     { text: 'Fill the missing required handoff items', owner: 'Onboarding', hours: 48 },
     { text: 'Run a live handoff call with the CSM', owner: 'Onboarding', hours: 96 },
     { text: 'CSM accepts the handoff and books the first check-in', owner: 'CSM', hours: 120 },

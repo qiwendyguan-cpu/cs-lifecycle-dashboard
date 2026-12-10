@@ -54,7 +54,7 @@ export function BillingView() {
   return (
     <div className="stack">
       <div className="tiles">
-        <Tile label="Overdue" value={fmtMoney(total)} foot={`${plural(inv.length, 'invoice')} · ${fmtMoney(inv.filter((x) => levelOf(x).n >= 3).reduce((t, x) => t + x.amount, 0))} over 30 days`} onClick={() => list('Overdue invoices', inv)} />
+        <Tile label="Overdue over 30 days" value={fmtMoney(inv.filter((x) => levelOf(x).n >= 3).reduce((t, x) => t + x.amount, 0))} foot={`${fmtMoney(total)} overdue in all · ${plural(inv.length, 'invoice')}`} onClick={() => list('Overdue invoices', inv)} />
         <Tile label="Needs the CSM" value={csm.length} foot={`${fmtMoney(csm.reduce((s, x) => s + x.amount, 0))} · over 30 days, Finance has asked for help`} danger={csm.length > 0} onClick={() => list('Over 30 days: CSM help needed', csm)} />
         <Tile label="Owed, renewing soon" value={fmtMoney(atRenewal.reduce((s, x) => s + x.amount, 0))} foot={`${plural(atRenewal.length, 'invoice')} · ${filters.persona === 'csm' ? 'renewal or notice' : 'renews'} in 120 days · ${riskyRenewing} at risk`} onClick={() => list('Overdue and renewing in 120 days', atRenewal)} />
         <Tile label="Owed, at risk, renews later" value={fmtMoney(risky.reduce((s, x) => s + x.amount, 0))} foot={`${plural(risky.length, 'invoice')} · renews after 120 days`} hint="Late payment on an at-risk account often means they are leaving" onClick={() => list('Overdue, at risk, renewal more than 120 days out', risky)} />
@@ -111,7 +111,7 @@ export function BillingView() {
                         <button type="button" className="row-link acct-name" title={`${x.number} · ${x.billing} · Finance: ${x.owner}`} aria-label={`Open ${x.account.name}, invoice ${x.number}, ${x.billing}`} onClick={(e) => { e.stopPropagation(); openAccount(x.account.id, invCtx(x)) }}>{x.account.name}</button>
                         <div className="acct-sub">{x.account.csm}</div>
                       </td>
-                      <td className="right num inv-amt">{fmtMoney(x.amount)}</td>
+                      <td className="right num inv-amt">{fmtMoney(x.amount)}<span className="small muted" style={{ display: 'block', fontWeight: 400 }}>{x.billing === 'Annual invoice, upfront' ? 'Annual' : 'Quarterly'}</span></td>
                       <td className="nowrap"><span className={`level-dot level-${l.n}`} aria-hidden="true" /> <span className="num">{plural(x.daysPastDue, 'day')}</span> <span className="muted">· L{l.n}</span></td>
                       <td className="small">
                         {renew ? <strong>Renews {fmtRelDays(x.account.renewalDay!)}</strong> : <span className="muted">{x.account.renewalDay !== null ? `Renews ${fmtRelDays(x.account.renewalDay)}` : 'No renewal date'}</span>}

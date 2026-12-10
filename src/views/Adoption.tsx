@@ -107,7 +107,7 @@ function SeatAdoption({ definition }: { definition: ReactNode }) {
             the count is this book's, topped up to 5 when fewer are under 40%. */}
         <Card title="Lowest adoption" sub={`${plural(under40.length, 'account')} under 40% utilization${under40.length < 5 ? `; the ${Math.min(5, live.length)} lowest shown` : ''}, lowest first: the first adoption-recovery calls.`}>
           <AccountTable
-            accounts={[...live].sort((a, b) => M.utilization(a) - M.utilization(b)).slice(0, Math.max(5, under40.length))}
+            accounts={[...live].sort((a, b) => Math.round(M.utilization(a) * 100) - Math.round(M.utilization(b) * 100) || b.arr - a.arr).slice(0, Math.max(5, under40.length))}
             limit={5}
             defaultSort="given"
             compact

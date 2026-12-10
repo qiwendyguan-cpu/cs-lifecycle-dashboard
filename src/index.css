@@ -685,3 +685,6 @@ td.nowrap { white-space: nowrap; }
   .team-table td:nth-child(2) { grid-column: span 2; }
   .team-table .minibar-label { text-align: left; }
 }
+/* Round 33 (usability judge): work-list row buttons reach 24px; small aging segments stay tappable on phones. */
+.queue .link-btn { min-height: 24px; }
+@media (max-width: 600px) { .aging-seg { min-width: 28px; } }

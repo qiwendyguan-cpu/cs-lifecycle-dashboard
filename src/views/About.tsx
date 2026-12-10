@@ -81,8 +81,8 @@ const PART_SIGNALS: Record<keyof HealthParts, string> = {
 }
 
 const TRIGGERS: Record<string, string> = {
-  'Handoff A incomplete': 'Required items missing 2 business days after signature',
-  'Handoff B incomplete': 'Required items missing 5 business days after go-live',
+  'Sales handoff incomplete': 'Required items missing 2 business days after signature',
+  'Onboarding handoff incomplete': 'Required items missing 5 business days after go-live',
   'Onboarding stalled': 'No integration live by day 14 (day 30 for Enterprise), or a milestone 14+ days late',
   'Promise overdue': 'A promise made during the sale is past its due date',
   'Usage drop': 'Active seats down more than 25% over 4 weeks',
@@ -96,7 +96,7 @@ const TRIGGERS: Record<string, string> = {
 
 const GLOSSARY: [string, string][] = [
   ['ARR', 'Annual recurring revenue: what a customer pays per year.'],
-  ['Handoff A / B', 'A: Sales → Onboarding at contract signature. B: Onboarding → CSM at go-live.'],
+  ['Sales and onboarding handoffs', 'Sales handoff: Sales → Onboarding at contract signature. Onboarding handoff: Onboarding → CSM at go-live.'],
   ['Go-live', 'The customer’s first workflow running in production: the point of first value.'],
   ['Champion', 'The day-to-day advocate at the customer. An exec sponsor is the senior budget owner.'],
   ['Multi-threading', 'Building relationships with several people at an account, so one departure doesn’t put it at risk.'],

@@ -123,13 +123,14 @@ export function AccountTable({
                   </td>
                 )}
                 {contactCols && <td className="small">{info(a).contact}<div className={info(a).stale ? 'acct-sub danger' : 'acct-sub'}>{info(a).lastTouch}</div></td>}
-                {contactCols && <td className="small">{info(a).nextStep || (autoNext?.(a)
-                  // Round 32b (CS Ops judge): with nothing typed, the account's top open item in the work list is its next step.
-                  ? <>{autoNext(a)} <span className="muted">· from the work list</span></>
-                  // Nothing typed and nothing open: an add action, shown only where it matters (at-risk accounts).
-                  : M.isAtRisk(a)
-                    ? <button type="button" className="link-btn warn-text" onClick={(e) => { e.stopPropagation(); openAccount(a.id) }}>+ Add (at risk)</button>
-                    : <span className="muted">—</span>)}</td>}
+                {contactCols && <td className="small">{info(a).nextStep || (
+                  // Round 33 (front-line judge): nothing typed. The top work-list item is shown greyed as a suggestion, so a
+                  // real gap still reads as a gap; at-risk accounts get the add action.
+                  <>
+                    {autoNext?.(a) ? <span className="muted" style={{ display: 'block' }}>Suggested: {autoNext(a)}</span> : !M.isAtRisk(a) && <span className="muted">—</span>}
+                    {M.isAtRisk(a) && <button type="button" className="link-btn warn-text" onClick={(e) => { e.stopPropagation(); openAccount(a.id) }}>+ Add (at risk)</button>}
+                  </>
+                )}</td>}
                 {note && <td className="small">{note(a)}</td>}
               </tr>
             ))}

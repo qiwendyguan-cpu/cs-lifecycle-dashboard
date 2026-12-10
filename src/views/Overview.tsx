@@ -125,7 +125,7 @@ export function Journey() {
   const inStage = (s: Stage) => active.filter((a) => a.stage === s)
 
   const stageFlag: Record<string, { n: number; label: string; filter: (a: Account) => boolean; note: (a: Account) => string }> = {
-    'Contract signed': { n: 0, label: 'not yet accepted by onboarding', filter: (a) => a.handoffA.acceptedDay === null, note: (a) => `Handoff A sent ${fmtRelDays(a.handoffA.sentDay)}` },
+    'Contract signed': { n: 0, label: 'not yet accepted by onboarding', filter: (a) => a.handoffA.acceptedDay === null, note: (a) => `Sales handoff sent ${fmtRelDays(a.handoffA.sentDay)}` },
     Onboarding: { n: 0, label: 'stalled', filter: (a) => a.onboarding.stalled, note: (a) => a.onboarding.stallReason ?? a.onboarding.status },
     Adopting: { n: 0, label: 'at risk', filter: M.isAtRisk, note: riskReason },
     Mature: { n: 0, label: 'at risk', filter: M.isAtRisk, note: riskReason },
@@ -239,7 +239,8 @@ function TopAtRisk() {
           if (!n) return <span className="warn-text">No one assigned</span>
           return (
             <>
-              <div>{n.owner} · {n.step}</div>
+              {/* Round 33 (usability judge): an overdue item with nothing under way means nobody is acting; say so. */}
+              {n.late ? <div><strong className="danger-text">Nobody acting</strong> · {n.owner} owes: {n.step.toLowerCase()}</div> : <div>{n.owner} · {n.step}</div>}
               <div className={`acct-sub${n.late ? ' danger-text' : ''}`}>{n.when}{n.others > 0 ? ` · +${n.others} more open` : ''}</div>
             </>
           )

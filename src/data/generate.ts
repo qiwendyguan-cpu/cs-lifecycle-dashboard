@@ -149,8 +149,8 @@ export const HEALTH_PART_LABELS: Record<keyof HealthParts, string> = {
 
 // ---------- Risk signals (SPEC §8) ----------
 export const SIGNAL_RULES = [
-  { type: 'Handoff A incomplete', owner: 'AE', hours: 48, action: 'Complete handoff', save: false },
-  { type: 'Handoff B incomplete', owner: 'Onboarding Specialist', hours: 48, action: 'Complete handoff', save: false },
+  { type: 'Sales handoff incomplete', owner: 'AE', hours: 48, action: 'Complete handoff', save: false },
+  { type: 'Onboarding handoff incomplete', owner: 'Onboarding Specialist', hours: 48, action: 'Complete handoff', save: false },
   { type: 'Onboarding stalled', owner: 'Onboarding Specialist', hours: 48, action: 'Unblock implementation', save: true },
   { type: 'Promise overdue', owner: 'CSM + AE', hours: 120, action: 'Commitment review', save: true },
   { type: 'Usage drop', owner: 'CSM', hours: 48, action: 'Adoption recovery', save: true },
@@ -751,8 +751,8 @@ function generate(): { accounts: Account[]; signals: Signal[] } {
 
       // --- Signals: current state (SPEC §8) ---
       if (!churned) {
-        if (!aComplete && handoffA.sentDay >= -45) addSignal(acct, 'Handoff A incomplete', Math.min(-0.5, closeDay + 3))
-        if (handoffB && !bComplete && handoffB.sentDay >= -45) addSignal(acct, 'Handoff B incomplete', Math.min(-0.5, goLiveAbs! + 7))
+        if (!aComplete && handoffA.sentDay >= -45) addSignal(acct, 'Sales handoff incomplete', Math.min(-0.5, closeDay + 3))
+        if (handoffB && !bComplete && handoffB.sentDay >= -45) addSignal(acct, 'Onboarding handoff incomplete', Math.min(-0.5, goLiveAbs! + 7))
         if (stalled) addSignal(acct, 'Onboarding stalled', -int(1, 10))
         if (overdue > 0) addSignal(acct, 'Promise overdue', -int(1, 20))
         if (usageDrop) addSignal(acct, 'Usage drop', -between(0.5, 6))
