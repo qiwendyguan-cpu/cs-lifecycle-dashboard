@@ -194,7 +194,7 @@ export function MiniBar({ value, max = 1, label, color, width = 80 }: { value: n
       <span className="hbar-track" style={{ width, display: 'inline-block' }}>
         <span className="hbar-fill" style={{ display: 'block', width: `${Math.max(0, Math.min(1, value / max)) * 100}%`, background: color }} />
       </span>
-      <span className="num small" style={{ minWidth: 36, textAlign: 'right' }}>{label}</span>
+      <span className="num small minibar-label" style={{ minWidth: 36, textAlign: 'right' }}>{label}</span>
     </span>
   )
 }

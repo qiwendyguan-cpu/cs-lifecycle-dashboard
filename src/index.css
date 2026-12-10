@@ -676,3 +676,12 @@ td.nowrap { white-space: nowrap; }
 @media (max-width: 900px) { .aging-legend { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
 @media (max-width: 600px) { .aging-sort { justify-content: flex-start; } }
 @media (max-width: 600px) { .aging-key-step { display: none; } }
+/* Round 33 (user: Book of business broken on phones): the team row is one shaded card, not shaded cells; the
+   accounts bar gets two of the three columns so "262 of 357 capacity" stays on one line beside its bar. */
+.minibar-label { white-space: nowrap; }
+@media (max-width: 600px) {
+  .team-table tr.total-row { background: var(--surface-2); border-radius: var(--radius); border-bottom: 2px solid var(--border-strong); }
+  .team-table tr.total-row td { background: none; border-bottom: 0; }
+  .team-table td:nth-child(2) { grid-column: span 2; }
+  .team-table .minibar-label { text-align: left; }
+}
