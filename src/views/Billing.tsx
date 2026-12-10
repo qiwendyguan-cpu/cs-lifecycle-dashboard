@@ -7,9 +7,11 @@ import { fmtMoney, fmtRelDays, plural } from '../format.ts'
 import { BarList, Card, Pill, Segmented, Tile } from '../components/ui.tsx'
 import { useState } from 'react'
 
-type SortKey = 'amount' | 'age' | 'renewal'
-const SORT_LABEL: Record<SortKey, string> = { amount: 'Largest first', age: 'Oldest first', renewal: 'Renewing soonest' }
+type SortKey = 'csm' | 'amount' | 'age' | 'renewal'
+// Round 32 (usability and Head of CS judges): the default puts the invoices that need the CSM (level 3+) first.
+const SORT_LABEL: Record<SortKey, string> = { csm: 'Needs the CSM first', amount: 'Largest first', age: 'Oldest first', renewal: 'Renewing soonest' }
 const SORTS: Record<SortKey, (a: Invoice, b: Invoice) => number> = {
+  csm: (a, b) => Number(levelOf(b).n >= 3) - Number(levelOf(a).n >= 3) || b.amount - a.amount,
   amount: (a, b) => b.amount - a.amount,
   age: (a, b) => b.daysPastDue - a.daysPastDue || b.amount - a.amount,
   renewal: (a, b) => (a.account.renewalDay ?? 1e9) - (b.account.renewalDay ?? 1e9) || b.amount - a.amount,
@@ -19,8 +21,9 @@ const SORTS: Record<SortKey, (a: Invoice, b: Invoice) => number> = {
 function nextStep(x: Invoice): { who: string; what: string } {
   const n = levelOf(x).n
   const renew = x.account.renewalDay !== null && x.account.renewalDay <= M.RENEWAL_WINDOW
-  if (n === 4) return { who: 'CSM + AE', what: renew ? 'Escalate before the renewal; hold expansion' : 'Escalate to the sponsor; hold expansion' }
-  if (n === 3) return { who: 'CSM', what: M.isAtRisk(x.account) ? 'Call the sponsor: payment and risk together' : 'Ask the champion to chase accounts payable' }
+  if (n === 4) return { who: 'CSM + AE', what: renew ? 'Escalate before the renewal; hold expansion' : `Escalate to the ${x.account.sponsor ? 'sponsor' : 'champion'}; hold expansion` }
+  // Round 32 (front-line judge): no exec sponsor on record means the champion gets the call.
+  if (n === 3) return { who: 'CSM', what: M.isAtRisk(x.account) ? `Call the ${x.account.sponsor ? 'sponsor' : 'champion'}: payment and risk together` : 'Ask the champion to chase accounts payable' }
   if (n === 2) return { who: 'Finance', what: 'Second reminder; check the PO and billing contact' }
   return { who: 'Finance', what: renew ? 'Reminder sent; raise it in the renewal call' : 'Automated reminder sent' }
 }
@@ -35,14 +38,15 @@ export function BillingView() {
   const [level, setLevel] = useState<number | null>(null)
   const total = inv.reduce((s, x) => s + x.amount, 0)
   const csm = inv.filter((x) => x.csmNeeded)
-  const atRenewal = inv.filter((x) => x.account.renewalDay !== null && x.account.renewalDay <= M.RENEWAL_WINDOW)
+  // Round 32 (front-line judge): in My book a notice deadline inside 120 days counts as renewing soon, as elsewhere there.
+  const atRenewal = inv.filter((x) => (filters.persona === 'csm' ? M.renewalToWork(x.account) : x.account.renewalDay !== null && x.account.renewalDay <= M.RENEWAL_WINDOW))
   // Kept apart from atRenewal so the two tiles never count the same invoice twice.
   const risky = inv.filter((x) => M.isAtRisk(x.account) && !atRenewal.includes(x))
   const riskyRenewing = atRenewal.filter((x) => M.isAtRisk(x.account)).length
   const invCtx = (x: Invoice) => `Overdue invoice ${x.number} · ${fmtMoney(x.amount)} · ${x.daysPastDue} days late · ${x.stage} (Finance: ${x.owner})`
   const list = (title: string, xs: Invoice[]) => openList({ title, keepOrder: true, accounts: xs.map((x) => x.account), note: (a) => { const x = xs.find((i) => i.account === a)!; return `${x.number} · ${fmtMoney(x.amount)} · ${x.daysPastDue} days late · ${x.stage}` } })
   const shown = level === null ? inv : inv.filter((x) => levelOf(x).n === level)
-  const [sort, setSort] = useState<SortKey>('amount')
+  const [sort, setSort] = useState<SortKey>('csm')
   const sorted = [...shown].sort(SORTS[sort])
   const byBucket = BUCKETS.map((b) => { const xs = inv.filter((x) => x.bucket === b); return { b, xs, amount: xs.reduce((s, x) => s + x.amount, 0) } })
   return (

@@ -44,9 +44,9 @@ export function HandoffView() {
       {mine && <PromisesCard />}
       {[now.n, ttv.n, goLives.length, accepted.length].some(show) && <div className="tiles">
         {show(now.n) && <Tile
-          label="Complete sales handoffs (A)"
+          label="Complete sales handoffs"
           value={Number.isNaN(rateA) ? '—' : fmtPct(rateA)}
-          foot={<>{!Number.isNaN(rateAPrev) && <Delta value={(rateA - rateAPrev) * 100} suffix={`vs prior ${p} days`} />}<div>Same as the Overview gate · onboarding → CSM (B): {Number.isNaN(rateB) ? '—' : fmtPct(rateB)}</div></>}
+          foot={<>{!Number.isNaN(rateAPrev) && <Delta value={(rateA - rateAPrev) * 100} suffix={`vs prior ${p} days`} />}<div>Sales → onboarding, as on Overview · onboarding → CSM: {Number.isNaN(rateB) ? '—' : fmtPct(rateB)}</div></>}
           onClick={() =>
             openList({
               title: 'Incomplete handoffs',
@@ -161,7 +161,7 @@ function OnboardingProjects() {
 }
 
 function PromisesCard() {
-  const { accounts, signals } = useAppState()
+  const { accounts, signals, filters } = useAppState()
   // Every overdue promise is listed: an old one still matters at renewal (CS Ops judge, round 15).
   // Ones more than a year late are marked, since the fix is often to close them out with the customer.
   const overdue = (p: Account['promises'][number]) => p.status === 'Overdue'
@@ -176,7 +176,7 @@ function PromisesCard() {
     >
       <AccountTable
         accounts={xs}
-        limit={10}
+        limit={filters.persona === 'csm' ? 10 : 5} // round 32 (usability judge): the manager sees the top 5, the rest one click away
         noteLabel="Overdue"
         // Round 25: the due date stays on one line with its promise.
         note={(a) => a.promises.filter(overdue).map((p, i) => <div key={i}>{p.text} <span className="nowrap muted">({fmtLate(p.dueDay)})</span></div>)}

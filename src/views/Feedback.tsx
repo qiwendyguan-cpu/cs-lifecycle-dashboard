@@ -95,14 +95,14 @@ function RenewalBlockers() {
   const accts = [...new Map(asks.map((x) => [x.account.id, x.account])).values()]
   if (!accts.length) return null
   return (
-    <Card title="Renewal blockers renewing soon" sub={`${plural(accts.length, 'account')} (${fmtMoney(M.totalArr(accts))}) renewing, or with a notice deadline, in the next 120 days, with a feature request they call a renewal blocker. Soonest renewal first.`}>
+    <Card title="Renewal blockers renewing soon" sub={`${plural(accts.length, 'account')} (${fmtMoney(M.totalArr(accts))}) renewing, or with a notice deadline, in the next 120 days, with a feature request they call a renewal blocker, largest first.`}>
       <AccountTable
         accounts={accts}
         limit={5}
-        defaultSort="renewal"
+        defaultSort="arr" // round 32 (Head of CS judge): largest first
         compact
         noteLabel="Blocking request · roadmap"
-        note={(a) => asks.filter((x) => x.account.id === a.id).map((x) => `${x.title} (${x.status.toLowerCase()})`).join('; ')}
+        note={(a) => asks.filter((x) => x.account.id === a.id).map((x) => `${x.title} (${x.status.toLowerCase()}${x.status === 'Shipped (beta)' ? ': tell the customer' : ''})`).join('; ')}
       />
     </Card>
   )

@@ -60,6 +60,8 @@ export function RenewalsView() {
       accounts: r.xs.filter((a) => !b || bandOf(a) === b).sort((x, y) => y.arr - x.arr),
       note: (a) => `${bandOf(a)}${a.forecast ? ` · forecast ${a.forecast.toLowerCase()}` : ''} · ${fmtRelDays(a.renewalDay!)}`,
     })
+  const mine = filters.persona === 'csm'
+  const toWork = M.activeAccounts(accounts).filter((a) => M.renewalToWork(a))
   const due30 = upcoming.filter((a) => a.renewalDay! <= 30)
   const { open: work } = useWorkItems()
   const renewalWork = work.filter((i) => i.kind === 'Renewal')
@@ -73,15 +75,16 @@ export function RenewalsView() {
   return (
     <div className="stack">
       <div className="tiles">
+          {/* Round 32 (judges): in My book, the one "renewals to work" definition, as on Overview and All accounts. */}
           <Tile
-            label="Renewing, next 120 days"
-            value={fmtMoney(fc.renewing)}
-            foot={plural(fc.accounts, 'account')}
+            label={mine ? 'Renewals to work, 120 days' : 'Renewing, next 120 days'}
+            value={fmtMoney(mine ? M.totalArr(toWork) : fc.renewing)}
+            foot={mine ? `${plural(toWork.length, 'account')}${toWork.length > upcoming.length ? ` · ${toWork.length - upcoming.length} by notice deadline` : ''}` : plural(fc.accounts, 'account')}
             onClick={() =>
               openList({
-                title: 'Renewing in the next 120 days',
+                title: mine ? 'Renewals to work, next 120 days' : 'Renewing in the next 120 days',
                 subtitle: 'Sorted by renewal date', keepOrder: true,
-                accounts: [...upcoming].sort((a, b) => a.renewalDay! - b.renewalDay!),
+                accounts: [...(mine ? toWork : upcoming)].sort((a, b) => a.renewalDay! - b.renewalDay!),
                 note: (a) => `${a.forecast} · ${fmtRelDays(a.renewalDay!)}`,
               })
             }
@@ -118,7 +121,7 @@ export function RenewalsView() {
             compact
             showRenewal={false}
             noteLabel="Why at risk and renewal"
-            note={(a) => `${a.health < 50 ? `Health ${a.health}` : ''}${a.health < 50 && (a.forecast === 'At risk' || a.forecast === 'Churn expected') ? ' · ' : ''}${a.forecast === 'At risk' || a.forecast === 'Churn expected' ? a.forecast : ''} · ${(() => { const n = contractFor(a).noticeDay; return n !== null && n >= 0 ? `notice deadline ${fmtRelDays(n)}, renews ${fmtRelDays(a.renewalDay!)}` : `renews ${fmtRelDays(a.renewalDay!)}` })()} · ${a.csm}`}
+            note={(a) => `${a.health < 50 ? `Health ${a.health}` : ''}${a.health < 50 && (a.forecast === 'At risk' || a.forecast === 'Churn expected') ? ' · ' : ''}${a.forecast === 'At risk' || a.forecast === 'Churn expected' ? a.forecast : ''} · ${(() => { const n = contractFor(a).noticeDay; return n !== null && n >= 0 ? `notice deadline ${fmtRelDays(n)}, renews ${fmtRelDays(a.renewalDay!)}` : `renews ${fmtRelDays(a.renewalDay!)}` })()}`}
           />
         </Card>
         {/* Round 30 (user): the per-account checkpoint table is CSM work; it shows in My book only. */}

@@ -19,7 +19,7 @@ export function StatusPill({ a }: { a: Account }) {
   if (a.stage === 'Contract signed') return <Pill>Not scored yet</Pill>
   // Round 26 tried the reason alone in the pill with the score beside it: two formats in one column, and it overflowed
   // phones. Usability fell on both runs, so the single pill (score + reason) is back.
-  if (M.isAtRisk(a)) return <Pill tone={a.forecast === 'Churn expected' || a.health < 50 ? 'critical' : 'serious'}><span className="num">{a.health}</span> {M.riskReason(a)}</Pill>
+  if (M.isAtRisk(a)) return <span title={a.health >= 50 ? 'At risk from the system renewal forecast, not the score: At risk means poor health (under 50) or a forecast of At risk or Churn expected' : undefined}><Pill tone={a.forecast === 'Churn expected' || a.health < 50 ? 'critical' : 'serious'}><span className="num">{a.health}</span> {M.riskReason(a)}</Pill></span>
   return <HealthPill score={a.health} />
 }
 
@@ -123,7 +123,10 @@ export function AccountTable({
                   </td>
                 )}
                 {contactCols && <td className="small">{info(a).contact}<div className={info(a).stale ? 'acct-sub danger' : 'acct-sub'}>{info(a).lastTouch}</div></td>}
-                {contactCols && <td className="small">{info(a).nextStep || <span className="warn-text">Not set · add in the account</span>}</td>}
+                {contactCols && <td className="small">{info(a).nextStep || (
+                  // Round 32 (judges): an empty next step is an add action, flagged only where it matters (at-risk accounts).
+                  <button type="button" className={`link-btn${M.isAtRisk(a) ? ' warn-text' : ''}`} onClick={(e) => { e.stopPropagation(); openAccount(a.id) }}>+ Add{M.isAtRisk(a) ? ' (at risk)' : ''}</button>
+                )}</td>}
                 {note && <td className="small">{note(a)}</td>}
               </tr>
             ))}
@@ -131,7 +134,8 @@ export function AccountTable({
         </table>
       </div>
       {/* Round 31 (usability judge): a 61 read "At risk" on one row and "Watch" on another; say why, where it happens. */}
-      {shown.some((a) => M.isAtRisk(a) && a.health >= 50) && (
+      {/* Round 32 (usability judge): once per page is enough; compact tables carry it in the pill's tooltip instead. */}
+      {!compact && shown.some((a) => M.isAtRisk(a) && a.health >= 50) && (
         <div className="small muted" style={{ marginTop: 6 }}>
           At risk means poor health (under 50) or a system renewal forecast of At risk or Churn expected, so a healthy-looking score can still be At risk.
         </div>

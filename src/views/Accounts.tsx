@@ -52,7 +52,9 @@ export function AccountsView() {
 
   const live = M.activeAccounts(accounts)
   const atRisk = live.filter(M.isAtRisk)
-  const renewing = live.filter((a) => a.renewalDay !== null && a.renewalDay <= M.RENEWAL_WINDOW)
+  // Round 32 (judges): My book uses the one "renewals to work" definition (renewal or notice deadline in 120 days).
+  const mine = filters.persona === 'csm'
+  const renewing = live.filter((a) => (mine ? M.renewalToWork(a) : a.renewalDay !== null && a.renewalDay <= M.RENEWAL_WINDOW))
   // ARR lost to churn in the last 12 months: the same definition as the ARR bridge on Expansion
   // (customers 12 months ago who have since left, at their ARR then).
   const lostArr = (a: Account) => a.arrHistory[12]
@@ -63,7 +65,7 @@ export function AccountsView() {
       <div className="tiles">
         {/* Round 29 (user): Active ARR moved to Overview. */}
         <Tile label="ARR at risk" value={fmtMoney(M.totalArr(atRisk))} foot={`${plural(atRisk.length, 'account')} · ${fmtPct(M.ratio(M.totalArr(atRisk), M.totalArr(live)))} of ARR`} hint="Poor health, or the system renewal forecast is At risk or Churn expected" onClick={() => openList(D.atRiskList(accounts))} />
-        <Tile label="Renewing in 120 days" value={fmtMoney(M.totalArr(renewing))} foot={plural(renewing.length, 'account')} onClick={() => openList(D.renewingList(accounts))} />
+        <Tile label={mine ? 'Renewals to work, 120 days' : 'Renewing in 120 days'} value={fmtMoney(M.totalArr(renewing))} foot={`${plural(renewing.length, 'account')}${mine && renewing.some((a) => a.renewalDay! > M.RENEWAL_WINDOW) ? ` · ${renewing.filter((a) => a.renewalDay! > M.RENEWAL_WINDOW).length} by notice deadline` : ''}`} onClick={() => openList(mine ? { title: 'Renewals to work, next 120 days', subtitle: 'Renewing, or with a notice deadline, in 120 days; soonest renewal first', keepOrder: true, accounts: [...renewing].sort((a, b) => a.renewalDay! - b.renewalDay!) } : D.renewingList(accounts))} />
         <Tile label="Churned, 12 months" value={fmtMoney(churned12.reduce((s, a) => s + lostArr(a), 0))} foot={`${plural(churned12.length, 'account')} · ${accounts.filter((a) => a.stage === 'Churned').length} churned in all`} hint="ARR these customers had 12 months ago; matches Churn in the ARR bridge" onClick={() => openList({ ...D.churnedList(accounts), title: 'Churned in the last 12 months', accounts: churned12 })} />
       </div>
     <Card

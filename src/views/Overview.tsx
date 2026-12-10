@@ -201,14 +201,14 @@ export function Journey() {
 
 /** Round 31 (Head of CS judge): is retention heading the right way? A small 12-month line under the tiles. */
 function RetentionTrendCard() {
-  const { accounts, setTab } = useAppState()
+  const { accounts, setTab, filters } = useAppState()
   const trend = M.retentionTrend(accounts)
   const first = trend[0], last = trend[trend.length - 1]
   const move = (k: 'NRR' | 'GRR') => { const d = +(last[k] - first[k]).toFixed(1); return `${k} ${d >= 0 ? 'up' : 'down'} ${Math.abs(d)} pts` }
   return (
     <Card
       title="Retention, last 12 months"
-      sub={`${move('NRR')} and ${move('GRR')} since ${first.month}, against the ${RETENTION_BENCHMARK.source} median.`}
+      sub={`12-month change, ${move('NRR')} and ${move('GRR')} since ${first.month} (the tiles above compare with ${filters.period} days ago), against the ${RETENTION_BENCHMARK.source} median.`}
       actions={<button className="btn" onClick={() => setTab('renewals')}>Renewals ›</button>}
       table={{ head: ['Month', 'NRR', 'GRR'], rows: trend.map((t) => [t.month, `${t.NRR}%`, `${t.GRR}%`]) }}
     >

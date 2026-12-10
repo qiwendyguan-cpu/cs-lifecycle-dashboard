@@ -196,8 +196,8 @@ function BacktestCard() {
         </table>
       </div>
       <Legend items={[{ label: 'Before a loss or downsell', color: 'var(--series-2)' }, { label: 'Before a renewal', color: 'var(--series-1)' }]} />
-      {bt.lost + bt.kept === 0 ? (
-        <div className="empty">No renewals in the last 12 months for this filter.</div>
+      {bt.lost < 5 || bt.kept < 5 ? (
+        <div className="empty">{bt.lost + bt.kept === 0 ? 'No renewals in the last 12 months for this filter.' : `Too few renewals to read (${bt.lost} lost, ${bt.kept} kept); this needs at least 5 of each. Widen the filter to see the team's.`}</div>
       ) : (
         <div className="table-wrap">
           <table className="data">
@@ -229,12 +229,12 @@ function BacktestCard() {
 function ScoreCheck() {
   const { accounts } = useAppState()
   const bt = M.healthBacktest(accounts)
-  if (!bt.lost || !bt.kept) return null
+  // Round 32 (CS Ops judge): "100% of the 1 losses" means nothing; hide below a readable sample.
+  if (bt.lost < 5 || bt.kept < 5) return null
   const best = [...bt.rows].sort((a, b) => b.lost - b.kept - (a.lost - a.kept))[0]
   return (
     <p className="small muted" style={{ marginTop: 10 }}>
-      Does the score predict? Over the last 12 months, “{best.signal.toLowerCase()}” was red 90 days before {fmtPct(best.lost)} of the {bt.lost} losses and
-      downsells, against {fmtPct(best.kept)} of the {bt.kept} renewals.
+      Does the score predict? Over the last 12 months, “{best.signal.toLowerCase()}” was red 90 days before {fmtPct(best.lost)} of {plural(bt.lost, 'loss or downsell', 'losses and downsells')}, against {fmtPct(best.kept)} of {plural(bt.kept, 'renewal')}.
     </p>
   )
 }

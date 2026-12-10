@@ -651,7 +651,7 @@ table.data tr.group-row td { background: var(--surface-2); font-size: 12px; font
 @media (max-width: 600px) { table.data tr.group-row { display: block; } table.data tr.group-row td { display: block; } }
 /* Round 31: overdue invoices, aging bar + lean rows */
 .aging { display: flex; flex-direction: column; gap: 10px; margin-bottom: 14px; }
-.aging-bar { display: flex; gap: 2px; height: 14px; }
+.aging-bar { display: flex; gap: 2px; height: 24px; } /* round 32: a 24px tap target */
 .aging-seg { border: 0; padding: 0; min-width: 6px; cursor: pointer; flex-basis: 0; transition: opacity 150ms ease; }
 .aging-seg:first-child { border-radius: 4px 0 0 4px; }
 .aging-seg:last-child { border-radius: 0 4px 4px 0; }
