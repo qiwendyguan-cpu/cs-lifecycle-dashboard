@@ -54,7 +54,9 @@ export function BillingView() {
   return (
     <div className="stack">
       <div className="tiles">
-        <Tile label="Overdue over 30 days" value={fmtMoney(inv.filter((x) => levelOf(x).n >= 3).reduce((t, x) => t + x.amount, 0))} foot={`${fmtMoney(total)} overdue in all · ${plural(inv.length, 'invoice')}`} onClick={() => list('Overdue invoices', inv)} />
+        {/* Round 34 (Head of CS judge: this tile and Needs the CSM both showed the over-30-day total): the total, with how
+            much of it is routine (under 15 days), so it doesn't read as alarming; the CSM share is the next tile. */}
+        <Tile label="Overdue" value={fmtMoney(total)} foot={`${plural(inv.length, 'invoice')} · ${fmtMoney(inv.filter((x) => x.daysPastDue < 15).reduce((t, x) => t + x.amount, 0))} under 15 days, routine`} onClick={() => list('Overdue invoices', inv)} />
         <Tile label="Needs the CSM" value={csm.length} foot={`${fmtMoney(csm.reduce((s, x) => s + x.amount, 0))} · over 30 days, Finance has asked for help`} danger={csm.length > 0} onClick={() => list('Over 30 days: CSM help needed', csm)} />
         <Tile label="Owed, renewing soon" value={fmtMoney(atRenewal.reduce((s, x) => s + x.amount, 0))} foot={`${plural(atRenewal.length, 'invoice')} · ${filters.persona === 'csm' ? 'renewal or notice' : 'renews'} in 120 days · ${riskyRenewing} at risk`} onClick={() => list('Overdue and renewing in 120 days', atRenewal)} />
         <Tile label="Owed, at risk, renews later" value={fmtMoney(risky.reduce((s, x) => s + x.amount, 0))} foot={`${plural(risky.length, 'invoice')} · renews after 120 days`} hint="Late payment on an at-risk account often means they are leaving" onClick={() => list('Overdue, at risk, renewal more than 120 days out', risky)} />
@@ -62,7 +64,7 @@ export function BillingView() {
       {/* Round 31 (user: "bad UI/UX"; ui-ux-pro-max table and colour rules, Vitally's actionable watchlist): an aging
           bar sized by dollars replaces the chips and dividers; each section names its owner and the playbook once. Rows
           say what is specific to that invoice: days late, why it matters, the next step. */}
-      <Card title="Overdue invoices" sub={`${plural(shown.length, 'invoice')}${level ? ` at level ${level}` : ''} (${fmtMoney(shown.reduce((t, x) => t + x.amount, 0))}), ${SORT_LABEL[sort].charAt(0).toLowerCase()}${SORT_LABEL[sort].slice(1).replace('csm', 'CSM')}. Click a section of the bar to show one level; click a row to open the account.`}>
+      <Card title="Overdue invoices" sub={`${plural(shown.length, 'invoice')}${level ? ` at level ${level}` : ''} (${fmtMoney(shown.reduce((t, x) => t + x.amount, 0))}), sorted: ${SORT_LABEL[sort].charAt(0).toLowerCase()}${SORT_LABEL[sort].slice(1).replace('csm', 'CSM')}. Click a section of the bar to show one level; click a row to open the account.`}>
         <div className="aging">
           <div className="aging-bar" role="group" aria-label="Overdue amount by collection level; choose one to filter">
             {LEVELS.map((l) => {

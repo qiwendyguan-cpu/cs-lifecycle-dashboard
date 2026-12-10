@@ -72,7 +72,7 @@ export function RenewalsView() {
   // that renew later but must be decided sooner (notice deadline within 90 days) are named in the subtitle and lead
   // the Notice deadlines list below (Head of CS and front-line CSM judges).
   const atRiskRenewals = upcoming.filter(M.isAtRisk).sort((a, b) => b.arr - a.arr)
-  const noticeIn = M.activeAccounts(accounts).filter((a) => a.renewalDay !== null && a.renewalDay > 120 && M.isAtRisk(a) && (() => { const n = contractFor(a).noticeDay; return n !== null && n >= 0 && n <= 90 })())
+  const noticeIn = M.activeAccounts(accounts).filter((a) => a.renewalDay !== null && a.renewalDay > 120 && M.isAtRisk(a) && (() => { const n = contractFor(a).noticeDay; return n !== null && n >= 0 && n <= M.RENEWAL_WINDOW })())
 
   return (
     <div className="stack">
@@ -115,7 +115,7 @@ export function RenewalsView() {
         <Card
           title="Largest renewals at risk"
           // The visible first sentence carries the count and the later-renewing accounts; the definition follows.
-          sub={`${plural(atRiskRenewals.length, 'account')} (${fmtMoney(M.totalArr(atRiskRenewals))}) renewing in 120 days and at risk${noticeIn.length ? `, plus ${noticeIn.length} renewing later with a notice deadline within 90 days (${noticeIn.slice(0, 2).map((a) => a.name).join(', ')}${noticeIn.length > 2 ? '…' : ''})` : ''}. At risk means poor health, or the system forecast is At risk or Churn expected, the same rule everywhere.`}
+          sub={`${plural(atRiskRenewals.length, 'account')} (${fmtMoney(M.totalArr(atRiskRenewals))}) renewing in 120 days and at risk${noticeIn.length ? `, plus ${noticeIn.length} renewing later with a notice deadline within 120 days (${noticeIn.slice(0, 2).map((a) => a.name).join(', ')}${noticeIn.length > 2 ? '…' : ''})` : ''}. At risk means poor health, or the system forecast is At risk or Churn expected, the same rule everywhere.`}
         >
           <AccountTable
             accounts={atRiskRenewals}

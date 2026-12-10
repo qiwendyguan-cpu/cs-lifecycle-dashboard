@@ -53,7 +53,7 @@ export function PlanCoverageCard() {
   const behind = live.filter((a) => planStatus(a) === 'Behind')
   const none = live.filter((a) => planStatus(a) === 'No plan')
   const renewing = live
-    .filter((a) => a.renewalDay !== null && a.renewalDay <= M.RENEWAL_WINDOW && planStatus(a) !== 'On track')
+    .filter((a) => M.renewalToWork(a) && planStatus(a) !== 'On track')
     .sort((x, y) => y.arr - x.arr)
   // One split that adds up (CS Ops judge, round 22: "84% of ARR", "81 with no plan" and "Show all 54" did not
   // reconcile): on track + behind + no plan = every account past signature, each opening its list.
@@ -74,7 +74,7 @@ export function PlanCoverageCard() {
           </button>
         ))}
       </div>
-      <h3 className="voc-h">Renewing in {M.RENEWAL_WINDOW} days, plan behind or missing: {renewing.length}</h3>
+      <h3 className="voc-h">Renewal or notice in {M.RENEWAL_WINDOW} days, plan behind or missing: {renewing.length}</h3>
       <AccountTable
         accounts={renewing}
         limit={6}

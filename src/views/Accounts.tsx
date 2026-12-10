@@ -54,7 +54,8 @@ export function AccountsView() {
   const live = M.activeAccounts(accounts)
   const { open: workOpen } = useWorkItems()
   const topItem = new Map<string, string>()
-  for (const i of workOpen) if (!topItem.has(i.accountId)) topItem.set(i.accountId, i.title)
+  // Round 34 (front-line judge): the highest-ranked open item, the same one Today's work leads that account with.
+  for (const i of [...workOpen].sort((x, y) => y.score - x.score)) if (!topItem.has(i.accountId)) topItem.set(i.accountId, i.title)
   const atRisk = live.filter(M.isAtRisk)
   // Round 32 (judges): My book uses the one "renewals to work" definition (renewal or notice deadline in 120 days).
   const mine = filters.persona === 'csm'

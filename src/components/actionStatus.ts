@@ -31,5 +31,5 @@ export function nextAction(a: Account, signals: Signal[]) {
   if (!pick) return null
   const late = pick.status === 'Open' && pick.dueDay < 0
   const when = pick.status === 'Responded' ? 'Under way' : late ? `Overdue ${-Math.round(pick.dueDay)} ${Math.round(pick.dueDay) === -1 ? 'day' : 'days'}` : pick.dueDay < 1 ? 'Due today' : `Due in ${Math.round(pick.dueDay)} days`
-  return { owner: pick.owner, step: pick.action, when, late, others: mine.length - 1 }
+  return { owner: pick.owner, step: pick.action, when, late, others: mine.length - 1, working: mine.filter((s) => s.status === 'Responded').length }
 }

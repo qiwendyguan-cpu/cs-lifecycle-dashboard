@@ -240,8 +240,8 @@ function TopAtRisk() {
           return (
             <>
               {/* Round 33 (usability judge): an overdue item with nothing under way means nobody is acting; say so. */}
-              {n.late ? <div><strong className="danger-text">Nobody acting</strong> · {n.owner} owes: {n.step.toLowerCase()}</div> : <div>{n.owner} · {n.step}</div>}
-              <div className={`acct-sub${n.late ? ' danger-text' : ''}`}>{n.when}{n.others > 0 ? ` · +${n.others} more open` : ''}</div>
+              {n.late && !n.working ? <div><strong className="danger-text">Nobody acting</strong> · {n.owner} owes: {n.step.toLowerCase()}</div> : <div>{n.owner} · {n.step}</div>}
+              <div className={`acct-sub${n.late ? ' danger-text' : ''}`}>{n.when}{n.working > 0 && n.late ? ` · ${n.working} under way` : ''}{n.others - (n.late ? n.working : 0) > 0 ? ` · +${n.others - (n.late ? n.working : 0)} more open` : ''}</div>
             </>
           )
         }}
