@@ -7,11 +7,13 @@ import { fmtMoney, fmtRelDays, plural } from '../format.ts'
 import { BarList, Card, Pill, Segmented, Tile } from '../components/ui.tsx'
 import { useState } from 'react'
 
+const soon = (x: Invoice) => x.account.renewalDay !== null && x.account.renewalDay <= M.RENEWAL_WINDOW
 type SortKey = 'csm' | 'amount' | 'age' | 'renewal'
 // Round 32 (usability and Head of CS judges): the default puts the invoices that need the CSM (level 3+) first.
 const SORT_LABEL: Record<SortKey, string> = { csm: 'Needs the CSM first', amount: 'Largest first', age: 'Oldest first', renewal: 'Renewing soonest' }
 const SORTS: Record<SortKey, (a: Invoice, b: Invoice) => number> = {
-  csm: (a, b) => Number(levelOf(b).n >= 3) - Number(levelOf(a).n >= 3) || b.amount - a.amount,
+  // Round 32b (usability judge): among those, invoices on accounts renewing within 120 days lead.
+  csm: (a, b) => Number(levelOf(b).n >= 3) - Number(levelOf(a).n >= 3) || Number(soon(b)) - Number(soon(a)) || b.amount - a.amount,
   amount: (a, b) => b.amount - a.amount,
   age: (a, b) => b.daysPastDue - a.daysPastDue || b.amount - a.amount,
   renewal: (a, b) => (a.account.renewalDay ?? 1e9) - (b.account.renewalDay ?? 1e9) || b.amount - a.amount,
@@ -54,13 +56,13 @@ export function BillingView() {
       <div className="tiles">
         <Tile label="Overdue" value={fmtMoney(total)} foot={`${plural(inv.length, 'invoice')} · ${fmtMoney(inv.filter((x) => levelOf(x).n >= 3).reduce((t, x) => t + x.amount, 0))} over 30 days`} onClick={() => list('Overdue invoices', inv)} />
         <Tile label="Needs the CSM" value={csm.length} foot={`${fmtMoney(csm.reduce((s, x) => s + x.amount, 0))} · over 30 days, Finance has asked for help`} danger={csm.length > 0} onClick={() => list('Over 30 days: CSM help needed', csm)} />
-        <Tile label="Owed, renewing soon" value={fmtMoney(atRenewal.reduce((s, x) => s + x.amount, 0))} foot={`${plural(atRenewal.length, 'invoice')} · renews in 120 days · ${riskyRenewing} at risk`} onClick={() => list('Overdue and renewing in 120 days', atRenewal)} />
+        <Tile label="Owed, renewing soon" value={fmtMoney(atRenewal.reduce((s, x) => s + x.amount, 0))} foot={`${plural(atRenewal.length, 'invoice')} · ${filters.persona === 'csm' ? 'renewal or notice' : 'renews'} in 120 days · ${riskyRenewing} at risk`} onClick={() => list('Overdue and renewing in 120 days', atRenewal)} />
         <Tile label="Owed, at risk, renews later" value={fmtMoney(risky.reduce((s, x) => s + x.amount, 0))} foot={`${plural(risky.length, 'invoice')} · renews after 120 days`} hint="Late payment on an at-risk account often means they are leaving" onClick={() => list('Overdue, at risk, renewal more than 120 days out', risky)} />
       </div>
       {/* Round 31 (user: "bad UI/UX"; ui-ux-pro-max table and colour rules, Vitally's actionable watchlist): an aging
           bar sized by dollars replaces the chips and dividers; each section names its owner and the playbook once. Rows
           say what is specific to that invoice: days late, why it matters, the next step. */}
-      <Card title="Overdue invoices" sub={`${plural(shown.length, 'invoice')}${level ? ` at level ${level}` : ''} (${fmtMoney(shown.reduce((t, x) => t + x.amount, 0))}), ${SORT_LABEL[sort].toLowerCase()}. Click a section of the bar to show one level; click a row to open the account.`}>
+      <Card title="Overdue invoices" sub={`${plural(shown.length, 'invoice')}${level ? ` at level ${level}` : ''} (${fmtMoney(shown.reduce((t, x) => t + x.amount, 0))}), ${SORT_LABEL[sort].charAt(0).toLowerCase()}${SORT_LABEL[sort].slice(1).replace('csm', 'CSM')}. Click a section of the bar to show one level; click a row to open the account.`}>
         <div className="aging">
           <div className="aging-bar" role="group" aria-label="Overdue amount by collection level; choose one to filter">
             {LEVELS.map((l) => {

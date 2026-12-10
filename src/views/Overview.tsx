@@ -142,10 +142,10 @@ export function Journey() {
     return (
       <button
         className="gate"
-        title={`Handoff ${kind}: ${kind === 'A' ? 'Sales → Onboarding' : 'Onboarding → CSM'}`}
+        title={kind === 'A' ? 'Sales handoff (Sales → Onboarding), the same rate as Complete sales handoffs on Onboarding' : 'Onboarding handoff (Onboarding → CSM)'}
         onClick={() =>
           openList({
-            title: `Handoff ${kind}: ${kind === 'A' ? 'Sales → Onboarding' : 'Onboarding → CSM'}`,
+            title: kind === 'A' ? 'Sales handoff: Sales → Onboarding' : 'Onboarding handoff: Onboarding → CSM',
             subtitle: `Handoffs in the last ${p} days, and any still awaiting acceptance`,
             accounts: [...new Set([...pending, ...hs.map((x) => x.account)])],
             note: (a) => {
@@ -157,7 +157,7 @@ export function Journey() {
           })
         }
       >
-        <span>Handoff {kind}</span>
+        <span>{kind === 'A' ? 'Sales handoff' : 'Onboarding handoff'}</span>
         <strong className="num">{rate === null ? '—' : fmtPct(rate)}</strong>
         <span>complete, last {p} days{pending.length ? ` · ${pending.length} pending` : ''}</span>
       </button>
@@ -208,7 +208,7 @@ function RetentionTrendCard() {
   return (
     <Card
       title="Retention, last 12 months"
-      sub={`12-month change, ${move('NRR')} and ${move('GRR')} since ${first.month} (the tiles above compare with ${filters.period} days ago), against the ${RETENTION_BENCHMARK.source} median.`}
+      sub={`12-month change, ${move('NRR')} and ${move('GRR')} since ${first.month.replace(/ (\d\d)$/, ' 20$1')} (the tiles above compare with ${filters.period} days ago), against the ${RETENTION_BENCHMARK.source} median.`}
       actions={<button className="btn" onClick={() => setTab('renewals')}>Renewals ›</button>}
       table={{ head: ['Month', 'NRR', 'GRR'], rows: trend.map((t) => [t.month, `${t.NRR}%`, `${t.GRR}%`]) }}
     >

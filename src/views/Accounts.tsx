@@ -8,6 +8,7 @@ import { useAppState } from '../state.tsx'
 import { fmtMoney, fmtPct, plural } from '../format.ts'
 import { Card, Segmented, Select, Tile } from '../components/ui.tsx'
 import { AccountTable } from '../components/AccountTable.tsx'
+import { useWorkItems } from '../components/WorkQueue.tsx'
 
 type Band = HealthBand | 'All' | 'Churned' | 'Flagged'
 const BAND_LABEL: Record<Band, string> = { All: 'All', Healthy: 'Healthy 70+', Watch: 'Watch 50–69', Poor: 'Poor health (under 50)', Flagged: 'At risk (poor health or system forecast)', Churned: 'Churned' }
@@ -51,6 +52,9 @@ export function AccountsView() {
   }
 
   const live = M.activeAccounts(accounts)
+  const { open: workOpen } = useWorkItems()
+  const topItem = new Map<string, string>()
+  for (const i of workOpen) if (!topItem.has(i.accountId)) topItem.set(i.accountId, i.title)
   const atRisk = live.filter(M.isAtRisk)
   // Round 32 (judges): My book uses the one "renewals to work" definition (renewal or notice deadline in 120 days).
   const mine = filters.persona === 'csm'
@@ -101,7 +105,7 @@ export function AccountsView() {
           <button className="link-btn" onClick={() => { setQ(''); setBand('All'); setStage('All') }}>Clear search and filters</button>
         </div>
       ) : (
-        <AccountTable accounts={rows} limit={50} defaultSort="arr" noteLabel="Notes" note={note} contactCols={filters.persona === 'csm'} />
+        <AccountTable accounts={rows} limit={50} defaultSort="arr" noteLabel="Notes" note={note} contactCols={filters.persona === 'csm'} autoNext={(a) => topItem.get(a.id)} />
       )}
     </Card>
     </div>

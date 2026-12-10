@@ -24,8 +24,8 @@ export function StatusPill({ a }: { a: Account }) {
 }
 
 export function AccountTable({
-  accounts, note, noteLabel = 'Why it is here', limit = 25, defaultSort = 'arr', compact = false, showRenewal = true, passContext = false, contactCols = false,
-}: { contactCols?: boolean; accounts: Account[]; note?: (a: Account) => ReactNode; noteLabel?: string; limit?: number; defaultSort?: DefaultSort; compact?: boolean; showRenewal?: boolean; passContext?: false | string /* drill-down lists: the list's title, so the row's reason travels to the panel */ }) {
+  accounts, note, noteLabel = 'Why it is here', limit = 25, defaultSort = 'arr', compact = false, showRenewal = true, passContext = false, contactCols = false, autoNext,
+}: { contactCols?: boolean; autoNext?: (a: Account) => string | undefined; accounts: Account[]; note?: (a: Account) => ReactNode; noteLabel?: string; limit?: number; defaultSort?: DefaultSort; compact?: boolean; showRenewal?: boolean; passContext?: false | string /* drill-down lists: the list's title, so the row's reason travels to the panel */ }) {
   const { openAccount, filters, setFilters } = useAppState()
   const [sort, setSort] = useState<{ key: DefaultSort; dir: 1 | -1 }>({ key: defaultSort, dir: defaultSort === 'name' || defaultSort === 'renewal' ? 1 : -1 })
   const info = useContactInfo()
@@ -123,10 +123,13 @@ export function AccountTable({
                   </td>
                 )}
                 {contactCols && <td className="small">{info(a).contact}<div className={info(a).stale ? 'acct-sub danger' : 'acct-sub'}>{info(a).lastTouch}</div></td>}
-                {contactCols && <td className="small">{info(a).nextStep || (
-                  // Round 32 (judges): an empty next step is an add action, flagged only where it matters (at-risk accounts).
-                  <button type="button" className={`link-btn${M.isAtRisk(a) ? ' warn-text' : ''}`} onClick={(e) => { e.stopPropagation(); openAccount(a.id) }}>+ Add{M.isAtRisk(a) ? ' (at risk)' : ''}</button>
-                )}</td>}
+                {contactCols && <td className="small">{info(a).nextStep || (autoNext?.(a)
+                  // Round 32b (CS Ops judge): with nothing typed, the account's top open item in the work list is its next step.
+                  ? <>{autoNext(a)} <span className="muted">· from the work list</span></>
+                  // Nothing typed and nothing open: an add action, shown only where it matters (at-risk accounts).
+                  : M.isAtRisk(a)
+                    ? <button type="button" className="link-btn warn-text" onClick={(e) => { e.stopPropagation(); openAccount(a.id) }}>+ Add (at risk)</button>
+                    : <span className="muted">—</span>)}</td>}
                 {note && <td className="small">{note(a)}</td>}
               </tr>
             ))}

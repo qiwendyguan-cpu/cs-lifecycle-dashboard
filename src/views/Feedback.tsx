@@ -102,7 +102,7 @@ function RenewalBlockers() {
         defaultSort="arr" // round 32 (Head of CS judge): largest first
         compact
         noteLabel="Blocking request · roadmap"
-        note={(a) => asks.filter((x) => x.account.id === a.id).map((x) => `${x.title} (${x.status.toLowerCase()}${x.status === 'Shipped (beta)' ? ': tell the customer' : ''})`).join('; ')}
+        note={(a) => asks.filter((x) => x.account.id === a.id).map((x) => `${x.title} · ${x.status === 'Shipped (beta)' ? 'shipped in beta: tell the customer' : x.status.toLowerCase()}`).join('; ')}
       />
     </Card>
   )
