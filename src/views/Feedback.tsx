@@ -54,7 +54,6 @@ function DiffCell({ id, auto }: { id: string; auto: string }) {
 const INTERNAL = ['Not raised yet', 'With Product', 'Escalated to Eng', 'With Support lead', 'With Sales & Finance', 'With CS enablement', 'On roadmap', 'Shared with team', 'Closed out'] as const
 type InternalStatus = (typeof INTERNAL)[number]
 const OLD_LABEL: Record<string, InternalStatus> = { 'Raised with Product': 'With Product', 'Escalated to Product & Eng': 'Escalated to Eng', 'Raised with Support lead': 'With Support lead', 'Raised with Sales & Finance': 'With Sales & Finance', 'Shared with the team': 'Shared with team' }
-const INTERNAL_TONE: Record<InternalStatus, Tone> = { 'Not raised yet': 'warning', 'With Product': 'accent', 'Escalated to Eng': 'serious', 'With Support lead': 'accent', 'With Sales & Finance': 'accent', 'With CS enablement': 'accent', 'On roadmap': 'good', 'Shared with team': 'good', 'Closed out': 'neutral' }
 const reqStatus = (status: RoadmapStatus, blockers: number): InternalStatus =>
   status === 'Planned next quarter' ? 'On roadmap' : status === 'Shipped (beta)' ? 'Closed out' : blockers > 0 ? 'Escalated to Eng' : status === 'Under review' ? 'With Product' : 'Not raised yet'
 const themeStatus = (t: FeedbackTheme): InternalStatus =>
@@ -72,7 +71,7 @@ function StatusCell({ id, auto }: { id: string; auto: InternalStatus }) {
   return (
     <div onClick={(e) => e.stopPropagation()} onKeyDown={(e) => e.stopPropagation()} className="status-cell">
       <select
-        className={`select select-sm status-select tone-${INTERNAL_TONE[value]}`}
+        className={`select select-sm status-select${value === 'Not raised yet' ? ' tone-warning' : ''}`}
         aria-label="Internal status"
         value={value}
         onChange={(e) => {
@@ -205,7 +204,7 @@ export function FeedbackView() {
         ) : (
           <div className="table-wrap">
             <table className="data">
-              <thead><tr><th className="first-col">Feedback</th><th>Type</th><th className="right">Customers</th><th className="right">ARR</th><th>Source</th><th className="diff-col">What they say</th><th>Internal status</th></tr></thead>
+              <thead><tr><th className="first-col">Feedback</th><th>Type</th><th className="right">Customers</th><th className="right">ARR</th><th className="diff-col">What they say</th><th>Internal status</th></tr></thead>
               <tbody>
                 {rows.map((r) => (
                   <tr key={r.id} className="clickable" tabIndex={0} onClick={r.open} onKeyDown={(e) => (e.key === 'Enter' || e.key === ' ') && (e.preventDefault(), r.open())}>
@@ -213,7 +212,6 @@ export function FeedbackView() {
                     <td><Pill tone={TYPE_TONE[r.type]} dot={false}>{r.type}</Pill></td>
                     <td className="right num">{r.customers}</td>
                     <td className="right num">{fmtMoney(r.arr)}</td>
-                    <td className="small">{r.source}</td>
                     <td className="small"><span className="clamp-2">{r.quote}</span></td>
                     <td><StatusCell id={r.id} auto={r.status} /></td>
                   </tr>

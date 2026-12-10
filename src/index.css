@@ -626,12 +626,9 @@ tr.clickable:hover .acct-name, button.row:hover .acct-name { text-decoration: un
 .queue-line .acct-name { font-weight: 600; }
 @media (max-width: 600px) { .queue-side { flex-wrap: wrap; justify-content: flex-start; } .queue-actions { flex: 1 1 100%; } }
 /* Round 30: Feedback internal status, a compact select with a coloured left edge by state. */
-.status-select { width: 200px; max-width: 100%; font-size: 12px; border-left-width: 3px; }
-.status-select.tone-warning { border-left-color: var(--warning); }
-.status-select.tone-serious { border-left-color: var(--serious); }
-.status-select.tone-accent { border-left-color: var(--primary); }
-.status-select.tone-good { border-left-color: var(--good); }
-.status-select.tone-neutral { border-left-color: var(--border-strong); }
+.status-select { width: 200px; max-width: 100%; font-size: 12px; }
+/* Round 31 (user: too many colours): one colour only, for feedback nobody has raised yet. */
+.status-select.tone-warning { border-left: 3px solid var(--warning); }
 .who-tag { font-weight: 600; margin-right: 4px; }
 .contact-line { display: block; } .contact-line .text { color: var(--text); }
 /* Round 30: My book open-items strip. */
