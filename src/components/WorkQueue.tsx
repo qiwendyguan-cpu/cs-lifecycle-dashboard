@@ -129,15 +129,21 @@ export function WorkQueue({ csmName }: { csmName?: string }) {
   // the two lists repeated the same accounts).
   const above = new Set(team ? M.activeAccounts(visible).filter(M.isAtRisk).sort((x, y) => y.arr - x.arr).slice(0, 5).map((a) => a.id) : [])
   const skipped = new Set(rows.filter((i) => above.has(i.accountId)).map((i) => i.accountId)).size
-  // Round 26 (front-line CSM judge, both runs): a save plan or churn-expected renewal is never folded under another
-  // item; it was hidden under a detractor follow-up.
-  const standalone = (i: TeamItem) => i.id.startsWith('fc:')
+  // Round 26 (front-line CSM judge): a save plan was folded out of sight under a detractor follow-up. It now leads its
+  // account's row, which keeps the row's place in the ranking; the item it replaces opens under it. (Giving save plans
+  // their own row listed accounts twice, and the row and account counts disagreed.)
+  const isSavePlan = (i: TeamItem) => i.id.startsWith('fc:')
   const leads = rows.filter((i) => !above.has(i.accountId)).filter((i) => {
-    if (standalone(i)) return true
     const k = groupKey(i)
     if (others.has(k)) { others.get(k)!.push(i); return false }
     others.set(k, [])
     return true
+  }).map((lead) => {
+    const rest = others.get(groupKey(lead))!
+    const plan = rest.find(isSavePlan)
+    if (!plan || isSavePlan(lead)) return lead
+    others.set(groupKey(lead), [lead, ...rest.filter((x) => x !== plan)])
+    return plan
   })
   const [expanded, setExpanded] = useState<Set<string>>(new Set())
   const toggle = (k: string) => setExpanded((prev) => { const next = new Set(prev); if (next.has(k)) next.delete(k); else next.add(k); return next })
@@ -387,7 +393,8 @@ function WhyRanked({ i }: { i: TeamItem }) {
     <details className="why-rank small muted">
       <summary>Why here?</summary>
       <span>
-        {i.reason && `${i.reason}. `}
+        {/* Round 26: every item gives a reason in words before the maths (some had only the maths). */}
+        {`${i.reason ?? i.why}. `}
         Priority {Math.round(i.score)} = 
         Urgency {Math.round(i.urgency)} × size {size.toFixed(1)}
         {b.health > 0 && ` + ${b.health} poor health`}

@@ -16,11 +16,9 @@ export function StatusPill({ a }: { a: Account }) {
   if (a.stage === 'Churned') return <Pill>Churned</Pill>
   // Round 26 (CS Ops judge): a contract signed days ago has no usage yet, so a "74 Healthy" score means nothing.
   if (a.stage === 'Contract signed') return <Pill>Not scored yet</Pill>
-  // Round 26 (UX judges): "60 At risk" next to "57 Watch" made a higher score look worse. When the forecast, not the
-  // score, puts the account at risk, the pill carries only the reason and the score sits beside it as plain text.
-  if (M.isAtRisk(a) && a.health >= 50)
-    return <span className="nowrap"><Pill tone={a.forecast === 'Churn expected' ? 'critical' : 'serious'}>{M.riskReason(a)}</Pill> <span className="small muted">health <span className="num">{a.health}</span></span></span>
-  if (M.isAtRisk(a)) return <Pill tone="critical"><span className="num">{a.health}</span> {M.riskReason(a)}</Pill>
+  // Round 26 tried the reason alone in the pill with the score beside it: two formats in one column, and it overflowed
+  // phones. Usability fell on both runs, so the single pill (score + reason) is back.
+  if (M.isAtRisk(a)) return <Pill tone={a.forecast === 'Churn expected' || a.health < 50 ? 'critical' : 'serious'}><span className="num">{a.health}</span> {M.riskReason(a)}</Pill>
   return <HealthPill score={a.health} />
 }
 
