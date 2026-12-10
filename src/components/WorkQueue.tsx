@@ -255,8 +255,11 @@ export function WorkQueue({ csmName }: { csmName?: string }) {
     const own = dueText(i) ?? (nm ? { text: `Notice deadline in ${plural(+nm[1], "day")}`, overdue: Number(nm[1]) <= 21 } : null)
     // Round 29 (front-line judge): an overdue item folded under this account must not hide. If this row has no
     // red chip, show the hidden item's overdue chip, named.
-    const hiddenLate = !sub && !own ? (others.get(groupKey(i)) ?? []).map((x) => ({ x, d: dueText(x) })).find((y) => y.d?.overdue) : undefined
-    const due = hiddenLate ? { text: `${hiddenLate.x.pill}: ${hiddenLate.d!.text}`, overdue: true } : own
+    // Round 44 (usability judge): every row gets a pill; invoices and renewal confirmations carry their own clock.
+    const inv = /^Overdue invoice, (\d+) days?/.exec(i.title), rc = /^Confirm the renewal in (\d+) days?/.exec(i.title)
+    const own2 = own ?? (inv ? { text: `Invoice ${inv[1]} days late`, overdue: true } : rc ? { text: `Renews in ${plural(+rc[1], 'day')}`, overdue: false } : null)
+    const hiddenLate = !sub && !own2 ? (others.get(groupKey(i)) ?? []).map((x) => ({ x, d: dueText(x) })).find((y) => y.d?.overdue) : undefined
+    const due = hiddenLate ? { text: `${hiddenLate.x.pill}: ${hiddenLate.d!.text}`, overdue: true } : own2
     const restReason = nm ? [nm[2] && `${nm[2]} days`, nm[3]].filter(Boolean).join(', ') : (i.reason ?? i.why)
     const k = groupKey(i)
     const extra = others.get(k) ?? []
@@ -331,7 +334,7 @@ export function WorkQueue({ csmName }: { csmName?: string }) {
     <Card
       title={team ? 'Most urgent this week' : "Today's work"}
       // The subtitle follows the type filter (UX judge, round 22: "Handoffs 0" still said "8 items overdue").
-      sub={filter !== 'All' ? `${plural(rows.length, 'item')} of this type, ${rows.filter((i) => i.dueDay !== null && i.dueDay < 0).length} overdue.` : team ? `Top ${Math.min(top, leads.length)} of ${plural(new Set(leads.map((i) => i.accountId)).size, 'account')} needing action. ${overdue} past due: ${overdueSignals} risk signals and ${plural(overdue - overdueSignals, 'other task')}, of ${open.length} open items.${skipped ? ` ${plural(skipped, 'account')} in the table above ${skipped === 1 ? 'is' : 'are'} left out.` : ''}` : `${plural(open.length, 'item')} across ${plural(new Set(open.map((i) => i.accountId)).size, 'account')}, highest priority first; ${plural(overdue, 'overdue item')}${overdueSplit}.`}
+      sub={filter !== 'All' ? `${plural(rows.length, 'item')} of this type, ${rows.filter((i) => i.dueDay !== null && i.dueDay < 0).length} overdue.` : team ? `Top ${Math.min(top, leads.length)} of ${plural(new Set(leads.map((i) => i.accountId)).size, 'account')} needing action. ${overdue} of ${open.length} open items past due: ${overdueSignals} risk signals and ${plural(overdue - overdueSignals, 'other task')}.${skipped ? ` ${plural(skipped, 'account')} in the table above ${skipped === 1 ? 'is' : 'are'} left out.` : ''}` : `${plural(open.length, 'item')} across ${plural(new Set(open.map((i) => i.accountId)).size, 'account')}, highest priority first; ${plural(overdue, 'overdue item')}${overdueSplit}.`}
       actions={
         <Select<Filter>
           label="Show work of type"

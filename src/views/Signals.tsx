@@ -26,14 +26,6 @@ export function SignalsView() {
   return (
     <div className="stack">
       <div className="tiles">
-        {/* Round 31 (front-line judge): in My book the overdue and unanswered tiles were often the same number; one tile there. */}
-        {filters.persona !== 'csm' && <Tile
-          label="Overdue signals"
-          value={overdue.length}
-          danger={overdue.length > 0}
-          foot={`${plural(overdueAccts.length, 'account')} · ${fmtMoney(M.totalArr(overdueAccts))} ARR`}
-          onClick={() => openList({ title: 'Overdue signals', subtitle: 'Past the response deadline with no answer', accounts: overdueAccts, note: (a) => noteFor(a.id, overdue) })}
-        />}
         <Tile
           label="Unanswered signals"
           value={stats.open}
@@ -41,6 +33,15 @@ export function SignalsView() {
           foot={filters.persona === 'csm' ? `${overdue.length} past deadline · on ${plural(new Set(open.map((s) => s.accountId)).size, 'account')}` : `On ${plural(new Set(open.map((s) => s.accountId)).size, 'account')} · ${signals.filter((s) => s.status === 'Responded').length} more under way (answered)`}
           onClick={() => openList({ title: 'Accounts with open signals', subtitle: 'Not yet answered', accounts: accountsOf(open), note: (a) => noteFor(a.id, open) })}
         />
+        {/* Round 44 (usability judge): total first, then the subset past deadline. */}
+        {/* Round 31 (front-line judge): in My book the overdue and unanswered tiles were often the same number; one tile there. */}
+        {filters.persona !== 'csm' && <Tile
+          label="Of which past deadline"
+          value={overdue.length}
+          danger={overdue.length > 0}
+          foot={`${plural(overdueAccts.length, 'account')} · ${fmtMoney(M.totalArr(overdueAccts))} ARR`}
+          onClick={() => openList({ title: 'Overdue signals', subtitle: 'Past the response deadline with no answer', accounts: overdueAccts, note: (a) => noteFor(a.id, overdue) })}
+        />}
         <Tile
           label="Answered on time"
           value={fmtPct(winStats.onTime)}

@@ -130,7 +130,8 @@ export function RenewalsView() {
         <Tile
           label="Renewing in 30 days"
           value={fmtMoney(M.totalArr(due30))}
-          foot={`${plural(due30.length, 'account')} · ${due30.filter(riskyHere).length} at risk by score · ${due30.filter((a) => a.forecast === 'At risk' || a.forecast === 'Will churn').length} risky calls${noticeSoon ? ` · ${plural(noticeSoon, 'notice deadline')} in 30 days` : ''}`}
+          foot={`${plural(due30.length, 'account')} · ${due30.filter(riskyHere).length} at risk`}
+          hint={`At risk by health score. ${due30.filter((a) => a.forecast === 'At risk' || a.forecast === 'Will churn').length} have an At risk or Will churn call${noticeSoon ? `; ${plural(noticeSoon, 'later renewal')} also ${noticeSoon === 1 ? 'has its' : 'have their'} notice deadline in 30 days` : ''}.`}
           onClick={() => openList({ title: 'Renewing in 30 days', subtitle: 'Soonest first', keepOrder: true, accounts: [...due30].sort((a, b) => a.renewalDay! - b.renewalDay!), note: (a) => `call: ${forecastLabel(a)} · ${fmtRelDays(a.renewalDay!)}` })}
         />
         {/* Round 30 (user: counts must match between pages): the same open renewal tasks as the Renewals filter in the
