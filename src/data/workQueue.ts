@@ -3,7 +3,7 @@
 // Priority = urgency × account size (ARR against the team median), plus a bump for accounts already at
 // risk; see priority() below.
 import { CSMS, type Account, type Csm, type Signal } from './generate.ts'
-import { healthChange4w, median } from './metrics.ts'
+import { HEALTH_DROP, healthChange4w, median } from './metrics.ts'
 import { contractFor } from './contract.ts'
 import { dateOf } from './generate.ts'
 
@@ -93,7 +93,7 @@ export function buildWorkQueue(book: Account[], signals: Signal[], csmName: stri
 
     // A sharp drop in health is worth a look before it becomes a formal signal.
     const drop = healthChange4w(a)
-    if (drop <= -10) {
+    if (drop <= -HEALTH_DROP) {
       items.push({
         id: `drop:${a.id}`, accountId: a.id, kind: 'Health drop', title: `Find out why health fell ${-drop} points`,
         why: `${a.healthWeekly[8]} → ${a.health} in 4 weeks`,

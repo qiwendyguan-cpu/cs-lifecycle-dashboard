@@ -333,6 +333,9 @@ export function medianTimeToAcceptByKind(accts: Account[], kind: 'A' | 'B', days
 }
 /** Health change over the last 4 weeks (positive = improving). */
 export const healthChange4w = (a: Account) => a.healthWeekly[12] - a.healthWeekly[8]
+/** Round 30: one definition of a health drop (the work list and the Health page both use it). */
+export const HEALTH_DROP = 10
+export const isHealthDrop = (a: Account) => healthChange4w(a) <= -HEALTH_DROP
 /** Average of each health part across active accounts, and the share of accounts where that part is red (<50). */
 export function healthPartSummary(accts: Account[]) {
   const live = activeAccounts(accts)

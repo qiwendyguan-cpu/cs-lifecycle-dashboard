@@ -14,6 +14,7 @@ import { isSavePlay } from '../data/playbooks.ts'
 import { npsSnippet } from '../data/voc.ts'
 import { TOUCHES_KEY, type Touches } from './AccountActivity.tsx'
 import { SIGNAL_TONE } from './signals.tsx'
+import { ContactLine } from './ContactLine.tsx'
 
 type Mark = { status: 'done' | 'snoozed'; until?: number; at: number }
 type Filter = 'All' | WorkKind
@@ -79,18 +80,15 @@ function dueText(i: TeamItem): { text: string; overdue: boolean } | null {
 }
 
 /** `csmName` set: that CSM's queue. Not set: the whole team's (narrowed by the CSM, segment and region filters). */
-export function WorkQueue({ csmName }: { csmName?: string }) {
-  const { openAccount, filters, accounts: visible } = useAppState()
-  const team = !csmName
+/** The open work items, shared by the work lists and the pages that count them (round 30: one definition, so
+ *  Overview and the Renewals and Health pages show the same numbers). `csmName` narrows to one CSM's items. */
+export function useWorkItems(csmName?: string) {
+  const { filters } = useAppState()
   const [marks, setMarks] = useLocalState<Record<string, Mark>>('work-queue', {})
   const [reassigned, setReassigned] = useLocalState<Record<string, string>>(REASSIGN_KEY, {})
-  const [filter, setFilter] = useState<Filter>('All')
-  const [showAll, setShowAll] = useState(false)
-  const [showCleared, setShowCleared] = useState(false)
   const [now] = useState(() => Date.now())
 
   const [plays, setPlays] = usePlays()
-  const [asking, setAsking] = useState<string | null>(null) // risk item whose Done is asking for an outcome
   const played = usePlayedSignals()
   const signalById = new Map(played.map((s) => [s.id, s]))
   // Risk-signal items show their playbook progress, and leave the queue once an outcome is recorded.
@@ -102,7 +100,6 @@ export function WorkQueue({ csmName }: { csmName?: string }) {
     return (!who || i.owner === who) && (filters.segment === 'All' || a.segment === filters.segment) && (filters.region === 'All' || a.region === filters.region)
   }
   const [tasks, setTasks] = useLocalState<CustomTask[]>(TASKS_KEY, [])
-  const [adding, setAdding] = useState(false)
   // Signals wear the same pill as on the Risk signals tab (their type); the line under it is the next step.
   const all: (TeamItem & { pill: string; tone: Tone })[] = [...teamQueue(ACCOUNTS, played, new Set(Object.keys(touches)), reassigned), ...taskItems(tasks, ACCOUNTS, now)]
     // One order: priority. Round 23 tried overdue-first tiers with headings; usability fell on two UX runs (79, 79)
@@ -123,6 +120,18 @@ export function WorkQueue({ csmName }: { csmName?: string }) {
   }
   const open = all.filter((i) => !isCleared(i))
   const cleared = all.filter(isCleared)
+  return { marks, setMarks, reassigned, setReassigned, now, plays, setPlays, played, signalById, outcomeOf, touches, inFilters, tasks, setTasks, all, isCleared, open, cleared }
+}
+
+export function WorkQueue({ csmName }: { csmName?: string }) {
+  const team = !csmName
+  const [filter, setFilter] = useState<Filter>('All')
+  const [showAll, setShowAll] = useState(false)
+  const [showCleared, setShowCleared] = useState(false)
+  const [asking, setAsking] = useState<string | null>(null) // risk item whose Done is asking for an outcome
+  const [adding, setAdding] = useState(false)
+  const { openAccount, filters, accounts: visible } = useAppState()
+  const { marks, setMarks, setReassigned, plays, setPlays, signalById, outcomeOf, setTasks, open, cleared } = useWorkItems(csmName)
   const rows = open.filter((i) => filter === 'All' || i.kind === filter)
   // One row per account (round 22, front-line CSM judge: Deltaview listed 4 times). The account's most urgent item
   // leads; its other items open under it. Filter-chip counts stay per item.
@@ -274,27 +283,31 @@ export function WorkQueue({ csmName }: { csmName?: string }) {
               i.kind === 'Risk signal' && (i as { stepsTotal?: number }).stepsTotal ? `Playbook: ${(i as { stepsDone?: number }).stepsDone} of ${(i as { stepsTotal?: number }).stepsTotal} steps done.` : '',
             ]} />
             {!sub && extra.length > 0 && (
-              <button type="button" className="link-btn small" aria-expanded={open} onClick={() => toggle(k)}>
+              <button type="button" className="link-btn small queue-more-link" aria-expanded={open} onClick={() => toggle(k)}>
                 {open ? 'Hide the others' : `+${extra.length} more: ${extra.map((x) => x.title).slice(0, 2).join(', ')}${extra.length > 2 ? '…' : ''}`}
               </button>
             )}
           </div>
+          {/* Round 30 (user): My book rows carry the champion, last touch and next step. */}
+          {!team && !sub && <ContactLine a={a} />}
         </div>
         <span className="queue-side">
           {due && <Pill tone={due.overdue ? 'critical' : 'neutral'} dot={false}>{due.text}</Pill>}
           <span className="queue-actions">
-            <button className="btn" onClick={() => markDone(i, Date.now())} aria-label={`Mark done: ${label(i)}`}>Done</button>
+            {/* Round 30 (user): Done is the first choice in the one menu, so each row has a single control. */}
             <select
               className="select select-sm"
-              aria-label={`Snooze or reassign: ${label(i)}`}
+              aria-label={`Mark done, snooze or reassign: ${label(i)}`}
               value=""
               onChange={(e) => {
                 const v = e.target.value
-                if (v.startsWith('snooze:')) mark(i, { status: 'snoozed', until: Date.now() + Number(v.slice(7)) * DAY_MS, at: Date.now() })
+                if (v === 'done') markDone(i, Date.now())
+                else if (v.startsWith('snooze:')) mark(i, { status: 'snoozed', until: Date.now() + Number(v.slice(7)) * DAY_MS, at: Date.now() })
                 else if (v) reassign(i, v)
               }}
             >
-              <option value="">⋯ More</option>
+              <option value="">Actions</option>
+              <option value="done">✓ Mark done</option>
               <optgroup label="Snooze">
                 {SNOOZE_OPTIONS.map((o) => <option key={o.days} value={`snooze:${o.days}`}>{o.label}</option>)}
               </optgroup>

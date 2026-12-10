@@ -4,6 +4,7 @@ import { useAppState } from '../state.tsx'
 import { fmtMoney, fmtRelDays } from '../format.ts'
 import { HealthPill, Pill } from './ui.tsx'
 import * as M from '../data/metrics.ts'
+import { useContactInfo } from './ContactLine.tsx'
 
 type SortKey = 'name' | 'arr' | 'health' | 'renewal'
 /** "given" keeps the order the caller passed in until a column header is clicked. */
@@ -23,10 +24,11 @@ export function StatusPill({ a }: { a: Account }) {
 }
 
 export function AccountTable({
-  accounts, note, noteLabel = 'Why it is here', limit = 25, defaultSort = 'arr', compact = false, showRenewal = true, passContext = false,
-}: { accounts: Account[]; note?: (a: Account) => ReactNode; noteLabel?: string; limit?: number; defaultSort?: DefaultSort; compact?: boolean; showRenewal?: boolean; passContext?: false | string /* drill-down lists: the list's title, so the row's reason travels to the panel */ }) {
+  accounts, note, noteLabel = 'Why it is here', limit = 25, defaultSort = 'arr', compact = false, showRenewal = true, passContext = false, contactCols = false,
+}: { contactCols?: boolean; accounts: Account[]; note?: (a: Account) => ReactNode; noteLabel?: string; limit?: number; defaultSort?: DefaultSort; compact?: boolean; showRenewal?: boolean; passContext?: false | string /* drill-down lists: the list's title, so the row's reason travels to the panel */ }) {
   const { openAccount, filters, setFilters } = useAppState()
   const [sort, setSort] = useState<{ key: DefaultSort; dir: 1 | -1 }>({ key: defaultSort, dir: defaultSort === 'name' || defaultSort === 'renewal' ? 1 : -1 })
+  const info = useContactInfo()
   const [showAll, setShowAll] = useState(false)
 
   const sorted = useMemo(() => {
@@ -90,6 +92,8 @@ export function AccountTable({
               {header('health', 'Health')}
               {!compact && <th>Stage</th>}
               {showRenewal && header('renewal', 'Renewal')}
+              {contactCols && <th>Champion · last touch</th>}
+              {contactCols && <th>Next step</th>}
               {note && <th>{noteLabel}</th>}
             </tr>
           </thead>
@@ -118,6 +122,8 @@ export function AccountTable({
                     {a.renewalDay !== null && a.termMonths > 12 && <div className="acct-sub">{a.termMonths / 12}-year term</div>}
                   </td>
                 )}
+                {contactCols && <td className="small">{info(a).contact}<div className={info(a).stale ? 'acct-sub danger' : 'acct-sub'}>{info(a).lastTouch}</div></td>}
+                {contactCols && <td className="small">{info(a).nextStep || <span className="muted">None set</span>}</td>}
                 {note && <td className="small">{note(a)}</td>}
               </tr>
             ))}

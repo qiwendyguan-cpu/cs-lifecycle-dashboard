@@ -10,10 +10,10 @@ export type Bucket = '1–14 days' | '15–30 days' | '31–60 days' | '61+ days
 export const BUCKETS: Bucket[] = ['1–14 days', '15–30 days', '31–60 days', '61+ days']
 export interface Level { n: 1 | 2 | 3 | 4; bucket: Bucket; who: string; todo: string; tone: 'accent' | 'warning' | 'serious' | 'critical' }
 export const LEVELS: Level[] = [
-  { n: 1, bucket: '1–14 days', who: 'Finance', todo: 'Automated reminder from billing', tone: 'accent' },
-  { n: 2, bucket: '15–30 days', who: 'Finance', todo: 'Second reminder; check the PO and billing contact', tone: 'warning' },
-  { n: 3, bucket: '31–60 days', who: 'Finance + CSM', todo: 'Finance calls accounts payable; CSM asks the champion what is wrong', tone: 'serious' },
-  { n: 4, bucket: '61+ days', who: 'Finance, CSM, AE', todo: 'Escalate; hold new orders and expansion until settled', tone: 'critical' },
+  { n: 1, bucket: '1–14 days', who: 'Finance', todo: 'Automated reminder', tone: 'accent' },
+  { n: 2, bucket: '15–30 days', who: 'Finance', todo: 'Second reminder; check PO and billing contact', tone: 'warning' },
+  { n: 3, bucket: '31–60 days', who: 'Finance + CSM', todo: 'Call accounts payable; CSM asks the champion', tone: 'serious' },
+  { n: 4, bucket: '61+ days', who: 'Finance, CSM, AE', todo: 'Escalate; hold new orders and expansion', tone: 'critical' },
 ]
 export const levelOf = (x: { bucket: Bucket }) => LEVELS.find((l) => l.bucket === x.bucket)!
 

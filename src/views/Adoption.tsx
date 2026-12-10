@@ -99,8 +99,6 @@ function SeatAdoption({ definition }: { definition: ReactNode }) {
         />
       </div>
 
-      {definition}
-
       {/* Accounts to call first, then the charts (round 2 panel). */}
       {/* Round 28 (UX judges): side by side, account names wrapped onto 2–3 lines; the two tables now stack full width. */}
       <div className="stack">
@@ -115,6 +113,8 @@ function SeatAdoption({ definition }: { definition: ReactNode }) {
             note={adoptionCell}
           />
         </Card>
+        {/* Round 30 (user, Head of CS judge): the threshold controls sit below the accounts to call. */}
+        {definition}
         <Card
           title="License utilization"
           sub="Live accounts by share of purchased seats active in the last 30 days. Click a band to see the accounts."

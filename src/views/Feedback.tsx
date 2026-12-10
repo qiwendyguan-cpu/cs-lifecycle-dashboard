@@ -47,6 +47,43 @@ function DiffCell({ id, auto }: { id: string; auto: string }) {
   )
 }
 
+// Round 30 (user): what has happened inside the company with each piece of feedback. A default from the data;
+// anyone can change it, saved in this browser with who changed it and when.
+const INTERNAL = ['Not raised yet', 'Raised with Product', 'Escalated to Product & Eng', 'Raised with Support lead', 'Raised with Sales & Finance', 'With CS enablement', 'On roadmap', 'Shared with the team', 'Closed out'] as const
+type InternalStatus = (typeof INTERNAL)[number]
+const INTERNAL_TONE: Record<InternalStatus, Tone> = { 'Not raised yet': 'warning', 'Raised with Product': 'accent', 'Escalated to Product & Eng': 'serious', 'Raised with Support lead': 'accent', 'Raised with Sales & Finance': 'accent', 'With CS enablement': 'accent', 'On roadmap': 'good', 'Shared with the team': 'good', 'Closed out': 'neutral' }
+const reqStatus = (status: RoadmapStatus, blockers: number): InternalStatus =>
+  status === 'Planned next quarter' ? 'On roadmap' : status === 'Shipped (beta)' ? 'Closed out' : blockers > 0 ? 'Escalated to Product & Eng' : status === 'Under review' ? 'Raised with Product' : 'Not raised yet'
+const themeStatus = (t: FeedbackTheme): InternalStatus =>
+  t.def.type === 'Product issues' ? (t.tickets > 0 ? 'Escalated to Product & Eng' : 'Raised with Product')
+  : t.def.type === 'Support experience' ? 'Raised with Support lead'
+  : t.def.type === 'Pricing & value' ? (t.def.id === 'price' ? 'Raised with Sales & Finance' : 'Not raised yet')
+  : t.def.type === 'Adoption & onboarding' ? 'With CS enablement'
+  : 'Shared with the team'
+
+function StatusCell({ id, auto }: { id: string; auto: InternalStatus }) {
+  const { filters } = useAppState()
+  const [saved, setSaved] = useLocalState<Record<string, { status: InternalStatus; by: string; at: number }>>('feedback-status', {})
+  const cur = saved[id]
+  const value = cur?.status ?? auto
+  return (
+    <div onClick={(e) => e.stopPropagation()} onKeyDown={(e) => e.stopPropagation()} className="status-cell">
+      <select
+        className={`select select-sm status-select tone-${INTERNAL_TONE[value]}`}
+        aria-label="Internal status"
+        value={value}
+        onChange={(e) => {
+          const v = e.target.value as InternalStatus
+          setSaved((p) => { const n = { ...p }; if (v === auto) delete n[id]; else n[id] = { status: v, by: filters.persona === 'csm' && filters.csm !== 'All' ? filters.csm : 'CS manager', at: Date.now() }; return n })
+        }}
+      >
+        {INTERNAL.map((o) => <option key={o} value={o}>{o}</option>)}
+      </select>
+      {cur && <div className="acct-sub">{cur.by} · {new Date(cur.at).toLocaleDateString('en-US', { month: 'short', day: 'numeric' })}</div>}
+    </div>
+  )
+}
+
 const TYPE_TONE: Record<'Feature request' | FeedbackType, Tone> = { 'Feature request': 'accent', 'Product issues': 'critical', 'Support experience': 'serious', 'Adoption & onboarding': 'warning', 'Pricing & value': 'neutral', Praise: 'good' }
 const STATUS_TONE: Record<RoadmapStatus, Tone> = { 'Shipped (beta)': 'good', 'Planned next quarter': 'accent', 'Under review': 'warning', 'Not planned': 'neutral' }
 
@@ -89,10 +126,10 @@ export function FeedbackView() {
       accounts: t.accounts,
       note: (a) => t.items.filter((x) => x.account.id === a.id).map((x) => x.text).join(' · '),
     })
-  type Row = { id: string; title: string; sub?: string; type: 'Feature request' | FeedbackType; customers: number; arr: number; source: string; quote: string; open: () => void }
+  type Row = { id: string; title: string; sub?: string; type: 'Feature request' | FeedbackType; customers: number; arr: number; source: string; quote: string; status: InternalStatus; open: () => void }
   const rows: Row[] = [
-    ...(type === 'All' ? board.map((g): Row => ({ id: `req:${g.def.id}`, title: g.def.title, sub: `${g.def.area} · ${g.def.status}${g.blockers ? ` · ${plural(g.blockers, 'renewal blocker')}` : ''}`, type: 'Feature request', customers: g.accounts, arr: g.arr, source: `${plural(g.asks.length, 'request')}`, quote: g.asks[0] ? `"${g.asks[0].detail}"` : '', open: () => open(g) })) : []),
-    ...themes.filter((t) => type === 'All' || t.def.type === type).map((t): Row => ({ id: t.def.id, title: t.def.title, type: t.def.type, customers: t.accounts.length, arr: t.arr, source: [t.nps ? `${t.nps} NPS` : '', t.tickets ? `${plural(t.tickets, 'ticket')}` : ''].filter(Boolean).join(' · '), quote: t.example, open: () => openTheme(t) })),
+    ...(type === 'All' ? board.map((g): Row => ({ id: `req:${g.def.id}`, title: g.def.title, sub: `${g.def.area} · ${g.def.status}${g.blockers ? ` · ${plural(g.blockers, 'renewal blocker')}` : ''}`, type: 'Feature request', customers: g.accounts, arr: g.arr, source: `${plural(g.asks.length, 'request')}`, quote: g.asks[0] ? `"${g.asks[0].detail}"` : '', status: reqStatus(g.def.status, g.blockers), open: () => open(g) })) : []),
+    ...themes.filter((t) => type === 'All' || t.def.type === type).map((t): Row => ({ id: t.def.id, title: t.def.title, type: t.def.type, customers: t.accounts.length, arr: t.arr, source: [t.nps ? `${t.nps} NPS` : '', t.tickets ? `${plural(t.tickets, 'ticket')}` : ''].filter(Boolean).join(' · '), quote: t.example, status: themeStatus(t), open: () => openTheme(t) })),
   ].sort((x, y) => Number(x.type === 'Praise') - Number(y.type === 'Praise') || y.arr - x.arr) // praise last
 
   return (
@@ -120,7 +157,7 @@ export function FeedbackView() {
         {type === 'Feature requests' ? (
           <div className="table-wrap">
             <table className="data">
-              <thead><tr><th>Request</th><th>Roadmap</th><th className="right">Customers</th><th className="right">Blockers</th><th className="right">ARR</th><th className="diff-col">How the asks differ</th></tr></thead>
+              <thead><tr><th>Request</th><th>Roadmap</th><th className="right">Customers</th><th className="right">Blockers</th><th className="right">ARR</th><th className="diff-col">How the asks differ</th><th>Internal status</th></tr></thead>
               <tbody>
                 {board.map((g) => {
                   return (
@@ -132,6 +169,7 @@ export function FeedbackView() {
                       <td className={`right num${g.blockers ? ' danger-text' : ' muted'}`}>{g.blockers || '—'}</td>
                       <td className="right num">{fmtMoney(g.arr)}</td>
                       <td className="small cell-wide"><DiffCell id={g.def.id} auto={autoSummary(g.asks.map((x) => x.detail))} /></td>
+                      <td><StatusCell id={`req:${g.def.id}`} auto={reqStatus(g.def.status, g.blockers)} /></td>
                     </tr>
                   )
                 })}
@@ -141,7 +179,7 @@ export function FeedbackView() {
         ) : (
           <div className="table-wrap">
             <table className="data">
-              <thead><tr><th>Feedback</th><th>Type</th><th className="right">Customers</th><th className="right">ARR</th><th>Source</th><th className="diff-col">What they say</th></tr></thead>
+              <thead><tr><th>Feedback</th><th>Type</th><th className="right">Customers</th><th className="right">ARR</th><th>Source</th><th className="diff-col">What they say</th><th>Internal status</th></tr></thead>
               <tbody>
                 {rows.map((r) => (
                   <tr key={r.id} className="clickable" tabIndex={0} onClick={r.open} onKeyDown={(e) => (e.key === 'Enter' || e.key === ' ') && (e.preventDefault(), r.open())}>
@@ -151,6 +189,7 @@ export function FeedbackView() {
                     <td className="right num">{fmtMoney(r.arr)}</td>
                     <td className="small">{r.source}</td>
                     <td className="small"><span className="clamp-2">{r.quote}</span></td>
+                    <td><StatusCell id={r.id} auto={r.status} /></td>
                   </tr>
                 ))}
               </tbody>

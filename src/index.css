@@ -625,3 +625,19 @@ tr.clickable:hover .acct-name, button.row:hover .acct-name { text-decoration: un
 .queue-side { flex-direction: row; align-items: center; gap: 8px; }
 .queue-line .acct-name { font-weight: 600; }
 @media (max-width: 600px) { .queue-side { flex-wrap: wrap; justify-content: flex-start; } .queue-actions { flex: 1 1 100%; } }
+/* Round 30: Feedback internal status, a compact select with a coloured left edge by state. */
+.status-select { width: 200px; max-width: 100%; font-size: 12px; border-left-width: 3px; }
+.status-select.tone-warning { border-left-color: var(--warning); }
+.status-select.tone-serious { border-left-color: var(--serious); }
+.status-select.tone-accent { border-left-color: var(--primary); }
+.status-select.tone-good { border-left-color: var(--good); }
+.status-select.tone-neutral { border-left-color: var(--border-strong); }
+.who-tag { font-weight: 600; margin-right: 4px; }
+.contact-line { display: block; } .contact-line .text { color: var(--text); }
+/* Round 30: My book open-items strip. */
+.open-items { display: flex; flex-wrap: wrap; gap: 8px; }
+.open-item { display: inline-flex; align-items: baseline; gap: 6px; padding: 8px 12px; border: 0.5px solid var(--border-strong); border-radius: 8px; background: var(--surface); color: var(--text); font: inherit; font-size: 14px; cursor: pointer; min-height: 40px; }
+.open-item:hover { background: var(--hover); }
+.open-item:disabled { cursor: default; opacity: 0.6; }
+.open-item strong { font-size: 16px; }
+.danger { color: var(--critical-text); font-weight: 500; }

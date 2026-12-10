@@ -634,6 +634,12 @@ function generate(): { accounts: Account[]; signals: Signal[] } {
         promises: score(promises.length === 0 ? 88 : 100 - overdue * 38 - promises.filter((p) => p.status === 'Pending').length * 3),
       }
       const weights = healthWeights(segment, live)
+      // Round 30 (CS Ops judge: 88 with nothing tracked is not neutral): with no promises tracked, the part takes the
+      // weighted average of the other parts, so it neither lifts nor lowers the score. No random draws.
+      if (promises.length === 0) {
+        const others = (Object.keys(parts) as (keyof HealthParts)[]).filter((k) => k !== 'promises')
+        parts.promises = Math.round(others.reduce((s, k) => s + parts[k] * weights[k], 0) / others.reduce((s, k) => s + weights[k], 0))
+      }
       let health = Math.round(
         (Object.keys(parts) as (keyof HealthParts)[]).reduce((s, k) => s + parts[k] * weights[k], 0),
       )

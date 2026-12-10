@@ -41,7 +41,7 @@ export function HealthView() {
   const newlyRed = live.filter((a) => healthBand(a.health) === 'Poor' && healthBand(a.healthWeekly[8]) !== 'Poor')
   const partial = live.filter((a) => a.partialData)
 
-  const drops = live.filter((a) => M.healthChange4w(a) <= -5).sort((a, b) => M.healthChange4w(a) - M.healthChange4w(b))
+  const drops = live.filter(M.isHealthDrop).sort((a, b) => M.healthChange4w(a) - M.healthChange4w(b))
   const gains = live.filter((a) => M.healthChange4w(a) >= 5).sort((a, b) => M.healthChange4w(b) - M.healthChange4w(a))
 
   const trendCard = (
@@ -96,7 +96,7 @@ export function HealthView() {
       {/* Round 28 (UX judges): side by side, names wrapped onto 2–3 lines; drops and gains now stack full width. */}
       <div className="stack">
         {/* Largest accounts first (round 22, Head of CS); sort by Health for the steepest. */}
-        <Card title="Biggest drops" sub={`Down 5+ points in 4 weeks: ${plural(drops.length, 'account')}, largest ARR first`}>
+        <Card title="Biggest drops" sub={`${plural(drops.length, 'account')} down ${M.HEALTH_DROP}+ points in 4 weeks, largest ARR first. The same rule as Health drops in the work list.`}>
           <AccountTable accounts={drops} defaultSort="arr" limit={8} compact showRenewal={false} noteLabel="4-week change" note={moveNote} />
         </Card>
         <Card title="Biggest gains" sub={`Up 5+ points in 4 weeks: ${plural(gains.length, 'account')}, largest ARR first`}>

@@ -11,6 +11,8 @@ import { useLocalState } from '../localState.ts'
 import { usePlays } from '../components/Playbook.tsx'
 import { useState } from 'react'
 import { WorkQueue } from '../components/WorkQueue.tsx'
+import { overdueInvoices } from '../data/invoices.ts'
+import { contractFor } from '../data/contract.ts'
 
 /** Round 29 (user): the Active ARR tile moved here from All accounts, for both views (My book shows the CSM's book). */
 function ActiveArrTile({ accounts }: { accounts: Account[] }) {
@@ -128,7 +130,7 @@ export function Journey() {
     'Renewal window': { n: 0, label: 'at risk', filter: M.isAtRisk, note: (a) => `Renews ${fmtRelDays(a.renewalDay!)} · ${riskReason(a)}` },
   }
 
-  const gate = (kind: 'A' | 'B') => {
+  const gate = (kind: 'A') => {
     const hs = M.handoffsInWindow(accounts, p).filter((x) => x.handoff.kind === kind)
     const pending = active.filter((a) => {
       const h = kind === 'A' ? a.handoffA : a.handoffB
@@ -186,7 +188,7 @@ export function Journey() {
         {stageBox('Contract signed')}
         {gate('A')}
         {stageBox('Onboarding')}
-        {gate('B')}
+        {/* Round 30 (user): the Handoff B gate is taken out of the journey; it stays on the Onboarding tab. */}
         {stageBox('Adopting')}
         {stageBox('Mature')}
         {stageBox('Renewal window')}
@@ -380,7 +382,60 @@ function MyBook() {
         <Tile label="Renewing in 120 days" value={fmtMoney(M.totalArr(renewingSoon))} foot={plural(renewingSoon.length, 'account')} onClick={() => openList({ title: 'Renewing in 120 days', subtitle: 'Soonest first', keepOrder: true, accounts: [...renewingSoon].sort((x, y) => x.renewalDay! - y.renewalDay!) })} />
       </div>
 
+      <MyOpenItems />
       <WorkQueue csmName={csm.name} />
+      <MyRenewals accounts={renewingSoon} />
     </>
+  )
+}
+
+/** Round 30 (user: My book needs more detail): the CSM's other open items, each a count that opens its list. */
+function MyOpenItems() {
+  const { accounts, signals, openList, setTab } = useAppState()
+  const inv = overdueInvoices(accounts)
+  const book = M.activeAccounts(accounts)
+  const latePromises = book.filter((a) => a.promises.some((p) => p.status === 'Overdue'))
+  const detractors = signals.filter((s) => s.status === 'Open' && /Detractor/.test(s.type))
+  const items = [
+    { label: 'Overdue invoices', n: inv.length, foot: fmtMoney(inv.reduce((t, x) => t + x.amount, 0)), go: () => setTab('billing') },
+    { label: 'Accounts with late promises', n: latePromises.length, foot: `${latePromises.reduce((t, a) => t + a.promises.filter((p) => p.status === 'Overdue').length, 0)} promises`, go: () => openList({ title: 'Promises from the sale, past due', accounts: latePromises, note: (a) => a.promises.filter((p) => p.status === 'Overdue').map((p) => p.text).join(' · ') }) },
+    { label: 'Detractors not yet answered', n: detractors.length, foot: 'NPS 0–6', go: () => openList({ title: 'Detractors not yet answered', accounts: [...new Map(detractors.map((x) => [x.accountId, book.find((a) => a.id === x.accountId)!])).values()].filter(Boolean) }) },
+  ]
+  return (
+    <div className="open-items" role="group" aria-label="My other open items">
+      {items.map((x) => (
+        <button key={x.label} type="button" className="open-item" onClick={x.go} disabled={x.n === 0}>
+          <strong className="num">{x.n}</strong> <span>{x.label}</span> <span className="muted small">· {x.foot}</span>
+        </button>
+      ))}
+    </div>
+  )
+}
+
+/** Round 30 (user): my renewals in the next 120 days, with the notice date, forecast and checkpoint status together. */
+function MyRenewals({ accounts }: { accounts: Account[] }) {
+  const xs = [...accounts].sort((a, b) => a.renewalDay! - b.renewalDay!)
+  return (
+    <Card title="My renewals" sub={`${plural(xs.length, 'account')} renewing in the next 120 days (${fmtMoney(M.totalArr(xs))}), soonest first.`}>
+      <AccountTable
+        accounts={xs}
+        limit={8}
+        defaultSort="renewal"
+        compact
+        noteLabel="Notice · forecast · checkpoints"
+        note={(a) => {
+          const n = contractFor(a).noticeDay
+          const missed = a.checkpoints.filter((c) => c.status === 'Missed').length
+          const done = a.checkpoints.filter((c) => c.status === 'Done' || c.status === 'Done late').length
+          return (
+            <>
+              {n !== null && n >= 0 ? <span className={n <= 21 ? 'danger' : undefined}>Notice {fmtRelDays(n)}</span> : 'No notice clause'}
+              {' · '}{a.forecast ?? '—'}
+              <div className="acct-sub">{done} checkpoints done{missed ? <span className="danger"> · {missed} missed</span> : ''}</div>
+            </>
+          )
+        }}
+      />
+    </Card>
   )
 }

@@ -114,11 +114,11 @@ export function RetentionChart({ data, benchmarks, height = 240 }: { data: { mon
 /** Stacked bars over categories; series carry their own colors and labels. */
 type Row = Record<string, string | number>
 export function StackedBars({
-  data, x, series, format, height = 240, onBarClick,
-}: { data: Row[]; x: string; series: { key: string; label: string; color: string }[]; format: (v: number) => string; height?: number; onBarClick?: (row: Row) => void }) {
+  data, x, series, format, height = 240, onBarClick, legend = true,
+}: { data: Row[]; x: string; series: { key: string; label: string; color: string }[]; format: (v: number) => string; height?: number; onBarClick?: (row: Row, seriesKey?: string) => void; legend?: boolean }) {
   return (
     <>
-      <Legend items={series.map((s) => ({ label: s.label, color: s.color }))} />
+      {legend && <Legend items={series.map((s) => ({ label: s.label, color: s.color }))} />}
       <div style={{ height }} role="img" aria-label={stackedLabel(data, x, series, format)}>
         <ResponsiveContainer width="100%" height="100%">
           <BarChart accessibilityLayer={false} data={data} margin={{ top: 4, right: 4, bottom: 0, left: 0 }} barCategoryGap="28%">
@@ -138,7 +138,7 @@ export function StackedBars({
                 radius={i === series.length - 1 ? [4, 4, 0, 0] : 0}
                 isAnimationActive={false}
                 cursor={onBarClick ? 'pointer' : undefined}
-                onClick={onBarClick ? (d: { payload?: Row }) => d.payload && onBarClick(d.payload) : undefined}
+                onClick={onBarClick ? (d: { payload?: Row }) => d.payload && onBarClick(d.payload, s.key) : undefined}
               />
             ))}
           </BarChart>

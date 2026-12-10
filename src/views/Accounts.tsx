@@ -14,7 +14,7 @@ const BAND_LABEL: Record<Band, string> = { All: 'All', Healthy: 'Healthy 70+', W
 const STAGES: Stage[] = ['Contract signed', 'Onboarding', 'Adopting', 'Mature', 'Renewal window', 'Churned']
 
 export function AccountsView() {
-  const { accounts, signals, openList } = useAppState()
+  const { accounts, signals, openList, filters } = useAppState()
   const [q, setQ] = useState('')
   const [band, setBand] = useState<Band>('All')
   const [stage, setStage] = useState<Stage | 'All'>('All')
@@ -98,7 +98,7 @@ export function AccountsView() {
           <button className="link-btn" onClick={() => { setQ(''); setBand('All'); setStage('All') }}>Clear search and filters</button>
         </div>
       ) : (
-        <AccountTable accounts={rows} limit={50} defaultSort="arr" noteLabel="Notes" note={note} />
+        <AccountTable accounts={rows} limit={50} defaultSort="arr" noteLabel="Notes" note={note} contactCols={filters.persona === 'csm'} />
       )}
     </Card>
     </div>
