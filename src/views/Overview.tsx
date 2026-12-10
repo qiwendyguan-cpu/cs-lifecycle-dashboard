@@ -304,7 +304,7 @@ function BookOfBusiness() {
   return (
     <Card
       title="Book of business"
-      sub={`${plural(books.length, 'CSM')} · ${plural(live.length, 'account')} · ${fmtMoney(totalArr)} ARR`}
+      sub={`${plural(books.length, 'CSM')} · ${plural(live.length, 'account')} · ${fmtMoney(totalArr)} ARR. Click a CSM to open their book.`}
     >
       {/* Round 28 (UX judges): on phones the 7 CSM cards pushed Most urgent 4–6 screens down; phones show the total and
           the top 3, with the rest one tap away. Desktop shows every row. */}
@@ -347,8 +347,9 @@ function BookOfBusiness() {
                   key={b.csm}
                   className="clickable"
                   tabIndex={0}
-                  onClick={() => setFilters({ csm: b.csm })}
-                  onKeyDown={(e) => (e.key === 'Enter' || e.key === ' ') && (e.preventDefault(), setFilters({ csm: b.csm }))}
+                  onClick={() => setFilters({ persona: 'csm', csm: b.csm })}
+                  onKeyDown={(e) => (e.key === 'Enter' || e.key === ' ') && (e.preventDefault(), setFilters({ persona: 'csm', csm: b.csm }))}
+                  title={`Open ${b.csm}'s book`}
                 >
                   <td>
                     <div className="acct-name">{b.csm}</div>

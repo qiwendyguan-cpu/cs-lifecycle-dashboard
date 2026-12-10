@@ -64,13 +64,11 @@ function FilterChips() {
   if (filters.persona !== 'csm' && filters.csm !== 'All') chips.push({ label: `${filters.csm}'s book`, clear: () => setFilters({ csm: 'All' }) })
   if (filters.segment !== 'All') chips.push({ label: filters.segment, clear: () => setFilters({ segment: 'All' }) })
   if (filters.region !== 'All') chips.push({ label: filters.region, clear: () => setFilters({ region: 'All' }) })
-  const mine = filters.persona === 'csm' && filters.csm !== 'All'
-  if (!chips.length && !mine) return null
+  // The My book CSM picker names the book itself (2026-12-10), so no static chip repeats it.
+  if (!chips.length) return null
   return (
     <div className="filter-chips">
       <span className="small muted">Showing only:</span>
-      {/* In My book the scope is the view itself, so it is a label, not a removable filter. */}
-      {mine && <span className="chip chip-static">{filters.csm}'s book</span>}
       {chips.map((c) => (
         <button key={c.label} type="button" className="chip" onClick={c.clear} aria-label={`Remove filter: ${c.label}`}>
           {c.label} <span aria-hidden="true">×</span>
@@ -142,14 +140,17 @@ function Shell() {
           </button>
         )}
         <div id="filters" className={`filters${filtersOpen || filters.persona === 'csm' ? ' filters-open' : ''}`}>
-          {/* CS manager gets CSM, segment and region; My book gets only the Trends period (user, round 21). */}
+          {/* CS manager gets segment and region; My book gets the CSM whose book it is (2026-12-10, user) and the
+              Trends period. */}
+          {filters.persona === 'csm' && (
+            <Select
+              label="CSM"
+              value={filters.csm}
+              onChange={(csm) => setFilters({ csm })}
+              options={CSMS.map((c) => ({ value: c.name, label: c.name }))}
+            />
+          )}
           {filters.persona === 'manager' && <>
-          <Select
-            label="CSM"
-            value={filters.csm}
-            onChange={(csm) => setFilters({ csm })}
-            options={[{ value: 'All', label: 'All CSMs' }, ...CSMS.map((c) => ({ value: c.name, label: c.name }))]}
-          />
           <Select
             label="Segment"
             value={filters.segment}

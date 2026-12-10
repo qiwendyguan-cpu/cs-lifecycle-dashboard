@@ -68,6 +68,8 @@ function readHash(): { tab: TabId; filters: Filters; missing: string | null; acc
   let csm = p.get('csm') ?? 'All'
   if (csm !== 'All' && !CSMS.some((c) => c.name === csm)) csm = 'All'
   if (persona === 'csm' && csm === 'All') csm = DEFAULT_CSM
+  // 2026-12-10 (user): the CSM picker lives in My book only; the manager view is always the whole team.
+  if (persona === 'manager') csm = 'All'
   return {
     missing: path && !TABS.some((t) => t.id === path) ? path : null,
     account: ACCOUNTS.some((a) => a.id === p.get('account')) ? p.get('account') : null,
@@ -222,7 +224,9 @@ export function StateProvider({ children }: { children: ReactNode }) {
       setFiltersState((f) => {
         const next = { ...f, ...patch }
         // My book shows only the Trends filter: it is always the signed-in CSM's whole book.
-        if (patch.persona === 'csm' && f.persona !== 'csm') Object.assign(next, { csm: DEFAULT_CSM, segment: 'All', region: 'All' })
+        if (patch.persona === 'csm' && f.persona !== 'csm') Object.assign(next, { csm: patch.csm ?? DEFAULT_CSM, segment: 'All', region: 'All' })
+        if (next.persona === 'manager') next.csm = 'All'
+        if (next.persona === 'csm' && next.csm === 'All') next.csm = DEFAULT_CSM
         if (patch.persona && patch.persona !== 'csm' && f.persona === 'csm') next.csm = 'All'
         return next
       })
