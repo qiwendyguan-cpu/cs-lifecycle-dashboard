@@ -42,7 +42,9 @@ export function HealthWhy({ a }: { a: Account }) {
             {moves.map((m, i) => (
               <span key={m.part}>
                 {i > 0 && (i === moves.length - 1 ? ' and ' : ', ')}
-                {HEALTH_PART_LABELS[m.part].toLowerCase()} {m.change > 0 ? '+' : '−'}{Math.abs(m.change)}
+                {/* Round 26: the score points each part moved, after its weight, beside its own change. */}
+                {HEALTH_PART_LABELS[m.part].toLowerCase()} {m.change > 0 ? '+' : '−'}{Math.abs(m.change)}{' '}
+                <span className="muted">({m.effect > 0 ? '+' : '−'}{Math.abs(m.effect).toFixed(1)} on the score)</span>
               </span>
             ))}
             .

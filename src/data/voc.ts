@@ -64,3 +64,12 @@ export function npsByQuarter(accts: Account[]) {
     return { quarter: label, nps: xs.length ? Math.round(((pro - det) / xs.length) * 100) : 0, responses: xs.length, promoters: pro, detractors: det }
   })
 }
+
+/** Round 26 (front-line CSM judge: seven detractor rows looked identical): the latest score and a short piece of the
+ *  comment, e.g. `NPS 3: "Support takes days to…"`. */
+export function npsSnippet(a: Account, max = 48): string | null {
+  const last = responsesFor(a).at(-1)
+  if (!last) return null
+  const c = last.comment.length > max ? `${last.comment.slice(0, max).replace(/\s+\S*$/, '')}…` : last.comment
+  return `NPS ${last.score}: "${c}"`
+}

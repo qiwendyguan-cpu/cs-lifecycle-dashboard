@@ -11,7 +11,7 @@ import { AccountTable } from '../components/AccountTable.tsx'
 import { AdoptionDefinition, MODEL_KEY, ModelSwitch, UsageAdoption, type Model } from '../components/AdoptionModels.tsx'
 import { useLocalState } from '../localState.ts'
 
-const BUCKETS: [string, number, number][] = [['Under 40%', 0, 0.4], ['40–60%', 0.4, 0.6], ['60–80%', 0.6, 0.8], ['80–95%', 0.8, 0.95], ['95%+', 0.95, 9]]
+const BUCKETS: [string, number, number][] = [['Under 40%', 0, 0.4], ['40–60%', 0.4, 0.6], ['60–80%', 0.6, 0.8], ['80–90%', 0.8, 0.9], ['90%+ (near cap)', 0.9, 9]] // round 26: one 90% line, matching Near license cap
 /** Change in active seats over the last 4 weeks, in points of seats bought (utilization points, not a % change). */
 const seatTrend = (a: Account) => (a.activeSeatsWeekly[12] - a.activeSeatsWeekly[8]) / a.seats
 const adoptionNote = (a: Account) => {

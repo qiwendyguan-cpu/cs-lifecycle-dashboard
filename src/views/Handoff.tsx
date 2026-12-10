@@ -35,7 +35,7 @@ export function HandoffView() {
       {mine && <PromisesCard />}
       {[now.n, ttv.n, goLives.length, accepted.length].some(show) && <div className="tiles">
         {show(now.n) && <Tile
-          label="Complete handoffs"
+          label="Complete handoffs, A and B"
           value={now.n ? fmtPct(now.rate) : '—'}
           foot={prev.n >= 5 && now.n >= 5 ? <Delta value={(now.rate - prev.rate) * 100} suffix={`vs prior ${p} days`} /> : `${plural(now.n, 'handoff')}, A and B counted separately`}
           onClick={() =>

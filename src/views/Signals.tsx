@@ -1,6 +1,7 @@
 // Risk signals (SPEC §8, §11): every signal has an owner, a deadline and an action. This tab shows
 // whether people act on them in time, and which actions actually save accounts.
 import { useState } from 'react'
+import { npsSnippet } from '../data/voc.ts'
 import { SIGNAL_RULES, type Signal, type SignalType } from '../data/generate.ts'
 import * as M from '../data/metrics.ts'
 import { ACCOUNT_BY_ID, useAppState } from '../state.tsx'
@@ -136,6 +137,7 @@ function Feed() {
                       <td>
                         <div className="acct-name">{a.name}</div>
                         <div className="acct-sub">{fmtMoney(a.arr)} · {a.segment}</div>
+                        {s.type === 'Detractor' && npsSnippet(a) && <div className="acct-sub">{npsSnippet(a)}</div>}
                       </td>
                       <td className="small">{s.owner}</td>
                       <td className="small">{s.action}</td>

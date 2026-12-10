@@ -190,7 +190,7 @@ export function overduePromises(accts: Account[]) {
 // ---------- adoption ----------
 export function utilizationBuckets(accts: Account[]) {
   const live = activeAccounts(accts).filter((a) => a.onboarding.goLiveDay !== null)
-  const buckets: [string, number, number][] = [['Under 40%', 0, 0.4], ['40–60%', 0.4, 0.6], ['60–80%', 0.6, 0.8], ['80–95%', 0.8, 0.95], ['95%+', 0.95, 9]]
+  const buckets: [string, number, number][] = [['Under 40%', 0, 0.4], ['40–60%', 0.4, 0.6], ['60–80%', 0.6, 0.8], ['80–90%', 0.8, 0.9], ['90%+ (near cap)', 0.9, 9]] // round 26: matches Near license cap
   return buckets.map(([bucket, lo, hi]) => ({ bucket, accounts: live.filter((a) => utilization(a) >= lo && utilization(a) < hi).length }))
 }
 export function featureAdoption(accts: Account[]) {

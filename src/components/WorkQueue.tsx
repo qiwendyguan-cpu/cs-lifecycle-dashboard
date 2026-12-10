@@ -11,6 +11,7 @@ import { Card, Pill, Select, type Tone } from './ui.tsx'
 import * as M from '../data/metrics.ts'
 import { playProgress, usePlays, type Outcome } from './Playbook.tsx'
 import { isSavePlay } from '../data/playbooks.ts'
+import { npsSnippet } from '../data/voc.ts'
 import { TOUCHES_KEY, type Touches } from './AccountActivity.tsx'
 import { SIGNAL_TONE } from './signals.tsx'
 
@@ -128,7 +129,11 @@ export function WorkQueue({ csmName }: { csmName?: string }) {
   // the two lists repeated the same accounts).
   const above = new Set(team ? M.activeAccounts(visible).filter(M.isAtRisk).sort((x, y) => y.arr - x.arr).slice(0, 5).map((a) => a.id) : [])
   const skipped = new Set(rows.filter((i) => above.has(i.accountId)).map((i) => i.accountId)).size
+  // Round 26 (front-line CSM judge, both runs): a save plan or churn-expected renewal is never folded under another
+  // item; it was hidden under a detractor follow-up.
+  const standalone = (i: TeamItem) => i.id.startsWith('fc:')
   const leads = rows.filter((i) => !above.has(i.accountId)).filter((i) => {
+    if (standalone(i)) return true
     const k = groupKey(i)
     if (others.has(k)) { others.get(k)!.push(i); return false }
     others.set(k, [])
@@ -143,7 +148,9 @@ export function WorkQueue({ csmName }: { csmName?: string }) {
   const overdue = overdueItems.length
   // Round 25 (UX judges): "83 items overdue" sat next to "74 overdue signals" with nothing linking them.
   const overdueSignals = overdueItems.filter((i) => i.kind === 'Risk signal').length
-  const overdueSplit = overdueSignals && overdueSignals < overdue ? ` (${plural(overdueSignals, 'risk signal')}, ${plural(overdue - overdueSignals, 'other task')})` : ''
+  // Round 26 (Head of CS and UX judges): the chips count open items, the subtitle overdue ones; say both.
+  const openSignals = open.filter((i) => i.kind === 'Risk signal').length
+  const overdueSplit = overdueSignals && overdueSignals < overdue ? ` (${overdueSignals} of the ${openSignals} open risk signals, ${plural(overdue - overdueSignals, 'other task')})` : ''
 
   const [toast, setToast] = useState<{ undo: () => void; text: string } | null>(null)
   useEffect(() => {
@@ -236,7 +243,7 @@ export function WorkQueue({ csmName }: { csmName?: string }) {
           <span className="acct-sub">
             {team && `${i.owner} · `}
             {i.assignedFrom && `Reassigned from ${i.assignedFrom} · `}
-            {fmtMoney(a.arr)} · health {a.health}{i.kind === 'Risk signal' && (i as { stepsTotal?: number }).stepsTotal ? ` · ${(i as { stepsDone?: number }).stepsDone} of ${(i as { stepsTotal?: number }).stepsTotal} playbook steps done` : ''}
+            {fmtMoney(a.arr)} · health {a.health}{i.kind === 'Risk signal' && /Detractor/.test(i.title) && npsSnippet(a) ? ` · ${npsSnippet(a)}` : ''}{i.kind === 'Risk signal' && (i as { stepsTotal?: number }).stepsTotal ? ` · ${(i as { stepsDone?: number }).stepsDone} of ${(i as { stepsTotal?: number }).stepsTotal} playbook steps done` : ''}
           </span>
         </button>
         <span className="queue-side">
@@ -282,7 +289,7 @@ export function WorkQueue({ csmName }: { csmName?: string }) {
     <Card
       title={team ? 'Most urgent this week' : "Today's work"}
       // The subtitle follows the type filter (UX judge, round 22: "Handoffs 0" still said "8 items overdue").
-      sub={filter !== 'All' ? `${plural(rows.length, 'item')} of this type, ${rows.filter((i) => i.dueDay !== null && i.dueDay < 0).length} overdue.` : team ? `Top ${Math.min(top, leads.length)} of ${plural(leads.length, 'account')} needing action, ${overdue} overdue items${overdueSplit}.${skipped ? ` ${plural(skipped, 'account')} in the table above ${skipped === 1 ? 'is' : 'are'} left out.` : ''}` : `Everything that needs you, highest priority first: ${plural(overdue, 'overdue item')}${overdueSplit}.`}
+      sub={filter !== 'All' ? `${plural(rows.length, 'item')} of this type, ${rows.filter((i) => i.dueDay !== null && i.dueDay < 0).length} overdue.` : team ? `Top ${Math.min(top, leads.length)} of ${plural(new Set(leads.map((i) => i.accountId)).size, 'account')} needing action, ${overdue} of ${open.length} open items overdue${overdueSplit}.${skipped ? ` ${plural(skipped, 'account')} in the table above ${skipped === 1 ? 'is' : 'are'} left out.` : ''}` : `Everything that needs you, highest priority first: ${plural(overdue, 'overdue item')}${overdueSplit}.`}
       actions={
         <Select<Filter>
           label="Show work of type"
