@@ -103,7 +103,7 @@ export function AccountsView() {
           label="Stage"
           value={stage}
           onChange={setStage}
-          options={[{ value: 'All', label: 'All stages' }, ...STAGES.map((s) => ({ value: s, label: s }))]}
+          options={[{ value: 'All', label: 'All stages' }, ...STAGES.map((s) => ({ value: s, label: `${s} (${accounts.filter((a) => a.stage === s).length})` }))]}
         />
         <Segmented<Band>
           label="Show"

@@ -146,7 +146,7 @@ export function RetentionCutsCard({ benchmark }: { benchmark: { NRR: number; GRR
       accounts: r.xs,
       note: (a) => `${fmtMoney(a.arrHistory[12])} → ${a.arrHistory[24] ? fmtMoney(a.arrHistory[24]) : 'churned'}`,
     })
-  const tone = (v: number, b: number) => (v * 100 < b ? 'danger-text' : '')
+  const tone = (v: number, b: number) => (v * 100 < b ? 'warn-text' : '')
   return (
     <Card
       title="Retention by cohort, segment and region"

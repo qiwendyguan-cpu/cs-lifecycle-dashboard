@@ -307,7 +307,7 @@ export function AccountPanel({ a }: { a: Account }) {
                   <div>{p.text}</div>
                   <div className="row-meta">Due {fmtDate(p.dueDay)}</div>
                 </div>
-                <Pill tone={p.status === 'Delivered' ? 'good' : p.status === 'Overdue' ? 'critical' : 'neutral'}>{p.status}</Pill>
+                <Pill tone={p.status === 'Delivered' ? 'good' : p.status === 'Overdue' ? 'warning' : 'neutral'}>{p.status}</Pill>
               </div>
             ))}
           </div>
@@ -367,7 +367,7 @@ export function AccountPanel({ a }: { a: Account }) {
                   <div>T-{c.t}</div>
                   <div className="row-meta">Due {fmtDate(c.dueDay)} ({fmtRelDays(c.dueDay)})</div>
                 </div>
-                <Pill tone={c.status === 'Done' ? 'good' : c.status === 'Done late' ? 'warning' : c.status === 'Missed' ? 'critical' : 'neutral'}>{c.status}</Pill>
+                <Pill tone={c.status === 'Done' ? 'good' : c.status === 'Done late' ? 'warning' : c.status === 'Missed' ? 'warning' : 'neutral'}>{c.status}</Pill>
               </div>
             ))}
           </div>

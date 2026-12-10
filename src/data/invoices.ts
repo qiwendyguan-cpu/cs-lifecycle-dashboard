@@ -13,7 +13,7 @@ export const LEVELS: Level[] = [
   { n: 1, bucket: '1–14 days', who: 'Finance', todo: 'Automated reminder', tone: 'accent' },
   { n: 2, bucket: '15–30 days', who: 'Finance', todo: 'Second reminder; check PO and billing contact', tone: 'warning' },
   { n: 3, bucket: '31–60 days', who: 'Finance + CSM', todo: 'Call accounts payable; CSM asks the champion', tone: 'serious' },
-  { n: 4, bucket: '61+ days', who: 'Finance, CSM, AE', todo: 'Escalate; hold new orders and expansion', tone: 'critical' },
+  { n: 4, bucket: '61+ days', who: 'Finance, CSM, AE', todo: 'Escalate; hold new orders and expansion', tone: 'serious' },
 ]
 export const levelOf = (x: { bucket: Bucket }) => LEVELS.find((l) => l.bucket === x.bucket)!
 

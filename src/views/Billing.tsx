@@ -31,7 +31,7 @@ function nextStep(x: Invoice): { who: string; what: string } {
 }
 
 // Same colour per level as the chips and pills above (round 29, usability judge).
-const LEVEL_COLOR = ['#64748B', 'var(--warning)', 'var(--serious)', 'var(--critical)']
+const LEVEL_COLOR = ['#64748B', 'var(--warning)', 'var(--serious)', '#9A3412']
 
 export function BillingView() {
   const { accounts, filters, openAccount, openList } = useAppState()

@@ -249,14 +249,14 @@ function TopAtRisk() {
           const nd = M.noticeDayOf(a)
           // Round 39 (CS Ops judge): the CSM's call shows on every row that has one.
           const soon = nd !== null && nd >= 0 && nd <= 30
-          const notice = soon || a.forecast ? <div className={`small${soon || (a.forecast && a.forecast !== 'Will renew') ? ' danger-text' : ' muted'}`}>{[soon ? `Notice deadline ${fmtRelDays(nd!)}` : null, a.forecast ? `call: ${a.forecast}` : null].filter(Boolean).join(' · ')}</div> : null
+          const notice = soon || a.forecast ? <div className={`small${soon ? ' warn-text' : ' muted'}`}>{[soon ? `Notice deadline ${fmtRelDays(nd!)}` : null, a.forecast ? `call: ${a.forecast}` : null].filter(Boolean).join(' · ')}</div> : null
           if (!n) return <>{notice}<span className="warn-text">No one assigned</span></>
           return (
             <>
               {notice}
               {/* Round 33 (usability judge): an overdue item with nothing under way means nobody is acting; say so. */}
-              {n.late && !n.working ? <div><strong className="danger-text">Nobody acting</strong> · {n.owner} owes: {n.step.toLowerCase()}</div> : <div>{n.owner} · {n.step}</div>}
-              <div className={`acct-sub${n.late ? ' danger-text' : ''}`}>{n.when}{n.working > 0 && n.late ? ` · ${n.working} under way` : ''}{n.others - (n.late ? n.working : 0) > 0 ? ` · +${n.others - (n.late ? n.working : 0)} more open` : ''}</div>
+              {n.late && !n.working ? <div><strong className="warn-text">Nobody acting</strong> · {n.owner} owes: {n.step.toLowerCase()}</div> : <div>{n.owner} · {n.step}</div>}
+              <div className={`acct-sub${n.late ? ' warn-text' : ''}`}>{n.when}{n.working > 0 && n.late ? ` · ${n.working} under way` : ''}{n.others - (n.late ? n.working : 0) > 0 ? ` · +${n.others - (n.late ? n.working : 0)} more open` : ''}</div>
             </>
           )
         }}
@@ -345,11 +345,11 @@ function BookOfBusiness() {
                   <MiniBar value={live.length} max={M.sum(rows.map((b) => b.benchmark)) || 1} label={`${live.length} of ${M.sum(rows.map((b) => b.benchmark))} capacity`} width={80} color="var(--text-3)" />
                 </td>
                 <td className="right num">{fmtMoney(totalArr)}</td>
-                <td className={`right num${team.nrr < 1 ? ' danger-text' : ''}`}>{below(team.nrr < 1, fmtPct(team.nrr, 1), '100%')}</td>
-                <td className={`right num${team.grr < 0.9 ? ' danger-text' : ''}`}>{below(team.grr < 0.9, fmtPct(team.grr, 1), '90%')}</td>
+                <td className={`right num${team.nrr < 1 ? ' warn-text' : ''}`}>{below(team.nrr < 1, fmtPct(team.nrr, 1), '100%')}</td>
+                <td className={`right num${team.grr < 0.9 ? ' warn-text' : ''}`}>{below(team.grr < 0.9, fmtPct(team.grr, 1), '90%')}</td>
                 <td className="right num">{live.filter(M.isAtRisk).length}</td>
                 <td className="right num">{overdueAll}</td>
-                <td className={`right num${cp !== null && cp < 0.7 ? ' danger-text' : ''}`}>{cp === null ? '—' : below(cp < 0.7, fmtPct(cp), '70%')}</td>
+                <td className={`right num${cp !== null && cp < 0.7 ? ' warn-text' : ''}`}>{cp === null ? '—' : below(cp < 0.7, fmtPct(cp), '70%')}</td>
               </tr>
             )}
             {rows.map((b) => {
@@ -374,11 +374,11 @@ function BookOfBusiness() {
                     <MiniBar value={b.accounts} max={b.benchmark} label={`${b.accounts} of ${b.benchmark}`} width={80} color={near ? 'var(--warning)' : 'var(--series-1)'} />
                   </td>
                   <td className="right num">{fmtMoney(b.arr)}</td>
-                  <td className={`right num${b.nrr < 1 ? ' danger-text' : ''}`}>{below(b.nrr < 1, fmtPct(b.nrr, 1), '100%')}</td>
-                  <td className={`right num${b.grr < 0.9 ? ' danger-text' : ''}`}>{below(b.grr < 0.9, fmtPct(b.grr, 1), '90%')}</td>
+                  <td className={`right num${b.nrr < 1 ? ' warn-text' : ''}`}>{below(b.nrr < 1, fmtPct(b.nrr, 1), '100%')}</td>
+                  <td className={`right num${b.grr < 0.9 ? ' warn-text' : ''}`}>{below(b.grr < 0.9, fmtPct(b.grr, 1), '90%')}</td>
                   <td className="right num">{b.atRisk}</td>
                   <td className="right">{b.overdueSignals ? <Pill tone="warning">{b.overdueSignals}</Pill> : <span className="num">0</span>}</td>
-                  <td className={`right num${c !== null && c < 0.7 ? ' danger-text' : ''}`}>{c === null ? '—' : below(c < 0.7, fmtPct(c), '70%')}</td>
+                  <td className={`right num${c !== null && c < 0.7 ? ' warn-text' : ''}`}>{c === null ? '—' : below(c < 0.7, fmtPct(c), '70%')}</td>
                 </tr>
               )
             })}
@@ -483,7 +483,7 @@ function MyRenewals({ accounts }: { accounts: Account[] }) {
             <>
               {n !== null && n >= 0 ? <span className={n <= 21 ? 'danger' : undefined}>Notice {fmtRelDays(n)}</span> : n !== null ? 'Notice deadline passed' : 'No notice clause'}
               {' · call: '}{forecastLabel(a) ?? '—'}
-              <div className="acct-sub">{plural(done, 'checkpoint')} done{missed ? <span className="danger"> · {missed} missed</span> : ''}</div>
+              <div className="acct-sub">{plural(done, 'checkpoint')} done{missed ? <span className="warn-text"> · {missed} missed</span> : ''}</div>
             </>
           )
         }}

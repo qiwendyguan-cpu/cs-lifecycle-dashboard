@@ -124,7 +124,7 @@ export function SignalPlaybook({ s, a }: { s: Signal; a: Account }) {
                       <span className="play-step-text">{p.text}</span>
                       <span className="small muted">
                         {owner}{owner === ownerName(p.owner, a) ? ` (${p.owner})` : ''} · due {fmtDate(Math.floor(due))}
-                        {late && <span className="danger-text"> · late</span>}
+                        {late && <span className="warn-text"> · late</span>}
                         {/* Says which tick moves the signal from Unanswered to Under way. */}
                         {i === answerStep(s.type) && <span> · {steps[i] ? 'answered the signal' : 'ticking this answers the signal'}</span>}
                       </span>

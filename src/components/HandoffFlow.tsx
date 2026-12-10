@@ -10,7 +10,7 @@ import { fmtMoney, fmtRelDays, plural } from '../format.ts'
 import { Card, Pill, type Tone } from './ui.tsx'
 
 const short = (day: number) => dateOf(day).toLocaleDateString('en-US', { month: 'short', day: 'numeric' })
-const TONE: Record<FlowStage['status'], Tone> = { Done: 'good', 'Done late': 'warning', Overdue: 'critical', 'Due soon': 'accent', 'Not started': 'neutral' }
+const TONE: Record<FlowStage['status'], Tone> = { Done: 'good', 'Done late': 'warning', Overdue: 'warning', 'Due soon': 'accent', 'Not started': 'neutral' }
 const STEP_SHORT: Record<StageKey, string> = { handoff: 'Handoff', intro: 'Intro', followUp: 'Follow-up', takeover: 'Kickoff' }
 
 type Checks = Record<string, Partial<Record<StageKey, boolean[]>>>

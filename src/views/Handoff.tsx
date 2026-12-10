@@ -95,7 +95,7 @@ export function HandoffView() {
   )
 }
 
-const ONB_TONE: Record<Account['onboarding']['status'], Tone> = { 'On track': 'good', Slipping: 'warning', Stalled: 'critical', Live: 'neutral' }
+const ONB_TONE: Record<Account['onboarding']['status'], Tone> = { 'On track': 'good', Slipping: 'warning', Stalled: 'serious', Live: 'neutral' }
 
 function OnboardingProjects() {
   const { accounts, openAccount } = useAppState()

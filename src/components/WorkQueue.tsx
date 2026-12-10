@@ -20,7 +20,7 @@ import { useForecastCalls } from './ForecastCall.tsx'
 type Mark = { status: 'done' | 'snoozed'; until?: number; at: number }
 type Filter = 'All' | WorkKind
 const DAY_MS = 86_400_000
-const KIND_TONE: Record<WorkKind, Tone> = { 'Risk signal': 'critical', Handoff: 'accent', Renewal: 'warning', Billing: 'serious', Promise: 'serious', 'Health drop': 'serious', Outreach: 'neutral', Task: 'accent' }
+const KIND_TONE: Record<WorkKind, Tone> = { 'Risk signal': 'serious', Handoff: 'accent', Renewal: 'warning', Billing: 'serious', Promise: 'serious', 'Health drop': 'serious', Outreach: 'neutral', Task: 'accent' }
 const REASSIGN_KEY = 'reassigned'
 export const TASKS_KEY = 'my-tasks'
 const SNOOZE_OPTIONS = [
@@ -296,7 +296,7 @@ export function WorkQueue({ csmName }: { csmName?: string }) {
           {!team && !sub && <ContactLine a={a} />}
         </div>
         <span className="queue-side">
-          {due && <Pill tone={due.overdue ? 'critical' : 'neutral'} dot={false}>{due.text}</Pill>}
+          {due && <Pill tone={due.overdue ? 'warning' : 'neutral'} dot={false}>{due.text}</Pill>}
           <span className="queue-actions">
             {/* Round 30 (user): Done is the first choice in the one menu, so each row has a single control. */}
             <select

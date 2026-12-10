@@ -613,7 +613,7 @@ tr.clickable:hover .acct-name, button.row:hover .acct-name { text-decoration: un
 .level-dot.level-1 { background: #64748B; }
 .level-dot.level-2 { background: var(--warning); }
 .level-dot.level-3 { background: var(--serious); }
-.level-dot.level-4 { background: var(--critical); }
+.level-dot.level-4 { background: #9A3412; }
 .chip[aria-pressed="true"] { border-color: var(--primary); background: var(--selected); font-weight: 600; }
 /* Round 29: two-line work queue rows (line 1 who and what, line 2 type, size, reason; detail behind Why here?). */
 .queue-body { display: flex; flex-direction: column; gap: 4px; min-width: 0; }
@@ -658,7 +658,7 @@ table.data tr.group-row td { background: var(--surface-2); font-size: 12px; font
 .aging-seg.level-1 { background: #64748B; } /* round 40: routine level is slate, not the Healthy blue */
 .aging-seg.level-2 { background: var(--warning); }
 .aging-seg.level-3 { background: var(--serious); }
-.aging-seg.level-4 { background: var(--critical); }
+.aging-seg.level-4 { background: #9A3412; } /* round 42: dark orange, red is reserved for At risk */
 .aging-bar:has([aria-pressed=true]) .aging-seg[aria-pressed=false] { opacity: 0.3; }
 .aging-seg:focus-visible { outline: 2px solid var(--text); outline-offset: 2px; }
 .aging-legend { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 8px; }

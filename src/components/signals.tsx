@@ -5,9 +5,9 @@ import { Pill, type Tone } from './ui.tsx'
 
 /** Severity of each signal type, shown with its label (never color alone). */
 export const SIGNAL_TONE: Record<SignalType, Tone> = {
-  'Champion or sponsor left': 'critical',
-  'Support escalation': 'critical',
-  'Onboarding stalled': 'critical',
+  'Champion or sponsor left': 'serious',
+  'Support escalation': 'serious',
+  'Onboarding stalled': 'serious',
   'Late payment': 'serious',
   'Usage drop': 'serious',
   'Seat reduction': 'serious',

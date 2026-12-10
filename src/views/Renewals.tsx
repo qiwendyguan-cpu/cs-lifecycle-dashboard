@@ -31,7 +31,7 @@ const bandOf = (a: Account): Band => (M.isAtRisk(a) ? 'At risk' : healthBand(a.h
 
 /** Median for private B2B SaaS companies (SaaS Capital, 2025). Sources are listed on the About tab. */
 const BENCHMARK = M.RETENTION_BENCHMARK
-const CP_TONE: Record<Checkpoint['status'], Tone> = { Done: 'good', 'Done late': 'warning', Missed: 'critical', 'Due soon': 'accent', Upcoming: 'neutral' }
+const CP_TONE: Record<Checkpoint['status'], Tone> = { Done: 'good', 'Done late': 'warning', Missed: 'warning', 'Due soon': 'accent', Upcoming: 'neutral' }
 const CP_SHORT: Record<Checkpoint['status'], string> = { Done: 'Done', 'Done late': 'Late', Missed: 'Missed', 'Due soon': 'Due', Upcoming: 'Later' }
 const CP_NAME: Record<Checkpoint['t'], string> = { 120: 'Value review', 90: 'Exec sponsor', 60: 'Proposal', 30: 'Signature' }
 
@@ -235,7 +235,7 @@ function CheckpointCard() {
                 >
                   <td>
                     <div className="acct-name">{a.name}</div>
-                    <div className="acct-sub">{fmtMoney(a.arr)} · {byNotice(a) ? <span className="danger">notice {fmtRelDays(M.noticeDayOf(a)!)}</span> : fmtRelDays(a.renewalDay!)}{a.forecast && <> · call: {a.forecast}</>}</div>
+                    <div className="acct-sub">{fmtMoney(a.arr)} · {byNotice(a) ? <span className="warn-text">notice {fmtRelDays(M.noticeDayOf(a)!)}</span> : fmtRelDays(a.renewalDay!)}{a.forecast && <> · call: {a.forecast}</>}</div>
                   </td>
                   {([120, 90, 60, 30] as const).map((t) => {
                     const c = a.checkpoints.find((x) => x.t === t)

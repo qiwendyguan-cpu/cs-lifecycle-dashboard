@@ -85,7 +85,7 @@ export function NextStepField({ a }: { a: Account }) {
         {edited && !editing && (
           <div className="edit-meta small muted" title={`Writes back to Salesforce ${SF_FIELD.nextStep}`}>
             {value ? 'Saved' : 'Cleared'}{at ? ` ${savedAt(at)}` : ''}
-            {dueDay !== null && <> · in Today's work, {dueDay < 0 ? <span className="danger-text">overdue {fmtRelDays(dueDay).replace(' ago', '')}</span> : dueDay === 0 ? 'due today' : dueDay === 1 ? 'due tomorrow' : `due ${fmtRelDays(dueDay)}`}</>}
+            {dueDay !== null && <> · in Today's work, {dueDay < 0 ? <span className="warn-text">overdue {fmtRelDays(dueDay).replace(' ago', '')}</span> : dueDay === 0 ? 'due today' : dueDay === 1 ? 'due tomorrow' : `due ${fmtRelDays(dueDay)}`}</>}
             {' · '}<button className="link-btn" onClick={revert}>Undo</button>
           </div>
         )}
