@@ -206,7 +206,7 @@ function Shell() {
                 tabIndex={sub === t.id ? 0 : -1}
                 onClick={() => setTab(t.id)}
               >
-                {t.label}
+                {t.id === 'renewals' && filters.persona !== 'csm' ? 'Retention' : t.label}
               </button>
             ))}
           </nav>

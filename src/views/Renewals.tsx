@@ -11,7 +11,7 @@ import { BarList, Card, Pill, Tile, forecastTone, type Tone } from '../component
 import { RetentionChart, StackedBars } from '../components/charts.tsx'
 import { AccountTable } from '../components/AccountTable.tsx'
 import { ForecastCallCard, useCallOverrides, useForecastLabel } from '../components/ForecastCall.tsx'
-import { CoverageModelCard, RetentionCutsCard } from '../components/ScaledCs.tsx'
+import { RetentionCutsCard } from '../components/ScaledCs.tsx'
 import { contractFor } from '../data/contract.ts'
 
 
@@ -79,6 +79,30 @@ export function RenewalsView() {
   const atRiskRenewals = upcoming.filter(riskyHere).sort((a, b) => b.arr - a.arr)
   const noticeIn = M.activeAccounts(accounts).filter((a) => a.renewalDay !== null && a.renewalDay > 120 && M.isAtRisk(a) && (() => { const n = contractFor(a).noticeDay; return n !== null && n >= 0 && n <= M.RENEWAL_WINDOW })())
 
+  const monthCard = (
+      <Card
+        title="Renewals by month"
+        sub="ARR up for renewal in the next 120 days by calendar month and health: At risk (the same rule as everywhere), Watch (health 50–69), Healthy. Click a colour in a bar to see just those accounts; use the chips to show one band."
+        table={{ head: ['Month', 'Accounts', ...BANDS.map((b) => b.key)], rows: byMonth.map((r) => [r.month, r.accounts, ...BANDS.map((b) => fmtMoney(r[b.key]))]) }}
+      >
+        <div role="group" aria-label="Show one health band" style={{ display: 'flex', flexWrap: 'wrap', gap: 8, marginBottom: 8 }}>
+          <button type="button" className="chip" aria-pressed={band === null} onClick={() => setBand(null)}>All bands</button>
+          {BANDS.map((b) => (
+            <button key={b.key} type="button" className="chip" aria-pressed={band === b.key} onClick={() => setBand(band === b.key ? null : b.key)}>
+              <span className="level-dot" style={{ background: b.color }} aria-hidden="true" />{b.key} · {fmtMoney(byMonth.reduce((t, r) => t + r[b.key], 0))}
+            </button>
+          ))}
+        </div>
+        <StackedBars
+          data={byMonth.map((r) => ({ month: r.month, label: r.label, 'At risk': r['At risk'], Watch: r.Watch, Healthy: r.Healthy }))}
+          x="label"
+          legend={false}
+          series={shownBands.map((b) => ({ key: b.key, label: b.key, color: b.color }))}
+          format={fmtMoney}
+          onBarClick={(row, key) => listBand(byMonth.find((r) => r.label === row.label)!, (key as Band | undefined) ?? band)}
+        />
+      </Card>
+  )
   return (
     <div className="stack">
       <div className="tiles">
@@ -115,6 +139,9 @@ export function RenewalsView() {
       </div>
 
 
+      {/* 2026-12-10 (user): in the manager view the month chart comes before Largest renewals at risk. */}
+      {filters.persona !== 'csm' && monthCard}
+
       {/* Who to act on first, above the charts (round 2 panel): at-risk renewals by size, then checkpoints. */}
       <div className={filters.persona === 'csm' ? 'grid grid-2' : 'stack'}>
         <Card
@@ -137,29 +164,9 @@ export function RenewalsView() {
 
       <ForecastCallCard />
 
+      {filters.persona === 'csm' && monthCard}
 
-      <Card
-        title="Renewals by month"
-        sub="ARR up for renewal in the next 120 days by calendar month and health: At risk (the same rule as everywhere), Watch (health 50–69), Healthy. Click a colour in a bar to see just those accounts; use the chips to show one band."
-        table={{ head: ['Month', 'Accounts', ...BANDS.map((b) => b.key)], rows: byMonth.map((r) => [r.month, r.accounts, ...BANDS.map((b) => fmtMoney(r[b.key]))]) }}
-      >
-        <div role="group" aria-label="Show one health band" style={{ display: 'flex', flexWrap: 'wrap', gap: 8, marginBottom: 8 }}>
-          <button type="button" className="chip" aria-pressed={band === null} onClick={() => setBand(null)}>All bands</button>
-          {BANDS.map((b) => (
-            <button key={b.key} type="button" className="chip" aria-pressed={band === b.key} onClick={() => setBand(band === b.key ? null : b.key)}>
-              <span className="level-dot" style={{ background: b.color }} aria-hidden="true" />{b.key} · {fmtMoney(byMonth.reduce((t, r) => t + r[b.key], 0))}
-            </button>
-          ))}
-        </div>
-        <StackedBars
-          data={byMonth.map((r) => ({ month: r.month, label: r.label, 'At risk': r['At risk'], Watch: r.Watch, Healthy: r.Healthy }))}
-          x="label"
-          legend={false}
-          series={shownBands.map((b) => ({ key: b.key, label: b.key, color: b.color }))}
-          format={fmtMoney}
-          onBarClick={(row, key) => listBand(byMonth.find((r) => r.label === row.label)!, (key as Band | undefined) ?? band)}
-        />
-      </Card>
+
 
       {/* Team retention analytics: for the manager. A CSM's own renewals are covered above. */}
       {filters.persona !== 'csm' && (
@@ -173,10 +180,8 @@ export function RenewalsView() {
           </Card>
 
           {/* Round 31 (Head of CS judge): retention by coverage model is board material; up next to the trend. */}
-          <div className="grid grid-2">
-            <CoverageModelCard />
-            <ChurnCard />
-          </div>
+          {/* 2026-12-10 (user): Retention by coverage model removed from the manager view. */}
+          <ChurnCard />
 
           <RetentionCutsCard benchmark={BENCHMARK} />
         </>

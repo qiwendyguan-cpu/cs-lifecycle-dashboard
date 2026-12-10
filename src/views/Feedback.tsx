@@ -112,7 +112,7 @@ const TYPE_TONE: Record<'Feature request' | FeedbackType, Tone> = { 'Feature req
 const STATUS_TONE: Record<RoadmapStatus, Tone> = { 'Shipped (beta)': 'good', 'Planned next quarter': 'accent', 'Under review': 'warning', 'Not planned': 'neutral' }
 
 export function FeedbackView() {
-  const { accounts, openView, openAccount, openList } = useAppState()
+  const { accounts, openView, openAccount, openList, filters } = useAppState()
   const [type, setType] = useState<'All' | 'Feature requests' | FeedbackType>('All')
   const board = requestBoard(accounts)
   const asks = board.flatMap((g) => g.asks)
@@ -163,7 +163,8 @@ export function FeedbackView() {
         <Tile label="Top feature request, by ARR" value={board[0] ? fmtMoney(board[0].arr) : '—'} foot={board[0] ? `${board[0].def.title} · ${plural(board[0].accounts, 'customer')}` : ''} onClick={board[0] ? () => open(board[0]) : undefined} />
         <Tile label="Customers with a renewal blocker" value={blockerAccts.length} foot={`${fmtMoney(M.totalArr(blockerAccts))} ARR · ${plural(blockers.length, 'blocker request')}`} onClick={() => openList({ title: 'Requests called a renewal blocker', accounts: blockerAccts, note: (a) => blockers.filter((x) => x.account === a).map((x) => board.find((g) => g.def.id === x.requestId)!.def.title).join(', ') })} />
       </div>
-      <RenewalBlockers />
+      {/* 2026-12-10 (user): manager view leaves out Renewal blockers renewing soon. */}
+      {filters.persona === 'csm' && <RenewalBlockers />}
       {/* Round 29 (user): all feedback, not only feature requests. One card, one row of type chips; Feature requests
           keeps its own columns (roadmap, blockers, how the asks differ), the other types group NPS comments and tickets. */}
       <Card

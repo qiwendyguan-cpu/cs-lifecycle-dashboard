@@ -210,7 +210,7 @@ function RetentionTrendCard() {
     <Card
       title="Retention, last 12 months"
       sub={`12-month change, ${move('NRR')} and ${move('GRR')} since ${first.month.replace(/ (\d\d)$/, ' 20$1')} (the tiles above compare with ${filters.period} days ago), against the ${RETENTION_BENCHMARK.source} median.`}
-      actions={<button className="btn" onClick={() => setTab('renewals')}>Renewals ›</button>}
+      actions={<button className="btn" onClick={() => setTab('renewals')}>Retention ›</button>}
       table={{ head: ['Month', 'NRR', 'GRR'], rows: trend.map((t) => [t.month, `${t.NRR}%`, `${t.GRR}%`]) }}
     >
       <RetentionChart data={trend} benchmarks={RETENTION_BENCHMARK} height={170} />

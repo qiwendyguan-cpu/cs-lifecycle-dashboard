@@ -56,7 +56,7 @@ const oppNote = (a: Account) =>
     : 'No open opportunity'
 
 export function ExpansionView() {
-  const { accounts, openList } = useAppState()
+  const { accounts, openList, filters } = useAppState()
   const bridge = M.arrBridge(accounts)
   const pipe = M.expansionPipeline(accounts)
   const stages = M.pipelineByStage(accounts)
@@ -133,8 +133,8 @@ export function ExpansionView() {
         </Card>
       </div>
 
-      {/* 2026-12-08: near license cap moved to the bottom. */}
-      <Card title="Near license cap" sub={`${plural(nearCap.length, 'account')} with 90% or more of purchased seats active: the most natural expansion conversations. ${capNoOpp.length ? `${plural(capNoOpp.length, 'has', 'have')} no opportunity yet.` : 'Every one has an opportunity open.'}`}>
+      {/* 2026-12-08: near license cap moved to the bottom. 2026-12-10 (user): My book only. */}
+      {filters.persona === 'csm' && <Card title="Near license cap" sub={`${plural(nearCap.length, 'account')} with 90% or more of purchased seats active: the most natural expansion conversations. ${capNoOpp.length ? `${plural(capNoOpp.length, 'has', 'have')} no opportunity yet.` : 'Every one has an opportunity open.'}`}>
         <AccountTable
           accounts={nearCap}
           defaultSort="arr"
@@ -142,7 +142,7 @@ export function ExpansionView() {
           noteLabel="Seats and open opportunity"
           note={(a) => `${a.activeSeats} of ${a.seats} seats${a.activeSeats > a.seats ? " (over cap)" : ""} · ${oppNote(a)} · ${a.csm}`}
         />
-      </Card>
+      </Card>}
     </div>
   )
 }
