@@ -22,7 +22,7 @@ export function ContactLine({ a }: { a: Account }) {
   const info = useContactInfo()(a)
   return (
     <span className="contact-line small muted">
-      {info.contact} · <span className={info.stale ? 'danger' : undefined}>last touch {info.lastTouch}</span> · {info.nextStep ? <>Next step: <span className="text">{info.nextStep}</span></> : <em>No next step set</em>}
+      Champion {info.contact} · <span className={info.stale ? 'danger' : undefined}>last touch {info.lastTouch}</span>{info.nextStep && <> · Next step: <span className="text">{info.nextStep}</span></>}
     </span>
   )
 }

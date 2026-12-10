@@ -641,3 +641,4 @@ tr.clickable:hover .acct-name, button.row:hover .acct-name { text-decoration: un
 .open-item:disabled { cursor: default; opacity: 0.6; }
 .open-item strong { font-size: 16px; }
 .danger { color: var(--critical-text); font-weight: 500; }
+.queue-ctx .why-rank summary, .queue-ctx .link-btn { min-height: 24px; display: inline-flex; align-items: center; }

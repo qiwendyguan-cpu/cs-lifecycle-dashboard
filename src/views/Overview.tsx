@@ -384,22 +384,24 @@ function MyBook() {
 
       <MyOpenItems />
       <WorkQueue csmName={csm.name} />
-      <MyRenewals accounts={renewingSoon} />
+      {/* Round 30 (front-line judge): a renewal whose notice deadline falls in the window belongs here too. */}
+      <MyRenewals accounts={book.filter((a) => a.renewalDay !== null && (a.renewalDay <= M.RENEWAL_WINDOW || ((n) => n !== null && n >= 0 && n <= M.RENEWAL_WINDOW)(contractFor(a).noticeDay)))} />
     </>
   )
 }
 
 /** Round 30 (user: My book needs more detail): the CSM's other open items, each a count that opens its list. */
 function MyOpenItems() {
-  const { accounts, signals, openList, setTab } = useAppState()
+  const { accounts, openList, setTab } = useAppState()
   const inv = overdueInvoices(accounts)
   const book = M.activeAccounts(accounts)
   const latePromises = book.filter((a) => a.promises.some((p) => p.status === 'Overdue'))
-  const detractors = signals.filter((s) => s.status === 'Open' && /Detractor/.test(s.type))
+  // Round 30 (usability judge): detractors repeated the Unanswered signals tile; accounts gone quiet is new detail.
+  const quiet = book.filter((a) => a.lastTouchDays > 30).sort((a, b) => b.arr - a.arr)
   const items = [
     { label: 'Overdue invoices', n: inv.length, foot: fmtMoney(inv.reduce((t, x) => t + x.amount, 0)), go: () => setTab('billing') },
     { label: 'Accounts with late promises', n: latePromises.length, foot: `${latePromises.reduce((t, a) => t + a.promises.filter((p) => p.status === 'Overdue').length, 0)} promises`, go: () => openList({ title: 'Promises from the sale, past due', accounts: latePromises, note: (a) => a.promises.filter((p) => p.status === 'Overdue').map((p) => p.text).join(' · ') }) },
-    { label: 'Detractors not yet answered', n: detractors.length, foot: 'NPS 0–6', go: () => openList({ title: 'Detractors not yet answered', accounts: [...new Map(detractors.map((x) => [x.accountId, book.find((a) => a.id === x.accountId)!])).values()].filter(Boolean) }) },
+    { label: 'Accounts with no contact in 30+ days', n: quiet.length, foot: fmtMoney(M.totalArr(quiet)), go: () => openList({ title: 'No CSM contact in 30+ days', subtitle: 'Largest ARR first', keepOrder: true, accounts: quiet, note: (a) => `Last contact ${a.lastTouchDays} days ago` }) },
   ]
   return (
     <div className="open-items" role="group" aria-label="My other open items">
@@ -416,7 +418,7 @@ function MyOpenItems() {
 function MyRenewals({ accounts }: { accounts: Account[] }) {
   const xs = [...accounts].sort((a, b) => a.renewalDay! - b.renewalDay!)
   return (
-    <Card title="My renewals" sub={`${plural(xs.length, 'account')} renewing in the next 120 days (${fmtMoney(M.totalArr(xs))}), soonest first.`}>
+    <Card title="My renewals" sub={`${plural(xs.length, 'account')} renewing, or with a notice deadline, in the next 120 days (${fmtMoney(M.totalArr(xs))}), soonest first.`}>
       <AccountTable
         accounts={xs}
         limit={8}
@@ -431,7 +433,7 @@ function MyRenewals({ accounts }: { accounts: Account[] }) {
             <>
               {n !== null && n >= 0 ? <span className={n <= 21 ? 'danger' : undefined}>Notice {fmtRelDays(n)}</span> : 'No notice clause'}
               {' · '}{a.forecast ?? '—'}
-              <div className="acct-sub">{done} checkpoints done{missed ? <span className="danger"> · {missed} missed</span> : ''}</div>
+              <div className="acct-sub">{plural(done, 'checkpoint')} done{missed ? <span className="danger"> · {missed} missed</span> : ''}</div>
             </>
           )
         }}

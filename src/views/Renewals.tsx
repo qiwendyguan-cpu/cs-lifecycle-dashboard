@@ -98,7 +98,7 @@ export function RenewalsView() {
         <Tile
           label="Renewal tasks open"
           value={renewalWork.length}
-          foot={`${cpWork} checkpoints missed or due · ${renewalWork.length - cpWork} at-risk forecasts`}
+          foot={`${plural(cpWork, 'checkpoint')} missed or due · ${plural(renewalWork.length - cpWork, 'at-risk forecast')}`}
           onClick={() => openList({ title: 'Open renewal tasks', subtitle: 'The Renewals items in the work list, most urgent first', keepOrder: true, accounts: [...new Map(renewalWork.map((i) => [i.accountId, ACCOUNT_BY_ID.get(i.accountId)!])).values()], note: (a) => renewalWork.filter((i) => i.accountId === a.id).map((i) => i.title).join(' · ') })}
         />
       </div>

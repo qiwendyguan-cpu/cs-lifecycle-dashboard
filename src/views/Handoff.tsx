@@ -15,7 +15,6 @@ export function HandoffView() {
   const { accounts, filters, openList } = useAppState()
   const p = filters.period
   const now = M.completeHandoffRateBetween(accounts, -p, 1)
-  const prev = M.completeHandoffRateBetween(accounts, -2 * p, -p)
   const ttv = M.medianTtvBetween(accounts, -p, 1)
   const ttvPrev = M.medianTtvBetween(accounts, -2 * p, -p)
   const acceptA = M.medianTimeToAcceptByKind(accounts, 'A', p)
@@ -26,6 +25,12 @@ export function HandoffView() {
   const onTimePrev = livePrev.length ? livePrev.filter((a) => a.onboarding.goLiveDay! <= a.onboarding.plannedGoLiveDay).length / livePrev.length : NaN
   const acceptAPrev = M.median(M.handoffsInWindow(accounts, 2 * p).filter((x) => x.handoff.kind === 'A' && x.handoff.sentDay < -p).map((x) => x.handoff.acceptedDay! - x.handoff.sentDay))
   const recentIncomplete = M.handoffsInWindow(accounts, p).filter((x) => x.handoff.completeness < 1)
+  // Round 30 (judges: 72% here vs 70% on Overview): the headline is Handoff A, the same rate as the Overview gate; B is in the foot.
+  const rateOf = (xs: ReturnType<typeof M.handoffsInWindow>) => (xs.length ? xs.filter((x) => x.handoff.completeness === 1).length / xs.length : NaN)
+  const inWin = M.handoffsInWindow(accounts, p)
+  const rateA = rateOf(inWin.filter((x) => x.handoff.kind === 'A'))
+  const rateB = rateOf(inWin.filter((x) => x.handoff.kind === 'B'))
+  const rateAPrev = rateOf(M.handoffsInWindow(accounts, 2 * p).filter((x) => x.handoff.kind === 'A' && x.handoff.sentDay < -p))
   const goLives = accounts.filter((a) => a.onboarding.goLiveDay !== null && a.closeDay + a.onboarding.goLiveDay >= -p)
   const accepted = M.handoffsInWindow(accounts, p).map((x) => ({ account: x.account, kind: x.handoff.kind, days: x.handoff.acceptedDay! - x.handoff.sentDay }))
   // My book (round 22, front-line CSM judge): a tile with nothing behind it for this CSM is hidden, and what
@@ -39,9 +44,9 @@ export function HandoffView() {
       {mine && <PromisesCard />}
       {[now.n, ttv.n, goLives.length, accepted.length].some(show) && <div className="tiles">
         {show(now.n) && <Tile
-          label="Complete handoffs, A and B"
-          value={now.n ? fmtPct(now.rate) : '—'}
-          foot={prev.n >= 5 && now.n >= 5 ? <Delta value={(now.rate - prev.rate) * 100} suffix={`vs prior ${p} days`} /> : `${plural(now.n, 'handoff')}, A and B counted separately`}
+          label="Complete sales handoffs (A)"
+          value={Number.isNaN(rateA) ? '—' : fmtPct(rateA)}
+          foot={<>{!Number.isNaN(rateAPrev) && <Delta value={(rateA - rateAPrev) * 100} suffix={`vs prior ${p} days`} />}<div>Same as the Overview gate · onboarding → CSM (B): {Number.isNaN(rateB) ? '—' : fmtPct(rateB)}</div></>}
           onClick={() =>
             openList({
               title: 'Incomplete handoffs',
@@ -167,7 +172,7 @@ function PromisesCard() {
   return (
     <Card
       title="Overdue promises"
-      sub={`Commitments made during the sale and still not delivered: ${plural(xs.length, 'account')}, ${fmtMoney(M.totalArr(xs))} ARR. ${stale.length ? `For ${plural(stale.length, 'account')} every overdue promise is over a year late: deliver it or agree with the customer to close it out. ` : ''}${asSignal ? `${asSignal} of these have an open "Promise overdue" signal, so the work queue lists them under Signals, not Promises.` : ''}`}
+      sub={`${plural(xs.length, 'account')} with promises from the sale past due (${fmtMoney(M.totalArr(xs))} ARR), ${xs.length - asSignal} in the work list as Promises and ${asSignal} as risk signals. ${stale.length ? `For ${plural(stale.length, 'account')} every overdue promise is over a year late: deliver it or agree with the customer to close it out. ` : ''}`}
     >
       <AccountTable
         accounts={xs}

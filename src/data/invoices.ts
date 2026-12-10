@@ -64,5 +64,5 @@ export function overdueInvoices(accts: Account[]): Invoice[] {
         csmNeeded: a.daysPastDue > 30,
       }
     })
-    .sort((x, y) => y.daysPastDue - x.daysPastDue || y.amount - x.amount)
+    .sort((x, y) => (y.daysPastDue > 60 ? 4 : y.daysPastDue > 30 ? 3 : y.daysPastDue > 14 ? 2 : 1) - (x.daysPastDue > 60 ? 4 : x.daysPastDue > 30 ? 3 : x.daysPastDue > 14 ? 2 : 1) || y.amount - x.amount) // round 30: highest level first, then largest amount
 }

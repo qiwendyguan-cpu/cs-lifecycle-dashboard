@@ -35,7 +35,7 @@ export function BillingView() {
       </div>
       {/* Round 29 (user): one master table. Each invoice sits at one of four collection levels (colour-coded), with who
           acts and the next step on the row; the separate "Who does what" card is gone. */}
-      <Card title="Overdue invoices" sub={`${plural(shown.length, 'invoice')}${level ? ` at level ${level}` : ''}, oldest first${showAll || shown.length <= 5 ? '' : '; the 5 oldest shown'}. Click a level to filter; click a row to open the account.`}>
+      <Card title="Overdue invoices" sub={`${plural(shown.length, 'invoice')}${level ? ` at level ${level}` : ''}, highest level first, then largest amount${showAll || shown.length <= 5 ? '' : '; the first 5 shown'}. Click a level to filter; click a row to open the account.`}>
         <div className="chip-row" role="group" aria-label="Filter by collection level" style={{ display: 'flex', flexWrap: 'wrap', gap: 8, marginBottom: 12 }}>
           <button type="button" className="chip" aria-pressed={level === null} onClick={() => setLevel(null)}>All · {inv.length}</button>
           {LEVELS.map((l) => {
@@ -74,7 +74,7 @@ export function BillingView() {
         )}
         {shown.length > 5 && (
           <button className="link-btn" style={{ marginTop: 8 }} aria-expanded={showAll} onClick={() => setShowAll((v) => !v)}>
-            {showAll ? 'Show the 5 oldest' : `Show all ${shown.length}`}
+            {showAll ? 'Show the first 5' : `Show all ${shown.length}`}
           </button>
         )}
       </Card>

@@ -107,7 +107,7 @@ export function AccountTable({
                 <td>
                   {/* The name is a real button (one tab stop, announced as "Open …"); the whole row stays clickable for the mouse. */}
                   <button type="button" className="row-link acct-name" aria-label={`Open ${a.name}`} onClick={(e) => { e.stopPropagation(); openAccount(a.id, ctx(a)) }}>{a.name}</button>
-                  <div className="acct-sub">{compact ? a.csm : `${a.segment} · ${a.csm}`}</div>
+                  <div className="acct-sub">{filters.persona === 'csm' ? a.segment : compact ? a.csm : `${a.segment} · ${a.csm}`}</div>
                 </td>
                 <td className="right num">{fmtMoney(a.arr)}</td>
                 <td>
@@ -123,7 +123,7 @@ export function AccountTable({
                   </td>
                 )}
                 {contactCols && <td className="small">{info(a).contact}<div className={info(a).stale ? 'acct-sub danger' : 'acct-sub'}>{info(a).lastTouch}</div></td>}
-                {contactCols && <td className="small">{info(a).nextStep || <span className="muted">None set</span>}</td>}
+                {contactCols && <td className="small">{info(a).nextStep || <span className="muted" aria-label="None set">—</span>}</td>}
                 {note && <td className="small">{note(a)}</td>}
               </tr>
             ))}
