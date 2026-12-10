@@ -15,6 +15,7 @@ import { overdueInvoices } from '../data/invoices.ts'
 import { contractFor } from '../data/contract.ts'
 import { RetentionChart } from '../components/charts.tsx'
 import { RETENTION_BENCHMARK } from '../data/metrics.ts'
+import { useForecastLabel } from '../components/ForecastCall.tsx'
 
 /** Round 29 (user): the Active ARR tile moved here from All accounts, for both views (My book shows the CSM's book). */
 function ActiveArrTile({ accounts }: { accounts: Account[] }) {
@@ -443,6 +444,7 @@ function MyOpenItems() {
 
 /** Round 30 (user): my renewals in the next 120 days, with the notice date, forecast and checkpoint status together. */
 function MyRenewals({ accounts }: { accounts: Account[] }) {
+  const forecastLabel = useForecastLabel()
   const xs = [...accounts].sort((a, b) => a.renewalDay! - b.renewalDay!)
   return (
     <Card title="My renewals" sub={`${plural(xs.length, 'account')} renewing, or with a notice deadline, in the next 120 days (${fmtMoney(M.totalArr(xs))}), soonest first.`}>
@@ -459,7 +461,7 @@ function MyRenewals({ accounts }: { accounts: Account[] }) {
           return (
             <>
               {n !== null && n >= 0 ? <span className={n <= 21 ? 'danger' : undefined}>Notice {fmtRelDays(n)}</span> : n !== null ? 'Notice deadline passed' : 'No notice clause'}
-              {' · '}{a.forecast ?? '—'}
+              {' · '}{forecastLabel(a) ?? '—'}
               <div className="acct-sub">{plural(done, 'checkpoint')} done{missed ? <span className="danger"> · {missed} missed</span> : ''}</div>
             </>
           )

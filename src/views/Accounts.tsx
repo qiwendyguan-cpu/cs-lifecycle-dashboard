@@ -9,6 +9,7 @@ import { fmtMoney, fmtPct, plural } from '../format.ts'
 import { Card, Segmented, Select, Tile } from '../components/ui.tsx'
 import { AccountTable } from '../components/AccountTable.tsx'
 import { useWorkItems } from '../components/WorkQueue.tsx'
+import { useForecastLabel } from '../components/ForecastCall.tsx'
 
 type Band = HealthBand | 'All' | 'Churned' | 'Flagged'
 const BAND_LABEL: Record<Band, string> = { All: 'All', Healthy: 'Healthy 70+', Watch: 'Watch 50–69', Poor: 'Poor health (under 50)', Flagged: 'At risk (poor health or system forecast)', Churned: 'Churned' }
@@ -45,10 +46,11 @@ export function AccountsView() {
     })
   }, [accounts, q, band, stage])
 
+  const forecastLabel = useForecastLabel()
   const note = (a: Account) => {
     if (a.stage === 'Churned') return `Churned: ${a.churnReason ?? 'reason not recorded'}`
     const c = openByAccount.get(a.id)
-    return [a.industry, a.forecast ? `forecast ${a.forecast.toLowerCase()}` : null, c?.open ? plural(c.open, 'signal') + ' unanswered' : null, c?.working ? `${c.working} under way` : null].filter(Boolean).join(' · ')
+    return [a.industry, a.forecast ? (mine ? forecastLabel(a)!.toLowerCase() : `forecast ${a.forecast.toLowerCase()}`) : null, c?.open ? plural(c.open, 'signal') + ' unanswered' : null, c?.working ? `${c.working} under way` : null].filter(Boolean).join(' · ')
   }
 
   const live = M.activeAccounts(accounts)

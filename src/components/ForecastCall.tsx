@@ -10,6 +10,17 @@ import { Card, Pill, Segmented, forecastTone } from './ui.tsx'
 
 export const useCallOverrides = () => useLocalState<Record<string, Forecast>>('forecast-call', {})
 
+/** Round 36 (front-line CSM judge): one way to show a renewal's forecast. When the CSM's call differs from the
+ *  system's, both show, the CSM's first. */
+export function useForecastLabel() {
+  const [calls] = useCallOverrides()
+  return (a: Account): string | null => {
+    if (!a.forecast) return null
+    const c = calls[a.id] ?? seededCall(a)
+    return c && c !== a.forecast ? `Your call ${c} (system ${a.forecast})` : a.forecast
+  }
+}
+
 /** Account panel: the system call, the CSM call (editable), and whether they agree. */
 export function ForecastCallSection({ a }: { a: Account }) {
   const [calls, setCalls] = useCallOverrides()

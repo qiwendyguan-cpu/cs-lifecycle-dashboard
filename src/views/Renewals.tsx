@@ -10,7 +10,7 @@ import { fmtMoney, fmtPct, fmtRelDays, plural } from '../format.ts'
 import { BarList, Card, Pill, Tile, forecastTone, type Tone } from '../components/ui.tsx'
 import { RetentionChart, StackedBars } from '../components/charts.tsx'
 import { AccountTable } from '../components/AccountTable.tsx'
-import { ForecastCallCard, useCallOverrides } from '../components/ForecastCall.tsx'
+import { ForecastCallCard, useCallOverrides, useForecastLabel } from '../components/ForecastCall.tsx'
 import { seededCall } from '../data/forecastCall.ts'
 import { CoverageModelCard, RetentionCutsCard } from '../components/ScaledCs.tsx'
 import { contractFor } from '../data/contract.ts'
@@ -38,6 +38,14 @@ const CP_NAME: Record<Checkpoint['t'], string> = { 120: 'Value review', 90: 'Exe
 
 export function RenewalsView() {
   const { accounts, openList, filters } = useAppState()
+  // Round 35/36 (front-line CSM and usability judges): in My book one at-risk rule everywhere on this tab: the
+  // system says so, or the CSM's own call is At risk or Churn expected.
+  const mine = filters.persona === 'csm'
+  const [calls] = useCallOverrides()
+  const forecastLabel = useForecastLabel()
+  const csmCallRisky = (a: Account) => { const c = calls[a.id] ?? seededCall(a); return c === 'At risk' || c === 'Churn expected' }
+  const riskyHere = (a: Account) => M.isAtRisk(a) || (mine && csmCallRisky(a))
+  const bandHere = (a: Account): Band => (riskyHere(a) ? 'At risk' : bandOf(a))
   const fc = M.renewalForecast(accounts, 120)
   const upcoming = M.activeAccounts(accounts).filter((a) => a.renewalDay !== null && a.renewalDay <= 120 && a.forecast)
   const trend = M.retentionTrend(accounts)
@@ -46,7 +54,7 @@ export function RenewalsView() {
   const byMonth = [0, 1, 2, 3].map((i) => {
     const from = calDay(i), to = calDay(i + 1)
     const xs = upcoming.filter((a) => a.renewalDay! >= from && a.renewalDay! < to)
-    const sumBand = (b: Band) => M.totalArr(xs.filter((a) => bandOf(a) === b))
+    const sumBand = (b: Band) => M.totalArr(xs.filter((a) => bandHere(a) === b))
     const start = calDate(i)
     const month = start.toLocaleString('en-US', { month: 'short', year: 'numeric' })
     // Round 31 (front-line judge): calendar months read as "Dec", not "Dec 1".
@@ -58,10 +66,9 @@ export function RenewalsView() {
     openList({
       title: `Renewing in ${r.month}${b ? `: ${b}` : ''}`,
       subtitle: 'Largest ARR first',
-      accounts: r.xs.filter((a) => !b || bandOf(a) === b).sort((x, y) => y.arr - x.arr),
-      note: (a) => `${bandOf(a)}${a.forecast ? ` · forecast ${a.forecast.toLowerCase()}` : ''} · ${fmtRelDays(a.renewalDay!)}`,
+      accounts: r.xs.filter((a) => !b || bandHere(a) === b).sort((x, y) => y.arr - x.arr),
+      note: (a) => `${bandHere(a)}${a.forecast ? ` · ${forecastLabel(a)!.toLowerCase()}` : ''} · ${fmtRelDays(a.renewalDay!)}`,
     })
-  const mine = filters.persona === 'csm'
   const toWork = M.activeAccounts(accounts).filter((a) => M.renewalToWork(a))
   // Round 33 (front-line judge: $853K vs $714K): in My book the risk-adjusted base is the same renewals-to-work list.
   const radj = mine ? { renewing: M.totalArr(toWork), riskAdjusted: toWork.reduce((s, a) => s + a.arr * (a.forecast ? M.FORECAST_WEIGHT[a.forecast] : 1), 0) } : fc
@@ -72,10 +79,7 @@ export function RenewalsView() {
   // Round 28b fix: this list keeps the renewal-window definition Overview uses (same count everywhere). At-risk accounts
   // that renew later but must be decided sooner (notice deadline within 90 days) are named in the subtitle and lead
   // the Notice deadlines list below (Head of CS and front-line CSM judges).
-  // Round 35 (front-line CSM judge): in My book the CSM's own call of At risk or Churn expected counts too.
-  const [calls] = useCallOverrides()
-  const csmCallRisky = (a: Account) => { const c = calls[a.id] ?? seededCall(a); return c === 'At risk' || c === 'Churn expected' }
-  const atRiskRenewals = upcoming.filter((a) => M.isAtRisk(a) || (mine && csmCallRisky(a))).sort((a, b) => b.arr - a.arr)
+  const atRiskRenewals = upcoming.filter(riskyHere).sort((a, b) => b.arr - a.arr)
   const noticeIn = M.activeAccounts(accounts).filter((a) => a.renewalDay !== null && a.renewalDay > 120 && M.isAtRisk(a) && (() => { const n = contractFor(a).noticeDay; return n !== null && n >= 0 && n <= M.RENEWAL_WINDOW })())
 
   return (
@@ -91,7 +95,7 @@ export function RenewalsView() {
                 title: mine ? 'Renewals to work, next 120 days' : 'Renewing in the next 120 days',
                 subtitle: 'Sorted by renewal date', keepOrder: true,
                 accounts: [...(mine ? toWork : upcoming)].sort((a, b) => a.renewalDay! - b.renewalDay!),
-                note: (a) => `${a.forecast} · ${fmtRelDays(a.renewalDay!)}`,
+                note: (a) => `${forecastLabel(a)} · ${fmtRelDays(a.renewalDay!)}`,
               })
             }
           />
@@ -100,8 +104,8 @@ export function RenewalsView() {
         <Tile
           label="Renewing in 30 days"
           value={fmtMoney(M.totalArr(due30))}
-          foot={`${plural(due30.length, 'account')} · ${due30.filter(M.isAtRisk).length} at risk`}
-          onClick={() => openList({ title: 'Renewing in 30 days', subtitle: 'Soonest first', keepOrder: true, accounts: [...due30].sort((a, b) => a.renewalDay! - b.renewalDay!), note: (a) => `${a.forecast} · ${fmtRelDays(a.renewalDay!)}` })}
+          foot={`${plural(due30.length, 'account')} · ${due30.filter(riskyHere).length} at risk`}
+          onClick={() => openList({ title: 'Renewing in 30 days', subtitle: 'Soonest first', keepOrder: true, accounts: [...due30].sort((a, b) => a.renewalDay! - b.renewalDay!), note: (a) => `${forecastLabel(a)} · ${fmtRelDays(a.renewalDay!)}` })}
         />
         {/* Round 30 (user: counts must match between pages): the same open renewal tasks as the Renewals filter in the
             work list, from the same rule, so the two numbers agree. */}

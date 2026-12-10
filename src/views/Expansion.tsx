@@ -137,10 +137,10 @@ export function ExpansionView() {
       <Card title="Near license cap" sub={`${plural(nearCap.length, 'account')} with 90% or more of purchased seats active: the most natural expansion conversations. ${capNoOpp.length ? `${plural(capNoOpp.length, 'has', 'have')} no opportunity yet.` : 'Every one has an opportunity open.'}`}>
         <AccountTable
           accounts={nearCap}
-          defaultSort="given"
+          defaultSort="arr"
           limit={10}
           noteLabel="Seats and open opportunity"
-          note={(a) => `${a.activeSeats} of ${a.seats} seats · ${oppNote(a)} · ${a.csm}`}
+          note={(a) => `${a.activeSeats} of ${a.seats} seats${a.activeSeats > a.seats ? " (over cap)" : ""} · ${oppNote(a)} · ${a.csm}`}
         />
       </Card>
     </div>

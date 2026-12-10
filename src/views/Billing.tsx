@@ -3,7 +3,7 @@
 import { BUCKETS, LEVELS, levelOf, overdueInvoices, type Invoice } from '../data/invoices.ts'
 import * as M from '../data/metrics.ts'
 import { useAppState } from '../state.tsx'
-import { fmtMoney, fmtRelDays, plural } from '../format.ts'
+import { fmtMoney, fmtRelDays, plural, fmtPct } from '../format.ts'
 import { BarList, Card, Pill, Segmented, Tile } from '../components/ui.tsx'
 import { useState } from 'react'
 
@@ -56,7 +56,7 @@ export function BillingView() {
       <div className="tiles">
         {/* Round 34 (Head of CS judge: this tile and Needs the CSM both showed the over-30-day total): the total, with how
             much of it is routine (under 15 days), so it doesn't read as alarming; the CSM share is the next tile. */}
-        <Tile label="Overdue" value={fmtMoney(total)} foot={`${plural(inv.length, 'invoice')} · ${fmtMoney(inv.filter((x) => x.daysPastDue < 15).reduce((t, x) => t + x.amount, 0))} under 15 days, routine`} onClick={() => list('Overdue invoices', inv)} />
+        <Tile label="Overdue" value={fmtMoney(total)} foot={`${fmtPct(M.ratio(total, M.totalArr(M.activeAccounts(accounts))))} of ARR · ${plural(inv.length, 'invoice')} · ${fmtMoney(inv.filter((x) => x.daysPastDue < 15).reduce((t, x) => t + x.amount, 0))} under 15 days, routine`} onClick={() => list('Overdue invoices', inv)} />
         <Tile label="Needs the CSM" value={csm.length} foot={`${fmtMoney(csm.reduce((s, x) => s + x.amount, 0))} · over 30 days, Finance has asked for help`} danger={csm.length > 0} onClick={() => list('Over 30 days: CSM help needed', csm)} />
         <Tile label="Owed, renewing soon" value={fmtMoney(atRenewal.reduce((s, x) => s + x.amount, 0))} foot={`${plural(atRenewal.length, 'invoice')} · ${filters.persona === 'csm' ? 'renewal or notice' : 'renews'} in 120 days · ${riskyRenewing} at risk`} onClick={() => list('Overdue and renewing in 120 days', atRenewal)} />
         <Tile label="Owed, at risk, renews later" value={fmtMoney(risky.reduce((s, x) => s + x.amount, 0))} foot={`${plural(risky.length, 'invoice')} · renews after 120 days`} hint="Late payment on an at-risk account often means they are leaving" onClick={() => list('Overdue, at risk, renewal more than 120 days out', risky)} />

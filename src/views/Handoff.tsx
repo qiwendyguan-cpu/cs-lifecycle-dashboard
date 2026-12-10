@@ -170,7 +170,7 @@ function PromisesCard() {
   return (
     <Card
       title="Overdue promises"
-      sub={`${plural(xs.length, 'account')} with promises from the sale past due (${fmtMoney(M.totalArr(xs))} ARR), ${xs.length - asSignal} in the work list as Promises and ${asSignal} as risk signals. ${stale.length ? `The ${plural(stale.length, 'account')} whose promises are all over a year late are kept apart below, to close out.` : ''}`}
+      sub={`${plural(xs.length - stale.length, 'account')} with promises from the sale still to deliver (${fmtMoney(M.totalArr(xs.filter((a) => !stale.includes(a))))} ARR)${stale.length ? `, plus ${stale.length} whose promises are all over a year late, kept apart below to close out` : ''}. ${xs.length - asSignal} of all ${xs.length} are in the work list as Promises and ${asSignal} as risk signals.`}
     >
       {/* Round 35 (three judges: year-old promises crowded out live ones): the table shows promises still in play. */}
       <AccountTable
