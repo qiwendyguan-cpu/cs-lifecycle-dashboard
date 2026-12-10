@@ -366,6 +366,22 @@ Keep rule: kept on the third UX run. Usability level (87.5), CS Ops up, the CSM 
 - Verdict: kept. Usability and front-line within run-to-run spread of their controls; CS Ops rose.
 - Open for round 26: save-plan items hidden under "Show N more" (front-line blocker, both runs); health pill means score band or forecast ("60 At risk" next to "57 Watch"); 74 overdue vs "Risk signals (88)" chip; Handoff 72% vs A 70% / B 73%; Contract signed 3 vs 4 not taken over; Near licence cap 90% vs 80–95% chart bands; years-late promises; "mostly X" health-drop label by raw not weighted drop; pre-onboarding accounts scored Healthy; detractor rows identical; no contact details.
 
+## 3y. Round 26: save plans, clearer counts (9 Dec 2026, commits 61daa95 and 9f3e009)
+
+- Changes kept: NPS score and comment on detractor rows; open vs overdue counts said together; "Complete handoffs, A and B"; utilization bands split at 90% to match Near license cap; promises over a year late read "close out or re-commit"; health drops named by weighted effect; contract-signed accounts "Not scored yet".
+- First build (61daa95): usability 79 and 67 (average 73) vs control on round 25 code 83; CS Ops 92.5; front-line CSM yes (4, 5, 4, 4); Head of CS 4/5, all pages pass. Two changes caused the drop: a split health pill (reason in the pill, score beside it) gave one column two formats and overflowed phones on six pages; separate rows for save plans listed accounts twice and made "130 accounts" sit beside "Show all 143 accounts".
+- Round 26b (9f3e009): split pill reverted; a save plan leads its account's row; every "Why here?" gives a reason in words. Usability 79 and 75 (average 77) vs control 83; CS Ops 91.5; front-line CSM yes (4, 5, 3, 4). Remaining complaint on both runs: rows kept the account's rank but showed the save plan's lower priority, and save plans showed nothing beside "Why here?".
+- Verdict: the user chose small fixes in the next round rather than a revert.
+
+## 3z. Round 27: small fixes and cleanup, not judged (9 Dec 2026, commit 38bc345, user request)
+
+- Queue: rows ranked by the item they show; items with no due date show their reason beside "Why here?".
+- Bugs: contract-signed panel says "not scored yet" like the table; a kickoff after the as-of date reads "Kickoff (planned)"; space before a tile's "Needs action" flag; My book Open signals footer gives the oldest overdue age; a new next step defaults to a week out; contract.ts no longer depends on module load order (it and generate.ts import each other; checked on the production build).
+- Data realism: no seat-expansion deal below 80% seat use (retyped to a module cross-sell); about half the open signals older than two days have their first playbook step done; an account with no tracked promises shows the promises part as a neutral default, and the QBR brief says so.
+- Checked, not changed: timeline relative dates match their calendar dates ("today" = Dec 1); a judge's report of a mismatch did not reproduce.
+- Not judged, by the user's choice.
+- Still open: a ticked playbook step doesn't move a signal out of overdue; queue vs page counts for promises (20 vs 31), handoffs and renewals use different scopes without saying so; contact details and send-from-tool; Oakhurst sentiment trend vs its NPS.
+
 ## 4. Usability scorecard
 
 Graded by the UX designer judge. Each item is scored 0–4; **usability score = average × 25** (out of 100). It works as a floor: no step may lower it.
@@ -458,6 +474,8 @@ Each step:
 | 35 | C3, C11, U2, U3 | Round 23: churn and forecast fixes, plan coverage, queue clarity; overdue-first ordering tried and reverted | Round 22 judges (§3v) | 94.25 (usability 70.8–79) | Kept |
 | 36 | U1–U6 | Round 24: Book of business (total and per CSM), at-risk first, phone cards, row names, focus on page change, ranking explainer | Round 23 judges and user (§3w) | 91 (usability 79 vs control 81.25, within noise) | Kept |
 | 37 | U2–U5, C11 | Round 25: focus ring, overdue split, empty states, notice reason inline, clamped cells, page error boundary | Round 24 judges (§3x) | 95 (usability 81 vs control 83, within noise) | Kept |
+| 38 | C3, U3, U6 | Round 26: save plans visible, NPS on detractor rows, labelled counts, 90% bands, weighted drop label; split pill reverted in 26b | Round 25 judges (§3y) | 91.5 (usability 77 vs control 83) | Kept with fixes in round 27 (user) |
+| 39 | C3, C11 | Round 27: queue ranked by shown item, inline reasons, cleanup of bugs and data realism | User request (§3z) | Not judged | Kept |
 
 ## Sources
 
