@@ -46,7 +46,7 @@ export function buildWorkQueue(book: Account[], signals: Signal[], csmName: stri
     const why = s.owner === acct.csm ? s.action : `${s.action} · owner ${s.owner}, you follow up`
     // Round 38 (front-line CSM judge): a promise signal whose promises are all over a year late is a close-out, as on
     // Onboarding and Overview.
-    const closeOut = s.type === 'Promise overdue' && acct.promises.some((p) => p.status === 'Overdue') && acct.promises.every((p) => p.status !== 'Overdue' || p.dueDay < -365)
+    const closeOut = s.type === 'CTA' && acct.promises.some((p) => p.status === 'Overdue') && acct.promises.every((p) => p.status !== 'Overdue' || p.dueDay < -365)
     // Round 39 (front-line CSM judge): a year-old close-out ranks below live risk signals.
     items.push({ id: `sig:${s.id}`, accountId: s.accountId, kind: 'Risk signal', title: closeOut ? 'Close out: a promise over a year late' : s.type, why, dueDay: s.dueDay, urgency: closeOut ? Math.min(urgency, 55) : urgency, reason: followUp ? `Follow-up: health ${acct.health}, renewal not called at risk` : undefined })
   }
@@ -144,9 +144,9 @@ export function buildWorkQueue(book: Account[], signals: Signal[], csmName: stri
     }
 
     // Promises made at the sale and not delivered (front-line CSM judge, round 15), unless an open
-    // "Promise overdue" signal already lists the account.
+    // "CTA" signal already lists the account.
     const late = a.promises.filter((p) => p.status === 'Overdue')
-    const promiseSignal = signals.some((s) => s.accountId === a.id && s.status === 'Open' && s.type === 'Promise overdue')
+    const promiseSignal = signals.some((s) => s.accountId === a.id && s.status === 'Open' && s.type === 'CTA')
     if (late.length && !promiseSignal && a.stage !== 'Churned') {
       // Promises over a year late are a clean-up (close out with the customer), not urgent work: no due
       // date, low rank, and the title says so (judges, round 16).

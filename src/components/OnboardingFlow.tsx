@@ -529,7 +529,8 @@ export function OnboardingRollup() {
     const xs = sent.filter((x) => x.handoff.sender === ae.name)
     const withGap = xs.filter((x) => x.handoff.items.some((v) => !v))
     return { ae: ae.name, n: xs.length, gaps: withGap.length, accounts: withGap.map((x) => x.account) }
-  }).filter((x) => x.n > 0)
+  // 15 AEs since 2026-12-11: most gaps first, so the AEs to coach lead the list.
+  }).filter((x) => x.n > 0).sort((x, y) => y.gaps / y.n - x.gaps / x.n || y.n - x.n)
   // Assignment balance: active accounts per CSM, grouped by segment.
   const active = M.activeAccounts(accounts)
   const books = CSMS.map((c) => ({ csm: c.name, segment: c.segment, n: active.filter((a) => a.csm === c.name).length, onb: active.filter((a) => a.csm === c.name && (a.stage === 'Onboarding' || a.stage === 'Contract signed')).length })).filter((b) => b.n > 0)

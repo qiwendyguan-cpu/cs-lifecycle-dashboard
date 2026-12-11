@@ -88,7 +88,7 @@ const PART_SIGNALS: Record<keyof HealthParts, string> = {
 const TRIGGERS: Record<string, string> = {
   'Handoff incomplete': 'Required items missing 2 business days after signature',
   'Onboarding late': 'A new customer\'s onboarding is late: a step past its target date or a customer task overdue (the same rule as the onboarding status)',
-  'Promise overdue': 'A promise made during the sale is past its due date',
+  'CTA': 'A promise made during the sale is past its due date',
   'Usage drop': 'Active seats down more than 25% over 4 weeks',
   'Champion or sponsor left': 'Contact changed jobs, emails bouncing, or key user deactivated',
   'Seat reduction': 'Downgrade request, or utilization under 40%',
@@ -256,8 +256,8 @@ export function AboutView() {
 
 const TAB_NAME: Partial<Record<TabId, string>> = {
   accounts: 'Accounts',
-  health: 'Accounts › Health & risk',
-  signals: 'Accounts › Health & risk › Risk signals',
+  health: 'Accounts › Health & risk (Risk summary in the manager view)',
+  signals: 'Accounts › Health & risk › Risk signals (Risk summary in the manager view)',
   handoff: 'Onboarding',
   renewals: 'Accounts › Retention',
 }

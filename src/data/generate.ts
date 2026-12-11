@@ -42,11 +42,33 @@ export interface Sender {
   name: string
   role: 'Account Executive'
   diligence: number // 0–1: how completely this person fills in handoffs
+  segment?: Segment
 }
-export const AES: Sender[] = [
+// The three senders the generator draws from. Kept as they were so the random stream (and every account) stays the
+// same; each account's AE is then reassigned from the full sales team below, after generation.
+const GEN_AES: Sender[] = [
   { name: 'Nora Bennett', role: 'Account Executive', diligence: 0.93 },
   { name: 'Chris Walsh', role: 'Account Executive', diligence: 0.8 },
   { name: 'Leo Park', role: 'Account Executive', diligence: 0.62 },
+]
+// 2026-12-11 (user: "only 3 AE but 7 CSMs, not how the real work works"): a 15-person sales team, aligned to segment
+// (3 Enterprise, 6 Mid-Market, 6 Commercial), about 2 AEs per CSM. Diligence varies within each segment.
+export const AES: Sender[] = [
+  { name: 'Nora Bennett', role: 'Account Executive', diligence: 0.93, segment: 'Enterprise' },
+  { name: 'Graham Holt', role: 'Account Executive', diligence: 0.8, segment: 'Enterprise' },
+  { name: 'Ines Moreau', role: 'Account Executive', diligence: 0.64, segment: 'Enterprise' },
+  { name: 'Hannah Brooks', role: 'Account Executive', diligence: 0.91, segment: 'Mid-Market' },
+  { name: 'Omar Haddad', role: 'Account Executive', diligence: 0.88, segment: 'Mid-Market' },
+  { name: 'Chris Walsh', role: 'Account Executive', diligence: 0.82, segment: 'Mid-Market' },
+  { name: 'Julia Petrov', role: 'Account Executive', diligence: 0.77, segment: 'Mid-Market' },
+  { name: 'Ryan Cole', role: 'Account Executive', diligence: 0.66, segment: 'Mid-Market' },
+  { name: 'Mei Tanaka', role: 'Account Executive', diligence: 0.58, segment: 'Mid-Market' },
+  { name: 'Zoe Mitchell', role: 'Account Executive', diligence: 0.9, segment: 'Commercial' },
+  { name: 'Andre Silva', role: 'Account Executive', diligence: 0.86, segment: 'Commercial' },
+  { name: 'Kate Doyle', role: 'Account Executive', diligence: 0.79, segment: 'Commercial' },
+  { name: 'Ben Okoro', role: 'Account Executive', diligence: 0.74, segment: 'Commercial' },
+  { name: 'Leo Park', role: 'Account Executive', diligence: 0.62, segment: 'Commercial' },
+  { name: 'Lucy Grant', role: 'Account Executive', diligence: 0.6, segment: 'Commercial' },
 ]
 // Round 35 (user): ONE handoff, AE → CSM at signature. The CSM runs onboarding and the rest of the post-sale
 // journey; there is no onboarding team and no second handoff. The draws below that used to build the second
@@ -150,7 +172,8 @@ export const HEALTH_PART_LABELS: Record<keyof HealthParts, string> = {
 export const SIGNAL_RULES = [
   { type: 'Handoff incomplete', owner: 'AE', hours: 48, action: 'Complete handoff', save: false },
   { type: 'Onboarding late', owner: 'CSM', hours: 48, action: 'Unblock implementation', save: true },
-  { type: 'Promise overdue', owner: 'CSM + AE', hours: 120, action: 'Commitment review', save: true },
+  // 2026-12-11 (user): renamed from "Promise overdue" to CTA, everywhere.
+  { type: 'CTA', owner: 'CSM + AE', hours: 120, action: 'Commitment review', save: true },
   { type: 'Usage drop', owner: 'CSM', hours: 48, action: 'Adoption recovery', save: true },
   { type: 'Champion or sponsor left', owner: 'CSM', hours: 24, action: 'Multi-thread to exec', save: true },
   { type: 'Seat reduction', owner: 'CSM', hours: 48, action: 'Value review', save: true },
@@ -453,7 +476,7 @@ function generate(): { accounts: Account[]; signals: Signal[] } {
 
       const id = `ACC-${seq++}`
       const csm = segCsms[i % segCsms.length]
-      const ae = pick(AES)
+      const ae = pick(GEN_AES)
       const os = pick(RETIRED_SENDERS) // retired draw, see RETIRED_SENDERS
       const region: Region = pick(['North America', 'North America', 'North America', 'EMEA', 'EMEA', 'APAC'] as const)
       const q = gauss() // latent account quality
@@ -753,7 +776,7 @@ function generate(): { accounts: Account[]; signals: Signal[] } {
       if (!churned) {
         if (!aComplete && handoffA.sentDay >= -45) addSignal(acct, 'Handoff incomplete', Math.min(-0.5, closeDay + 3))
         if (stalled) addSignal(acct, 'Onboarding late', -int(1, 10))
-        if (overdue > 0) addSignal(acct, 'Promise overdue', -int(1, 20))
+        if (overdue > 0) addSignal(acct, 'CTA', -int(1, 20))
         if (usageDrop) addSignal(acct, 'Usage drop', -between(0.5, 6))
         if (championLeftDay !== null && championLeftDay > -30) addSignal(acct, 'Champion or sponsor left', championLeftDay)
         if (seatReductionRequested || (live && util < 0.4 && chance(0.4))) addSignal(acct, 'Seat reduction', -between(1, 14))
@@ -764,7 +787,7 @@ function generate(): { accounts: Account[]; signals: Signal[] } {
         if (missed) addSignal(acct, 'Renewal checkpoint missed', missed.dueDay + 2)
       }
       // --- Signals: history over the last 180 days, now closed ---
-      const histTypes: SignalType[] = ['Usage drop', 'Champion or sponsor left', 'Seat reduction', 'Support escalation', 'Late payment', 'Detractor', 'Promise overdue', 'Renewal checkpoint missed']
+      const histTypes: SignalType[] = ['Usage drop', 'Champion or sponsor left', 'Seat reduction', 'Support escalation', 'Late payment', 'Detractor', 'CTA', 'Renewal checkpoint missed']
       const lambda = clamp(0.8 - 0.45 * qEff, 0.05, 1.6) * (churned ? 1.4 : 1)
       const nHist = Math.floor(lambda + rand() * 1.2 - 0.3)
       const firstDay = Math.max(closeDay + (live ? actualGoLive : 30), -365)
@@ -803,6 +826,25 @@ for (const a of ACCOUNTS) {
     if (x.accountId !== a.id || x.type !== 'Late payment') continue
     if (cap <= 30) generated.signals.splice(i, 1)
     else if (x.createdDay < 30 - cap) { x.dueDay += 30 - cap - x.createdDay; x.createdDay = 30 - cap }
+  }
+}
+
+// 2026-12-11 (user): each account's AE comes from the 15-person, segment-aligned sales team. The handoff was drawn
+// with one of three senders; it goes to an AE in the account's own segment with a similar diligence (top, middle or
+// bottom third of that segment), so handoff quality still follows the person. A hash per account, no random draws.
+{
+  const tierOf = (name: string) => (name === 'Nora Bennett' ? 0 : name === 'Chris Walsh' ? 1 : 2)
+  const pickHash = (id: string, n: number) => { let h = 2166136261; for (const c of id + ':ae') h = Math.imul(h ^ c.charCodeAt(0), 16777619); return (h >>> 0) % n }
+  for (const a of ACCOUNTS) {
+    const team = AES.filter((x) => x.segment === a.segment).sort((x, y) => y.diligence - x.diligence)
+    const per = team.length / 3
+    const tier = team.slice(Math.round(tierOf(a.ae) * per), Math.round((tierOf(a.ae) + 1) * per))
+    const next = tier[pickHash(a.id, tier.length)].name
+    const old = a.ae
+    if (next === old) continue
+    a.ae = next
+    if (a.handoffA.sender === old) a.handoffA.sender = next
+    for (const x of generated.signals) if (x.accountId === a.id && x.owner === old) x.owner = next
   }
 }
 

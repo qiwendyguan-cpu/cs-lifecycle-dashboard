@@ -225,7 +225,7 @@ export function WorkQueue({ csmName }: { csmName?: string }) {
   // Round 25 (UX judges): "83 items overdue" sat next to "74 overdue signals" with nothing linking them.
   const overdueSignals = overdueItems.filter((i) => i.kind === 'Risk signal').length
   // Round 26 (Head of CS and UX judges): the chips count open items, the subtitle overdue ones; say both.
-  const overdueSplit = overdueSignals && overdueSignals < overdue ? `. ${overdueSignals} of the overdue are risk signals (the Overdue signals count on Health & risk) and ${plural(overdue - overdueSignals, 'other task')}` : ''
+  const overdueSplit = overdueSignals && overdueSignals < overdue ? `. ${overdueSignals} of the overdue are risk signals (the Overdue signals count on ${team ? 'Risk summary' : 'Health & risk'}) and ${plural(overdue - overdueSignals, 'other task')}` : ''
 
   const [toast, setToast] = useState<{ undo: () => void; text: string } | null>(null)
   useEffect(() => {

@@ -266,6 +266,8 @@ button.row:hover { background: var(--hover); }
 .about .lead { font-size: 15px; line-height: 1.6; max-width: 72ch; margin: 0 0 10px; }
 .about .lead:last-child { margin-bottom: 0; }
 .section-title { font-size: 15px; margin: 4px 0 10px; }
+/* Risk summary (2026-12-11): the page's two parts, headed above the 18px card titles. */
+.page-section-title { font-size: 22px; font-weight: 600; margin: 8px 0 0; scroll-margin-top: 12px; }
 .stat-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(210px, 1fr)); gap: 12px; }
 .stat-card { display: flex; flex-direction: column; gap: 6px; }
 .stat-card p { margin: 0; font-size: 13px; line-height: 1.5; }
@@ -962,3 +964,19 @@ td.nowrap { white-space: nowrap; }
 .change-story { margin: 0 0 16px; padding: 12px 14px; border-left: 3px solid var(--primary); background: var(--surface-2); border-radius: 6px; }
 .change-story h3 { margin: 0 0 6px; font-size: 14px; }
 .change-story p { margin: 0; line-height: 1.5; }
+
+/* Manager signal dashboard (2026-12-11). Amber = past deadline, grey = not yet due; every bar has its number. */
+.sb-title { font-size: 14px; margin: 0 0 8px; }
+.sb-row { display: grid; grid-template-columns: minmax(120px, 1.2fr) 2fr auto; align-items: center; gap: 10px; width: 100%; padding: 6px 8px; border: 0; border-radius: 6px; background: none; color: inherit; font: inherit; text-align: left; cursor: pointer; }
+.sb-row:hover, .sb-row.sb-on { background: var(--hover, var(--surface-2)); }
+.sb-label { font-size: 13px; min-width: 0; }
+.sb-n { font-size: 13px; text-align: right; white-space: nowrap; }
+.sb-track { display: flex; height: 10px; border-radius: 5px; background: var(--surface-2); overflow: hidden; }
+.sb-late { background: var(--warning); }
+.sb-rest { background: var(--text-3); opacity: 0.45; }
+.sb-accounts { display: grid; grid-template-columns: repeat(auto-fill, minmax(170px, 1fr)); gap: 10px; }
+.sb-acct { display: flex; flex-direction: column; gap: 4px; padding: 10px 12px; border: 1px solid var(--border); border-radius: 8px; background: var(--surface); color: inherit; font: inherit; text-align: left; cursor: pointer; }
+.sb-acct:hover { border-color: var(--series-1); }
+.sb-acct-head { display: flex; justify-content: space-between; gap: 8px; }
+.sb-pills { display: flex; flex-wrap: wrap; gap: 4px; margin-top: 2px; }
+

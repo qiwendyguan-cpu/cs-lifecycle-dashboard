@@ -18,7 +18,7 @@ export const PLAYBOOKS: Record<SignalType, PlaybookStep[]> = {
     { text: 'Bring in the CSM and AE if the blocker is commercial', owner: 'CS manager', hours: 168 },
     { text: 'Confirm the first milestone on the new plan is met', owner: 'CSM', hours: 336 },
   ],
-  'Promise overdue': [
+  'CTA': [
     { text: 'Confirm what was promised and to whom', owner: 'AE', hours: 48 },
     { text: 'Agree with the customer: deliver, replace or retire it', owner: 'CSM', hours: 120 },
     { text: 'Write the outcome into the account record', owner: 'CSM', hours: 168 },

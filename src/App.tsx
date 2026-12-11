@@ -18,6 +18,7 @@ const LOAD = {
   adoption: () => import('./views/Adoption.tsx'),
   health: () => import('./views/Health.tsx'),
   signals: () => import('./views/Signals.tsx'),
+  risk: () => import('./views/RiskSummary.tsx'),
   renewals: () => import('./views/Renewals.tsx'),
   expansion: () => import('./views/Expansion.tsx'),
   accounts: () => import('./views/Accounts.tsx'),
@@ -39,6 +40,8 @@ const VIEWS: Record<TabId, ComponentType> = {
   billing: view(LOAD.billing, 'BillingView'),
   about: view(LOAD.about, 'AboutView'),
 }
+// 2026-12-11 (user): the CS manager sees Health score and Risk signals as one page, Risk summary.
+const RiskSummary = view(LOAD.risk, 'RiskSummaryView')
 
 // Round 28 (UX judges: a ~2 s skeleton on every tab switch): once the first page has drawn, fetch the other pages'
 // code in the background, so switching is near-instant. The first load is unchanged.
@@ -85,7 +88,8 @@ function FilterChips() {
 
 function Shell() {
   const { tab, setTab, filters, setFilters } = useAppState()
-  const View = VIEWS[tab]
+  const manager = filters.persona !== 'csm'
+  const View = manager && (tab === 'health' || tab === 'signals') ? RiskSummary : VIEWS[tab]
   // On phones the filters fold behind one button so the first screen shows content, not controls.
   const [filtersOpen, setFiltersOpen] = useState(false)
   const active = [filters.segment, filters.region, filters.persona === 'csm' ? 'All' : filters.csm].filter((x) => x !== 'All').length
@@ -207,7 +211,7 @@ function Shell() {
                 tabIndex={sub === t.id ? 0 : -1}
                 onClick={() => setTab(t.id)}
               >
-                {t.id === 'renewals' && filters.persona !== 'csm' ? 'Retention' : t.label}
+                {t.id === 'renewals' && filters.persona !== 'csm' ? 'Retention' : t.id === 'health' && filters.persona !== 'csm' ? 'Risk summary' : t.label}
               </button>
             ))}
           </nav>
@@ -215,7 +219,7 @@ function Shell() {
           <div className="tabs-hint small muted" aria-hidden="true">
             {SUB_TABS.findIndex((t) => t.id === sub) + 1} of {SUB_TABS.length} · swipe for more ›
           </div>
-          {sub === 'health' && (
+          {sub === 'health' && !manager && (
             <div className="view-switch">
               <Segmented<TabId>
                 label="Health or risk signals"
@@ -233,7 +237,7 @@ function Shell() {
 
       <main id="tabpanel" role="tabpanel" tabIndex={-1} aria-labelledby={top === 'accounts' ? `sub-${sub}` : `tab-${top ?? 'overview'}`}>
         <Suspense fallback={<div className="card" aria-busy="true"><span className="sr-only">Loading…</span><div className="skeleton" style={{ width: '40%' }} /><div className="skeleton" /><div className="skeleton" style={{ width: '80%' }} /></div>}>
-          <PageBoundary page={`${tab}:${sub}`}>
+          <PageBoundary page={`${manager && sub === 'health' ? 'risk' : tab}:${sub}`}>
             <View />
           </PageBoundary>
         </Suspense>

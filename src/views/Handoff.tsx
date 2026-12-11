@@ -181,8 +181,8 @@ function PromisesCard() {
   const overdue = (p: Account['promises'][number]) => p.status === 'Overdue'
   const xs = M.activeAccounts(accounts).filter((a) => a.promises.some(overdue))
   const stale = xs.filter((a) => a.promises.every((p) => !overdue(p) || p.dueDay < -365))
-  // The work queue lists these under Risk signals when a "Promise overdue" signal is open, so its Promises count is lower.
-  const asSignal = xs.filter((a) => signals.some((s) => s.accountId === a.id && s.status === 'Open' && s.type === 'Promise overdue')).length
+  // The work queue lists these under Risk signals when a "CTA" signal is open, so its Promises count is lower.
+  const asSignal = xs.filter((a) => signals.some((s) => s.accountId === a.id && s.status === 'Open' && s.type === 'CTA')).length
   return (
     <Card
       title="Overdue promises"
