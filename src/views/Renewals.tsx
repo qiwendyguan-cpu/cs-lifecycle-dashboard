@@ -13,8 +13,6 @@ import { AccountTable } from '../components/AccountTable.tsx'
 import { ForecastCallCard, useForecastCalls, useForecastLabel } from '../components/ForecastCall.tsx'
 import { RetentionCutsCard } from '../components/ScaledCs.tsx'
 import { contractFor } from '../data/contract.ts'
-import * as I from '../data/insight.ts'
-import { SetTile, callMix } from '../components/InsightTiles.tsx'
 
 
 type Band = 'At risk' | 'Watch' | 'Healthy'
@@ -114,13 +112,10 @@ export function RenewalsView() {
     <div className="stack">
       <div className="tiles">
           {/* Round 32 (judges): in My book, the one "renewals to work" definition, as on Overview and All accounts. */}
-          <SetTile
+          <Tile
             label={mine ? 'Renewals to work, 120 days' : 'Renewing, next 120 days'}
             value={fmtMoney(mine ? M.totalArr(toWork) : fc.renewing)}
-            accounts={mine ? toWork : upcoming}
             foot={mine ? `${plural(toWork.length, 'account')}${toWork.length > upcoming.length ? ` · ${toWork.length - upcoming.length} by notice deadline` : ''}` : plural(fc.accounts, 'account')}
-            detail={`Calls: ${callMix(mine ? toWork : upcoming)}. ${(() => { const k = (mine ? toWork : upcoming).filter(M.isAtRisk).length; return k ? `${plural(k, 'account')} with health under 50.` : 'None with health under 50.' })()}`}
-            empty="Nothing renews in the next 120 days."
             onClick={() =>
               openList({
                 title: mine ? 'Renewals to work, next 120 days' : 'Renewing in the next 120 days',
@@ -130,61 +125,23 @@ export function RenewalsView() {
               })
             }
           />
-        {(() => {
-          const base = mine ? toWork : upcoming
-          const gapOf = (a: Account) => a.arr * (1 - (a.forecast ? M.FORECAST_WEIGHT[a.forecast] : 1))
-          const gap = radj.renewing - radj.riskAdjusted
-          const ins = I.setInsight(base.filter((a) => gapOf(a) > 0), gapOf)
-          return (
-            <Tile
-              label="Risk-adjusted renewals" value={fmtMoney(radj.riskAdjusted)}
-              foot={`${fmtPct(M.ratio(radj.riskAdjusted, radj.renewing))} of ${fmtMoney(radj.renewing)}${mine ? ', renewals to work' : ''}`}
-              takeaway={{
-                lead: gap > 0 ? `${fmtMoney(gap)} expected short of full renewal, ${ins.clause}.` : 'Every renewal is called Will renew or has no call.',
-                detail: 'Each renewal counts at its call: Will renew 95%, At risk 50%, Will churn 10%. The gap is what the calls say we lose.',
-              }}
-              drivers={ins.drivers} driversLabel="Largest expected losses"
-              onClick={() => openList(D.riskAdjustedList(accounts))}
-            />
-          )
-        })()}
+        <Tile label="Risk-adjusted renewals" value={fmtMoney(radj.riskAdjusted)} foot={`${fmtPct(M.ratio(radj.riskAdjusted, radj.renewing))} of ${fmtMoney(radj.renewing)}${mine ? ', renewals to work' : ''} · calls weighted: Will renew 95%, At risk 50%, Will churn 10%`} onClick={() => openList(D.riskAdjustedList(accounts))} />
         {/* New to this tab (NRR and GRR head Overview, and sit in the retention chart below). */}
-        <SetTile
+        <Tile
           label="Renewing in 30 days"
           value={fmtMoney(M.totalArr(due30))}
-          accounts={due30}
           foot={`${plural(due30.length, 'account')} · ${due30.filter(riskyHere).length} with health under 50`}
-          detail={`Calls: ${callMix(due30)}.${noticeSoon ? ` ${plural(noticeSoon, 'later renewal')} also ${noticeSoon === 1 ? 'has its' : 'have their'} notice deadline in 30 days.` : ''}`}
-          empty="Nothing renews in the next 30 days."
-          hint="At risk by health score; calls are the CSM's forecast."
+          hint={`At risk by health score. ${due30.filter((a) => a.forecast === 'At risk' || a.forecast === 'Will churn').length} have an At risk or Will churn call${noticeSoon ? `; ${plural(noticeSoon, 'later renewal')} also ${noticeSoon === 1 ? 'has its' : 'have their'} notice deadline in 30 days` : ''}.`}
           onClick={() => openList({ title: 'Renewing in 30 days', subtitle: 'Soonest first', keepOrder: true, accounts: [...due30].sort((a, b) => a.renewalDay! - b.renewalDay!), note: (a) => `call: ${forecastLabel(a)} · ${fmtRelDays(a.renewalDay!)}` })}
         />
         {/* Round 30 (user: counts must match between pages): the same open renewal tasks as the Renewals filter in the
             work list, from the same rule, so the two numbers agree. */}
-        {(() => {
-          const byOwner = new Map<string, number>()
-          for (const i of renewalWork) byOwner.set(i.owner, (byOwner.get(i.owner) ?? 0) + 1)
-          const owners = [...byOwner.entries()].sort((a, b) => b[1] - a[1])
-          const kinds: [string, number][] = [['checkpoints', cpWork], ['risky calls', renewalWork.filter((i) => i.id.startsWith('fc:')).length], ['calls to confirm', renewalWork.filter((i) => i.id.startsWith('rc:')).length]]
-          const topKind = [...kinds].sort((a, b) => b[1] - a[1])[0]
-          const n = renewalWork.length
-          const lead = !n ? 'No open renewal tasks.'
-            : n < 3 ? `${kinds.filter(([, v]) => v).map(([k, v]) => `${v} ${v === 1 ? k.replace(/s$/, '').replace('calls to confirm', 'call to confirm') : k}`).join(', ')}.`
-            : !mine && owners[0] && owners[0][1] >= n * 0.4 && owners.length > 1 ? `${I.ownerShare(owners[0][0], owners[0][1], n, upcoming.filter((a) => a.csm === owners[0][0]).length, upcoming.length, 'renewals in 120 days')}.`
-            : topKind[1] >= n * 0.5 ? `Mostly ${topKind[0]} (${topKind[1]} of ${n}).`
-            : `Spread across ${plural(new Set(renewalWork.map((i) => i.accountId)).size, 'account')}; no task type is half of them.`
-          return (
-            <Tile
-              label="Renewal tasks open"
-              value={n}
-              foot={kinds.map(([k, v]) => `${v} ${k}`).join(' · ')}
-              takeaway={{ lead, detail: n ? `On ${plural(new Set(renewalWork.map((i) => i.accountId)).size, 'account')}${mine ? '' : `, owned by ${plural(owners.length, 'CSM')}`}.` : undefined }}
-              drivers={mine ? kinds.filter(([, v]) => v).map(([k, v]) => ({ name: I.cap(k), value: String(v) })) : owners.slice(0, 3).map(([o, v]) => ({ name: o, value: String(v) }))}
-              driversLabel={mine ? 'By type' : 'By CSM'}
-              onClick={() => openList({ title: 'Open renewal tasks', subtitle: 'The Renewals items in the work list, most urgent first', keepOrder: true, accounts: [...new Map(renewalWork.map((i) => [i.accountId, ACCOUNT_BY_ID.get(i.accountId)!])).values()], note: (a) => renewalWork.filter((i) => i.accountId === a.id).map((i) => i.title).join(' · ') })}
-            />
-          )
-        })()}
+        <Tile
+          label="Renewal tasks open"
+          value={renewalWork.length}
+          foot={`${cpWork} checkpoints · ${renewalWork.filter((i) => i.id.startsWith('fc:')).length} risky calls · ${renewalWork.filter((i) => i.id.startsWith('rc:')).length} to confirm`}
+          onClick={() => openList({ title: 'Open renewal tasks', subtitle: 'The Renewals items in the work list, most urgent first', keepOrder: true, accounts: [...new Map(renewalWork.map((i) => [i.accountId, ACCOUNT_BY_ID.get(i.accountId)!])).values()], note: (a) => renewalWork.filter((i) => i.accountId === a.id).map((i) => i.title).join(' · ') })}
+        />
       </div>
 
 

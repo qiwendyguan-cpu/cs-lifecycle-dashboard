@@ -5,15 +5,12 @@ import * as M from '../data/metrics.ts'
 import * as D from '../data/drill.ts'
 import { useAppState } from '../state.tsx'
 import { fmtMoney, fmtPct, plural } from '../format.ts'
-import { Card, Delta, MiniBar, Pill } from '../components/ui.tsx'
+import { Card, Delta, MiniBar, Pill, Tile } from '../components/ui.tsx'
 import { HealthTrendChart, Legend, TrendLine } from '../components/charts.tsx'
 import { AccountTable } from '../components/AccountTable.tsx'
 import { npsByQuarter, responsesFor } from '../data/voc.ts'
 import { PlanCoverageCard } from '../components/SuccessPlan.tsx'
 import { whyHealthMoved } from '../data/healthWhy.ts'
-import * as I from '../data/insight.ts'
-import { HealthAvgTile, SetTile } from '../components/InsightTiles.tsx'
-import { AtRiskTile } from './Overview.tsx'
 
 const SEGMENTS = ['Enterprise', 'Mid-Market', 'Commercial'] as const
 
@@ -36,7 +33,9 @@ export function HealthView() {
   const { accounts, openList, filters } = useAppState()
   const live = M.activeAccounts(accounts)
   const trend = M.healthTrend(accounts)
+  const avg = Math.round(M.ratio(M.sum(live.map((a) => a.health)), live.length))
   const wk = 12 - M.weeksBack(filters.period) // the weekly reading the Period control points back to
+  const avgThen = Math.round(M.ratio(M.sum(live.map((a) => a.healthWeekly[wk])), live.length))
   const healthy = live.filter((a) => healthBand(a.health) === 'Healthy')
   const atRisk = live.filter((a) => healthBand(a.health) === 'Poor')
   const newlyRed = live.filter((a) => healthBand(a.health) === 'Poor' && healthBand(a.healthWeekly[8]) !== 'Poor')
@@ -72,38 +71,25 @@ export function HealthView() {
   return (
     <div className="stack">
       <div className="tiles">
-        <HealthAvgTile accounts={accounts} onClick={() => openList(D.healthList(accounts))} />
-        {(() => {
-          const was = live.filter((a) => a.healthWeekly[wk] >= 70)
-          const joined = healthy.filter((a) => a.healthWeekly[wk] < 70)
-          const left = was.filter((a) => a.health < 70)
-          const share = M.ratio(M.totalArr(healthy), M.totalArr(live))
-          return (
-            <SetTile
-              label="Healthy (70+), share of ARR" value={fmtPct(share)} accounts={healthy}
-              foot={plural(healthy.length, 'account')}
-              lead={`${joined.length >= left.length ? 'Up' : 'Down'} ${Math.abs(joined.length - left.length)} accounts ${M.weeklyTrendSuffix(filters.period)}: ${joined.length} reached 70, ${left.length} fell below.`}
-              detail={`${I.cap(I.setInsight(healthy).clause)}. ${I.setInsight(healthy).segLine}.`}
-              onClick={() => openList({ title: 'Healthy accounts', subtitle: 'Health score 70 or above', accounts: healthy })}
-            />
-          )
-        })()}
-        <AtRiskTile accounts={accounts} label="ARR at risk (health under 50)" onClick={() => openList({ title: 'At risk (health under 50)', subtitle: 'Health score under 50', accounts: atRisk, note: (a) => `Weakest: ${weakestPart(a)}` })} />
-        {(() => {
-          const causes = new Map<string, number>()
-          for (const a of newlyRed) { const top = whyHealthMoved(a)[0]; if (top) causes.set(HEALTH_PART_LABELS[top.part].toLowerCase(), (causes.get(HEALTH_PART_LABELS[top.part].toLowerCase()) ?? 0) + 1) }
-          const [cause, k] = [...causes.entries()].sort((x, y) => y[1] - x[1])[0] ?? ['', 0]
-          return (
-            <SetTile
-              label="Newly at risk" value={fmtMoney(M.totalArr(newlyRed))} accounts={newlyRed}
-              foot={`${plural(newlyRed.length, 'account')} crossed under 50 in 4 weeks`}
-              detail={cause ? `The part that fell most: ${cause} for ${k} of ${newlyRed.length}${k === newlyRed.length ? '' : `; ${[...causes.entries()].filter(([c]) => c !== cause).map(([c, j]) => `${c} for ${j}`).join(', ')}`}.` : undefined}
-              empty="No account crossed under 50 in the last 4 weeks."
-              drivers={[...newlyRed].sort((a, b) => b.arr - a.arr).slice(0, 3).map((a) => ({ name: a.name, value: `${fmtMoney(a.arr)} · ${a.healthWeekly[8]}→${a.health}` }))}
-              onClick={() => openList({ title: 'Newly at risk (health under 50)', subtitle: 'Were 50 or above 4 weeks ago, under 50 now', accounts: newlyRed, note: moveNote })}
-            />
-          )
-        })()}
+        <Tile label="Average health" value={avg} foot={<Delta value={avg - avgThen} suffix={M.weeklyTrendSuffix(filters.period)} />} onClick={() => openList(D.healthList(accounts))} />
+        <Tile
+          label="Healthy (70+), share of ARR"
+          value={fmtPct(M.ratio(M.totalArr(healthy), M.totalArr(live)))}
+          foot={plural(healthy.length, 'account')}
+          onClick={() => openList({ title: 'Healthy accounts', subtitle: 'Health score 70 or above', accounts: healthy })}
+        />
+        <Tile
+          label="ARR at risk (health under 50)"
+          value={fmtMoney(M.totalArr(atRisk))}
+          foot={`${plural(atRisk.length, 'account')} · health score only, not the forecast`}
+          onClick={() => openList({ title: 'At risk (health under 50)', subtitle: 'Health score under 50', accounts: atRisk, note: (a) => `Weakest: ${weakestPart(a)}` })}
+        />
+        <Tile
+          label="Newly at risk"
+          value={fmtMoney(M.totalArr(newlyRed))}
+          foot={`${plural(newlyRed.length, 'account')} crossed under 50 in 4 weeks`}
+          onClick={() => openList({ title: 'Newly at risk (health under 50)', subtitle: 'Were 50 or above 4 weeks ago, under 50 now', accounts: newlyRed, note: moveNote })}
+        />
       </div>
 
       {/* Accounts to act on first, then the trend (round 2 panel). */}

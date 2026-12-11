@@ -3,8 +3,7 @@
 import { requestBoard, type RoadmapStatus } from '../data/requests.ts'
 import * as M from '../data/metrics.ts'
 import { useAppState } from '../state.tsx'
-import { fmtMoney, fmtPct, fmtRelDays, plural } from '../format.ts'
-import * as I from '../data/insight.ts'
+import { fmtMoney, fmtRelDays, plural } from '../format.ts'
 import { Card, Pill, Tile, type Tone } from '../components/ui.tsx'
 import { useLocalState } from '../localState.ts'
 import { useState } from 'react'
@@ -174,30 +173,12 @@ export function FeedbackView() {
     ...themes.filter((t) => type === 'All' || t.def.type === type).map((t): Row => ({ id: t.def.id, title: t.def.title, type: t.def.type, customers: t.accounts.length, arr: t.arr, source: [t.nps ? `${t.nps} NPS` : '', t.tickets ? `${plural(t.tickets, 'ticket')}` : ''].filter(Boolean).join(' · '), quote: t.example, status: themeStatus(t), open: () => openTheme(t) })),
   ].sort((x, y) => Number(x.type === 'Praise') - Number(y.type === 'Praise') || y.arr - x.arr) // praise last
 
-  // Round 49 (user): what is behind each Feedback tile.
-  const fb = (() => {
-    const per = board.map((g) => ({ name: g.def.title, value: g.asks.length })).sort((a, b) => b.value - a.value)
-    const top3 = M.ratio(M.sum(per.slice(0, 3).map((x) => x.value)), asks.length)
-    const top = board[0]
-    const topAccts = top ? [...new Map(top.asks.map((x) => [x.account.id, x.account])).values()] : []
-    const topIns = I.setInsight(topAccts)
-    const blk = I.setInsight(blockerAccts)
-    return {
-      asks: asks.length ? { lead: top3 >= 0.5 ? `Concentrated: the top 3 requests are ${fmtPct(top3)} of all asks.` : `Spread out: the top 3 requests are only ${fmtPct(top3)} of asks.`, detail: `${plural(board.length, 'distinct request')}; ${plural(per.filter((x) => x.value === 1).length, 'request')} came from one customer only.` } : { lead: 'No feature requests logged.' },
-      asksD: per.slice(0, 3).map((x) => ({ name: x.name, value: `${x.value} asks` })),
-      top: top ? { lead: `${I.cap(topIns.clause)}.`, detail: board[1] ? `Next by ARR: ${board[1].def.title}, ${fmtMoney(board[1].arr)}. Status: ${top.def.status}.` : `Status: ${top.def.status}.` } : undefined,
-      topD: topIns.drivers,
-      blk: blockerAccts.length ? { lead: `${I.cap(blk.clause)}.`, detail: `${plural(blockerAccts.filter((a) => a.renewalDay !== null && a.renewalDay <= 120).length, 'customer')} renew within 120 days.` } : { lead: 'No request is called a renewal blocker.' },
-      blkD: blk.drivers,
-    }
-  })()
-
   return (
     <div className="stack">
       <div className="tiles">
-        <Tile label="Feature requests logged" takeaway={fb.asks} drivers={fb.asksD} driversLabel="Most asked" value={asks.length} foot={`${board.length} distinct requests, from ${plural(new Set(asks.map((x) => x.account.id)).size, 'customer')}`} onClick={() => { const accts = [...new Map(asks.map((x) => [x.account.id, x.account])).values()]; openList({ title: 'Customers with a feature request', subtitle: 'Largest first; the requests each one logged', accounts: accts, note: (a) => [...new Set(asks.filter((x) => x.account === a).map((x) => board.find((g) => g.def.id === x.requestId)!.def.title))].join(', ') }) }} />
-        <Tile label="Top feature request, by ARR" takeaway={fb.top} drivers={fb.topD} driversLabel="Largest customers asking" value={board[0] ? fmtMoney(board[0].arr) : '—'} foot={board[0] ? `${board[0].def.title} · ${plural(board[0].accounts, 'customer')}` : ''} onClick={board[0] ? () => open(board[0]) : undefined} />
-        <Tile label="Customers with a renewal blocker" takeaway={fb.blk} drivers={fb.blkD} value={blockerAccts.length} foot={`${fmtMoney(M.totalArr(blockerAccts))} ARR · ${plural(blockers.length, 'blocker request')}`} onClick={() => openList({ title: 'Requests called a renewal blocker', accounts: blockerAccts, note: (a) => blockers.filter((x) => x.account === a).map((x) => board.find((g) => g.def.id === x.requestId)!.def.title).join(', ') })} />
+        <Tile label="Feature requests logged" value={asks.length} foot={`${board.length} distinct requests, from ${plural(new Set(asks.map((x) => x.account.id)).size, 'customer')}`} onClick={() => { const accts = [...new Map(asks.map((x) => [x.account.id, x.account])).values()]; openList({ title: 'Customers with a feature request', subtitle: 'Largest first; the requests each one logged', accounts: accts, note: (a) => [...new Set(asks.filter((x) => x.account === a).map((x) => board.find((g) => g.def.id === x.requestId)!.def.title))].join(', ') }) }} />
+        <Tile label="Top feature request, by ARR" value={board[0] ? fmtMoney(board[0].arr) : '—'} foot={board[0] ? `${board[0].def.title} · ${plural(board[0].accounts, 'customer')}` : ''} onClick={board[0] ? () => open(board[0]) : undefined} />
+        <Tile label="Customers with a renewal blocker" value={blockerAccts.length} foot={`${fmtMoney(M.totalArr(blockerAccts))} ARR · ${plural(blockers.length, 'blocker request')}`} onClick={() => openList({ title: 'Requests called a renewal blocker', accounts: blockerAccts, note: (a) => blockers.filter((x) => x.account === a).map((x) => board.find((g) => g.def.id === x.requestId)!.def.title).join(', ') })} />
       </div>
       {/* 2026-12-10 (user): manager view leaves out Renewal blockers renewing soon. */}
       {filters.persona === 'csm' && <RenewalBlockers />}

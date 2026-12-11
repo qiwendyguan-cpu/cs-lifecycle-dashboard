@@ -9,11 +9,6 @@ import { fmtMoney, fmtPct, fmtRelDays, plural, signalDeadline } from '../format.
 import { BarList, Card, MiniBar, Pill, Segmented, Select, SimpleTable, Tile } from '../components/ui.tsx'
 import { SIGNAL_TONE, sortForAttention } from '../components/signals.tsx'
 import { playProgress, usePlays } from '../components/Playbook.tsx'
-import * as I from '../data/insight.ts'
-import { signalInsight } from '../components/InsightTiles.tsx'
-
-/** Signals per owner, most first (round 49: is a backlog one person or everyone?). */
-const byOwner = (xs: Signal[]) => { const m = new Map<string, number>(); for (const s of xs) m.set(s.owner, (m.get(s.owner) ?? 0) + 1); return [...m.entries()].sort((a, b) => b[1] - a[1]) }
 
 type View = 'open' | 'overdue' | 'recent'
 const STATUS_TONE = { Open: 'warning', Responded: 'accent', Saved: 'good', Resolved: 'good', Lost: 'critical' } as const
@@ -31,77 +26,40 @@ export function SignalsView() {
   return (
     <div className="stack">
       <div className="tiles">
-        {(() => {
-          const si = signalInsight(open)
-          return (
-            <Tile
-              label="Unanswered signals"
-              value={stats.open}
-              danger={filters.persona === 'csm' && overdue.length > 0}
-              foot={filters.persona === 'csm' ? `${overdue.length} past deadline · on ${plural(new Set(open.map((s) => s.accountId)).size, 'account')}` : `On ${plural(new Set(open.map((s) => s.accountId)).size, 'account')} · ${signals.filter((s) => s.status === 'Responded').length} more under way (answered)`}
-              takeaway={open.length ? { lead: `${I.cap(si.lead)}.`, detail: `${overdue.length} of ${open.length} are past their deadline.` } : { lead: 'Nothing open: every signal is answered.' }}
-              drivers={si.typeLine} driversLabel="By signal type"
-              onClick={() => openList({ title: 'Accounts with open signals', subtitle: 'Not yet answered', accounts: accountsOf(open), note: (a) => noteFor(a.id, open) })}
-            />
-          )
-        })()}
+        <Tile
+          label="Unanswered signals"
+          value={stats.open}
+          danger={filters.persona === 'csm' && overdue.length > 0}
+          foot={filters.persona === 'csm' ? `${overdue.length} past deadline · on ${plural(new Set(open.map((s) => s.accountId)).size, 'account')}` : `On ${plural(new Set(open.map((s) => s.accountId)).size, 'account')} · ${signals.filter((s) => s.status === 'Responded').length} more under way (answered)`}
+          onClick={() => openList({ title: 'Accounts with open signals', subtitle: 'Not yet answered', accounts: accountsOf(open), note: (a) => noteFor(a.id, open) })}
+        />
         {/* Round 44 (usability judge): total first, then the subset past deadline. */}
         {/* Round 31 (front-line judge): in My book the overdue and unanswered tiles were often the same number; one tile there. */}
-        {filters.persona !== 'csm' && (() => {
-          const own = byOwner(overdue)
-          const n = overdue.length
-          return (
-            <Tile
-              label="Of which past deadline"
-              value={n}
-              danger={n > 0}
-              foot={`${plural(overdueAccts.length, 'account')} · ${fmtMoney(M.totalArr(overdueAccts))} ARR`}
-              takeaway={n ? {
-                lead: own.length === 1 ? `All with one owner, ${own[0][0]}.` : own[0][1] >= n * 0.4 ? `${I.ownerShare(own[0][0], own[0][1], n, open.filter((s) => s.owner === own[0][0]).length, open.length, 'all unanswered signals')}.` : `Spread across ${plural(own.length, 'owner')}; the most any one has is ${own[0][1]}.`,
-                detail: `${I.cap(signalInsight(overdue).lead)}.`,
-              } : { lead: 'Nothing is past its deadline.' }}
-              drivers={own.slice(0, 3).map(([o, k]) => ({ name: o, value: String(k) }))} driversLabel="By owner"
-              onClick={() => openList({ title: 'Overdue signals', subtitle: 'Past the response deadline with no answer', accounts: overdueAccts, note: (a) => noteFor(a.id, overdue) })}
-            />
-          )
-        })()}
-        {(() => {
-          const late = windowed.filter((s) => (s.respondedDay !== null && s.respondedDay > s.dueDay) || (s.respondedDay === null && s.dueDay < 0))
-          const due = windowed.filter((s) => s.respondedDay !== null || s.dueDay < 0)
-          const own = byOwner(late)
-          return (
-            <Tile
-              label="Answered on time"
-              value={fmtPct(winStats.onTime)}
-              foot={`Signals raised in the last ${p} days`}
-              takeaway={late.length ? {
-                lead: `${late.length} of ${due.length} missed the deadline${filters.persona === 'csm' || own.length < 2 ? '' : own[0][1] >= late.length * 0.4 ? `. ${I.ownerShare(own[0][0], own[0][1], late.length, due.filter((s) => s.owner === own[0][0]).length, due.length, 'signals due')}` : `, spread across ${plural(own.length, 'owner')}`}.`,
-                detail: `${I.cap(signalInsight(late).lead)}.`,
-              } : { lead: `Every signal due in the last ${p} days was answered on time.` }}
-              drivers={filters.persona === 'csm' ? undefined : own.slice(0, 3).map(([o, k]) => ({ name: o, value: `${k} of ${due.filter((s) => s.owner === o).length} late` }))} driversLabel="Late, by owner"
-              onClick={() => openList({ title: 'Answered late or not yet', subtitle: `Signals raised in the last ${p} days that missed their deadline`, accounts: accountsOf(late), note: (a) => noteFor(a.id, late) })}
-            />
-          )
-        })()}
-        {(() => {
-          const closed = signals.filter((s) => s.status === 'Saved' || s.status === 'Lost')
-          const lost = closed.filter((s) => s.status === 'Lost')
-          const lostAccts = accountsOf(lost)
-          const byType = [...new Set(closed.map((s) => s.type))].map((t) => { const xs = closed.filter((s) => s.type === t); return { t, n: xs.length, rate: M.ratio(xs.filter((s) => s.status === 'Saved').length, xs.length) } }).filter((x) => x.n >= 3).sort((a, b) => a.rate - b.rate)
-          return (
-            <Tile
-              label="Save rate"
-              value={fmtPct(stats.saveRate)}
-              foot="Save actions closed in 12 months"
-              takeaway={closed.length ? {
-                lead: `Saved ${closed.length - lost.length} of ${closed.length}${byType.length > 1 ? `; ${byType[0].t} saves least often (${fmtPct(byType[0].rate)} of ${byType[0].n})` : ''}.`,
-                detail: lost.length ? `The ${plural(lost.length, 'loss', 'losses')} were on ${fmtMoney(M.totalArr(lostAccts))} ARR, ${I.setInsight(lostAccts).clause}.` : 'No save action was lost.',
-              } : { lead: 'No save actions closed in 12 months.' }}
-              drivers={byType.slice(0, 3).map((x) => ({ name: x.t, value: `${fmtPct(x.rate)} of ${x.n}` }))} driversLabel="Lowest save rate, by signal"
-              onClick={() => openList({ title: 'Save actions closed', subtitle: 'Saved or lost, last 12 months', accounts: accountsOf(closed), note: (a) => closed.filter((s) => s.accountId === a.id).map((s) => `${s.type}: ${s.status}`).join('; ') })}
-            />
-          )
-        })()}
+        {filters.persona !== 'csm' && <Tile
+          label="Of which past deadline"
+          value={overdue.length}
+          danger={overdue.length > 0}
+          foot={`${plural(overdueAccts.length, 'account')} · ${fmtMoney(M.totalArr(overdueAccts))} ARR`}
+          onClick={() => openList({ title: 'Overdue signals', subtitle: 'Past the response deadline with no answer', accounts: overdueAccts, note: (a) => noteFor(a.id, overdue) })}
+        />}
+        <Tile
+          label="Answered on time"
+          value={fmtPct(winStats.onTime)}
+          foot={`Signals raised in the last ${p} days`}
+          onClick={() => {
+            const late = windowed.filter((s) => (s.respondedDay !== null && s.respondedDay > s.dueDay) || (s.respondedDay === null && s.dueDay < 0))
+            openList({ title: 'Answered late or not yet', subtitle: `Signals raised in the last ${p} days that missed their deadline`, accounts: accountsOf(late), note: (a) => noteFor(a.id, late) })
+          }}
+        />
+        <Tile
+          label="Save rate"
+          value={fmtPct(stats.saveRate)}
+          foot="Save actions closed in 12 months"
+          onClick={() => {
+            const closed = signals.filter((s) => s.status === 'Saved' || s.status === 'Lost')
+            openList({ title: 'Save actions closed', subtitle: 'Saved or lost, last 12 months', accounts: accountsOf(closed), note: (a) => closed.filter((s) => s.accountId === a.id).map((s) => `${s.type}: ${s.status}`).join('; ') })
+          }}
+        />
       </div>
 
       <Feed />

@@ -47,14 +47,9 @@ export function Delta({ value, unit = 'pts', goodWhen = 'up', suffix }: { value:
   )
 }
 
-/** Round 49 (user): a tile reads like an analyst's note. `takeaway.lead` is the conclusion, `detail` the support, and
- *  `drivers` the few accounts (or people, or requests) that make up most of the number, with how much each adds. */
-export interface Takeaway { lead: ReactNode; detail?: ReactNode }
-export interface Driver { name: string; value: string }
-
 export function Tile({
-  label, value, foot, onClick, danger, hint, takeaway, drivers, driversLabel = 'Largest',
-}: { label: string; value: ReactNode; foot?: ReactNode; onClick?: () => void; danger?: boolean; hint?: string; takeaway?: Takeaway; drivers?: Driver[]; driversLabel?: string }) {
+  label, value, foot, onClick, danger, hint,
+}: { label: string; value: ReactNode; foot?: ReactNode; onClick?: () => void; danger?: boolean; hint?: string }) {
   const body = (
     <>
       <span className="tile-label">{label}</span>
@@ -63,20 +58,6 @@ export function Tile({
       {/* Wraps instead of being cut off (truncation-strategy); the full text is also in the title. */}
       {/* Round 31 (judges): the text cue moved from beside the number into the foot, so tiles keep one shape. */}
       {(foot || danger) && <span className="tile-foot" title={typeof foot === 'string' ? foot : undefined}>{danger && <strong className="danger">Needs action{foot ? ' · ' : ''}</strong>}{foot}</span>}
-      {takeaway && (
-        <span className="tile-takeaway">
-          <span className="tile-lead">{takeaway.lead}</span>
-          {takeaway.detail && <span className="tile-detail"> {takeaway.detail}</span>}
-        </span>
-      )}
-      {drivers && drivers.length > 0 && (
-        <span className="tile-drivers">
-          <span className="tile-drivers-head">{driversLabel}</span>
-          {drivers.map((d, i) => (
-            <span className="tile-driver" key={i}><span className="tile-driver-name" title={d.name}>{d.name}</span><span className="num">{d.value}</span></span>
-          ))}
-        </span>
-      )}
       {/* Own line at the bottom, so labels never wrap around it. */}
       {onClick && <span className="tile-more" aria-hidden="true">Details ›</span>}
     </>

@@ -10,9 +10,6 @@ import { BarList, Card, Tile } from '../components/ui.tsx'
 import { Waterfall } from '../components/charts.tsx'
 import { AccountTable } from '../components/AccountTable.tsx'
 import { dateOf } from '../data/generate.ts'
-import * as I from '../data/insight.ts'
-import { SetTile } from '../components/InsightTiles.tsx'
-import { PipelineTile } from './Overview.tsx'
 
 /** Round 31 (Head of CS judge: Expansion had no "who needs help"): open deals that are behind for their close
  *  date (still Identified or Qualified with 30 days or less to go) or sit on an at-risk account. Largest first. */
@@ -73,56 +70,20 @@ export function ExpansionView() {
   return (
     <div className="stack">
       <div className="tiles">
-        {(() => {
-          const mv = I.arrMoves(accounts, 12)
-          const ins = I.setInsight(accounts.filter((a) => a.arrHistory[12] > 0 && a.arrHistory[24] > a.arrHistory[12]), (a) => a.arrHistory[24] - a.arrHistory[12])
-          const lost = bridge.churn + bridge.contraction
-          return (
-            <Tile
-              label="Expansion ARR (12 months)" value={fmtMoney(bridge.expansion)}
-              foot={`${fmtPct(M.ratio(bridge.expansion, bridge.start), 1)} of starting ARR`}
-              takeaway={{
-                lead: `${I.cap(ins.clause)}.`,
-                detail: `${plural(mv.upN, 'account')} grew. It ${bridge.expansion >= lost ? 'more than covers' : 'covers ' + fmtPct(M.ratio(bridge.expansion, lost)) + ' of'} the ${fmtMoney(lost)} lost to churn and downsizing. ${ins.segLine}.`,
-              }}
-              drivers={ins.drivers}
-              onClick={() => openList(D.expansionList(accounts))}
-            />
-          )
-        })()}
-        <PipelineTile accounts={accounts} />
-        {(() => {
-          const byCsm = new Map<string, number>()
-          for (const a of withOpps) for (const o of a.opportunities) if (o.source === 'CSM-sourced') byCsm.set(a.csm, (byCsm.get(a.csm) ?? 0) + o.amount)
-          const s = I.split([...byCsm.entries()].map(([name, value]) => ({ name, value })))
-          return (
-            <Tile
-              label="CSM-sourced" value={fmtPct(M.ratio(csmSourced, pipe.total))}
-              foot={`${fmtMoney(csmSourced)} of pipeline`}
-              takeaway={s.count ? {
-                lead: s.shape === 'led' || s.shape === 'one' ? `Mostly one CSM: ${s.movers[0].name} found ${fmtPct(s.topShare)} of it.` : `Spread across ${plural(s.count, 'CSM')}; the most any one found is ${fmtPct(s.topShare)}.`,
-                detail: `The other ${fmtPct(1 - M.ratio(csmSourced, pipe.total))} came from AEs and inbound.`,
-              } : { lead: 'No CSM-sourced deals open.' }}
-              drivers={I.topLines(s)} driversLabel="By CSM"
-              onClick={() => openList({ title: 'CSM-sourced expansion', subtitle: 'Accounts with an open opportunity the CSM found', accounts: withOpps.filter((a) => a.opportunities.some((o) => o.source === 'CSM-sourced')), note: oppNote })}
-            />
-          )
-        })()}
-        {(() => {
-          const ids = new Set(closing.map((o) => o.accountId))
-          const xs = withOpps.filter((a) => ids.has(a.id))
-          const amt = (a: Account) => M.sum(closing.filter((o) => o.accountId === a.id).map((o) => o.amount))
-          const early = closing.filter((o) => o.stage === 'Identified' || o.stage === 'Qualified')
-          return (
-            <SetTile
-              label="Closing in 90 days" value={fmtMoney(M.sum(closing.map((o) => o.amount)))} accounts={xs} amount={amt}
-              foot={plural(closing.length, 'opportunity', 'opportunities')}
-              detail={`${early.length ? `${plural(early.length, 'deal')} (${fmtMoney(M.sum(early.map((o) => o.amount)))}) still Identified or Qualified.` : 'All are past Qualified.'} ${plural(xs.filter(M.isAtRisk).length, 'account')} at risk.`}
-              empty="Nothing expected to close in 90 days."
-              onClick={() => openList({ title: 'Expansion closing in 90 days', subtitle: 'Open opportunities by expected close date', accounts: xs, note: oppNote })}
-            />
-          )
-        })()}
+        <Tile label="Expansion ARR (12 months)" value={fmtMoney(bridge.expansion)} foot={`${fmtPct(M.ratio(bridge.expansion, bridge.start), 1)} of starting ARR`} onClick={() => openList(D.expansionList(accounts))} />
+        <Tile
+          label="Expansion pipeline"
+          value={fmtMoney(pipe.total)}
+          foot={`${plural(pipe.count, "open deal")} on ${plural(withOpps.length, 'account')}`}
+          onClick={() => openList({ title: 'Accounts with open expansion', accounts: withOpps, note: oppNote })}
+        />
+        <Tile label="CSM-sourced" value={fmtPct(M.ratio(csmSourced, pipe.total))} foot={`${fmtMoney(csmSourced)} of pipeline`} onClick={() => openList({ title: 'CSM-sourced expansion', subtitle: 'Accounts with an open opportunity the CSM found', accounts: withOpps.filter((a) => a.opportunities.some((o) => o.source === 'CSM-sourced')), note: oppNote })} />
+        <Tile
+          label="Closing in 90 days"
+          value={fmtMoney(M.sum(closing.map((o) => o.amount)))}
+          foot={plural(closing.length, 'opportunity', 'opportunities')}
+          onClick={() => openList({ title: 'Expansion closing in 90 days', subtitle: 'Open opportunities by expected close date', accounts: [...new Set(closing.map((o) => o.accountId))].map((id) => live.find((a) => a.id === id)!).filter(Boolean), note: oppNote })}
+        />
       </div>
 
       <DealsNeedingHelp />

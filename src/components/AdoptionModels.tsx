@@ -10,8 +10,6 @@ import { Card, Pill, Segmented, Select, Tile } from './ui.tsx'
 import type { ReactNode } from 'react'
 import { TrendLine } from './charts.tsx'
 import { AccountTable } from './AccountTable.tsx'
-import * as I from '../data/insight.ts'
-import { SetTile } from './InsightTiles.tsx'
 
 export type Model = 'seats' | 'usage'
 export const MODEL_KEY = 'adoption-model'
@@ -115,48 +113,10 @@ export function UsageAdoption({ definition }: { definition: ReactNode }) {
   return (
     <>
       <div className="tiles">
-        {(() => {
-          const over = live.filter((a) => u(a).pace > 1.1)
-          const med = M.median(live.map((a) => u(a).pace))
-          return (
-            <Tile
-              label="Commit pace, median" value={fmtPct(med)}
-              foot="Recent run-rate vs the even pace to use the commit"
-              takeaway={{
-                lead: `${med < 0.9 ? 'The typical customer is behind pace' : med > 1.1 ? 'The typical customer is ahead of pace' : 'The typical customer is on pace'}: ${slow.length} under half, ${over.length} over 110%.`,
-                detail: `Under half pace is ${fmtMoney(M.totalArr(slow))} ARR (${fmtPct(M.ratio(M.totalArr(slow), M.totalArr(live)))} of live). ${I.cap(I.setInsight(slow).clause)}.`,
-              }}
-              drivers={[...slow].sort((a, b) => b.arr - a.arr).slice(0, 3).map((a) => ({ name: a.name, value: `${fmtPct(u(a).pace)} · ${fmtMoney(a.arr)}` }))}
-              driversLabel="Largest under half pace"
-              onClick={() => openList({ title: 'Commit pace', subtitle: 'Slowest first', keepOrder: true, accounts: [...live].sort((a, b) => u(a).pace - u(b).pace), note })}
-            />
-          )
-        })()}
-        <SetTile
-          label="Burning under half the pace" value={slow.length} accounts={slow}
-          amount={(a) => Math.max(0, u(a).commit - u(a).projected) * CREDIT_PRICE}
-          foot={`${fmtMoney(M.totalArr(slow))} ARR · unused commit is the usage-model churn signal`}
-          detail={`Shares are of the commit they will leave unused (${fmtMoney(M.sum(slow.map((a) => Math.max(0, u(a).commit - u(a).projected) * CREDIT_PRICE)))}). ${plural(slow.filter((a) => a.renewalDay !== null && a.renewalDay <= 120).length, 'account')} renew within 120 days.`}
-          empty="No account is under half its committed pace."
-          driversLabel="Most unused commit"
-          onClick={() => openList({ title: 'Under 50% of committed pace', subtitle: 'Will leave credits unused at renewal', accounts: slow, note })}
-        />
-        <SetTile
-          label="Run out before renewal" value={runOut.length} accounts={runOut}
-          amount={(a) => (u(a).projected - u(a).commit) * CREDIT_PRICE}
-          foot={`≈${fmtMoney(overage)} of extra usage at list: true-up or expansion`}
-          detail={`Shares are of the extra usage. ${plural(runOut.filter((a) => !a.opportunities.length).length, 'account')} with no open expansion deal yet.`}
-          empty="No account runs out of credits before renewal."
-          driversLabel="Most extra usage"
-          onClick={() => openList({ title: 'Credits run out before renewal', subtitle: 'At the last 4 weeks’ run-rate; soonest first', keepOrder: true, accounts: [...runOut].sort((a, b) => u(a).runOutDay! - u(b).runOutDay!), note })}
-        />
-        <SetTile
-          label="Rows processed, 30 days" value={fmtRows(totalRows)} accounts={live}
-          amount={(a) => u(a).rows30d} fmt={fmtRows}
-          foot={`${fmtMoney(unused)} of commit projected unused at term end`}
-          detail={`Shares are of rows processed across ${plural(live.length, 'live account')}.`}
-          driversLabel="Most rows"
-        />
+        <Tile label="Commit pace, median" value={fmtPct(M.median(live.map((a) => u(a).pace)))} foot="Recent run-rate vs the even pace to use the commit" onClick={() => openList({ title: 'Commit pace', subtitle: 'Slowest first', keepOrder: true, accounts: [...live].sort((a, b) => u(a).pace - u(b).pace), note })} />
+        <Tile label="Burning under half the pace" value={slow.length} foot={`${fmtMoney(M.totalArr(slow))} ARR · unused commit is the usage-model churn signal`} onClick={() => openList({ title: 'Under 50% of committed pace', subtitle: 'Will leave credits unused at renewal', accounts: slow, note })} />
+        <Tile label="Run out before renewal" value={runOut.length} foot={`≈${fmtMoney(overage)} of extra usage at list: true-up or expansion`} onClick={() => openList({ title: 'Credits run out before renewal', subtitle: 'At the last 4 weeks’ run-rate; soonest first', keepOrder: true, accounts: [...runOut].sort((a, b) => u(a).runOutDay! - u(b).runOutDay!), note })} />
+        <Tile label="Rows processed, 30 days" value={fmtRows(totalRows)} foot={`${fmtMoney(unused)} of commit projected unused at term end`} />
       </div>
       {definition}
       <div className="grid grid-2">

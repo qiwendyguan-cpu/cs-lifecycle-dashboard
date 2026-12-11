@@ -6,7 +6,6 @@ import { useAppState } from '../state.tsx'
 import { fmtMoney, fmtRelDays, plural, fmtPct } from '../format.ts'
 import { BarList, Card, Pill, Segmented, Tile } from '../components/ui.tsx'
 import { useState } from 'react'
-import * as I from '../data/insight.ts'
 
 const soon = (x: Invoice) => x.account.renewalDay !== null && x.account.renewalDay <= M.RENEWAL_WINDOW
 type SortKey = 'csm' | 'amount' | 'age' | 'renewal'
@@ -46,15 +45,6 @@ export function BillingView() {
   // Kept apart from atRenewal so the two tiles never count the same invoice twice.
   const risky = inv.filter((x) => M.isAtRisk(x.account) && !atRenewal.includes(x))
   const riskyRenewing = atRenewal.filter((x) => M.isAtRisk(x.account)).length
-  // Round 49 (user): for each tile, is the money owed by one customer, a few, or many?
-  const invIns = (xs: Invoice[]) => I.setInsight([...new Set(xs.map((x) => x.account))], (a) => xs.filter((x) => x.account === a).reduce((t, x) => t + x.amount, 0))
-  const sumOf = (xs: Invoice[]) => xs.reduce((t, x) => t + x.amount, 0)
-  const take = (xs: Invoice[], detail: string, none: string) => { const ins = invIns(xs); return { t: xs.length ? { lead: `${I.cap(ins.clause)}.`, detail } : { lead: none }, d: ins.drivers } }
-  const old = inv.filter((x) => x.daysPastDue >= 60)
-  const tAll = take(inv, `${fmtMoney(sumOf(old))} is 60+ days late (${plural(old.length, 'invoice')}); ${fmtMoney(sumOf(inv.filter((x) => x.daysPastDue < 15)))} is under 15 days, routine.`, 'Nothing overdue.')
-  const tCsm = take(csm, `Oldest is ${csm.length ? Math.max(...csm.map((x) => x.daysPastDue)) : 0} days late. ${plural(csm.filter((x) => M.isAtRisk(x.account)).length, 'customer')} also at risk on health.`, 'Finance has not asked for help on any invoice.')
-  const tRen = take(atRenewal, `${riskyRenewing} of these customers are at risk; settle the invoice before the renewal call.`, 'No overdue invoice on a renewal in 120 days.')
-  const tRisky = take(risky, `Late payment on an at-risk account often means they are leaving. ${plural(risky.filter((x) => x.csmNeeded).length, 'invoice')} already need the CSM.`, 'No overdue invoice on an at-risk account renewing later.')
   const invCtx = (x: Invoice) => `Overdue invoice ${x.number} · ${fmtMoney(x.amount)} · ${x.daysPastDue} days late · ${x.stage} (Finance: ${x.owner})`
   const list = (title: string, xs: Invoice[]) => openList({ title, keepOrder: true, accounts: xs.map((x) => x.account), note: (a) => { const x = xs.find((i) => i.account === a)!; return `${x.number} · ${fmtMoney(x.amount)} · ${x.daysPastDue} days late · ${x.stage}` } })
   const shown = level === null ? inv : inv.filter((x) => levelOf(x).n === level)
@@ -66,10 +56,10 @@ export function BillingView() {
       <div className="tiles">
         {/* Round 34 (Head of CS judge: this tile and Needs the CSM both showed the over-30-day total): the total, with how
             much of it is routine (under 15 days), so it doesn't read as alarming; the CSM share is the next tile. */}
-        <Tile label="Overdue" takeaway={tAll.t} drivers={tAll.d} value={fmtMoney(total)} foot={`${fmtPct(M.ratio(total, M.totalArr(M.activeAccounts(accounts))))} of ARR · ${plural(inv.length, 'invoice')}`} onClick={() => list('Overdue invoices', inv)} />
-        <Tile label="Needs the CSM" takeaway={tCsm.t} drivers={tCsm.d} value={fmtMoney(csm.reduce((s, x) => s + x.amount, 0))} foot={`${plural(csm.length, 'invoice')} over 30 days · Finance has asked for help`} danger={csm.length > 0} onClick={() => list('Over 30 days: CSM help needed', csm)} />
-        <Tile label="Owed, renewing soon" takeaway={tRen.t} drivers={tRen.d} value={fmtMoney(atRenewal.reduce((s, x) => s + x.amount, 0))} foot={`${plural(atRenewal.length, 'invoice')} · ${filters.persona === 'csm' ? 'renewal or notice' : 'renews'} in 120 days · ${riskyRenewing} at risk`} onClick={() => list('Overdue and renewing in 120 days', atRenewal)} />
-        <Tile label="Owed, at risk, renews later" takeaway={tRisky.t} drivers={tRisky.d} value={fmtMoney(risky.reduce((s, x) => s + x.amount, 0))} foot={`${plural(risky.length, 'invoice')} · renews after 120 days`} onClick={() => list('Overdue, at risk, renewal more than 120 days out', risky)} />
+        <Tile label="Overdue" value={fmtMoney(total)} foot={`${fmtPct(M.ratio(total, M.totalArr(M.activeAccounts(accounts))))} of ARR · ${plural(inv.length, 'invoice')} · ${fmtMoney(inv.filter((x) => x.daysPastDue < 15).reduce((t, x) => t + x.amount, 0))} under 15 days, routine`} onClick={() => list('Overdue invoices', inv)} />
+        <Tile label="Needs the CSM" value={fmtMoney(csm.reduce((s, x) => s + x.amount, 0))} foot={`${plural(csm.length, 'invoice')} over 30 days · Finance has asked for help`} danger={csm.length > 0} onClick={() => list('Over 30 days: CSM help needed', csm)} />
+        <Tile label="Owed, renewing soon" value={fmtMoney(atRenewal.reduce((s, x) => s + x.amount, 0))} foot={`${plural(atRenewal.length, 'invoice')} · ${filters.persona === 'csm' ? 'renewal or notice' : 'renews'} in 120 days · ${riskyRenewing} at risk`} onClick={() => list('Overdue and renewing in 120 days', atRenewal)} />
+        <Tile label="Owed, at risk, renews later" value={fmtMoney(risky.reduce((s, x) => s + x.amount, 0))} foot={`${plural(risky.length, 'invoice')} · renews after 120 days`} hint="Late payment on an at-risk account often means they are leaving" onClick={() => list('Overdue, at risk, renewal more than 120 days out', risky)} />
       </div>
       {/* Round 31 (user: "bad UI/UX"; ui-ux-pro-max table and colour rules, Vitally's actionable watchlist): an aging
           bar sized by dollars replaces the chips and dividers; each section names its owner and the playbook once. Rows
