@@ -105,7 +105,7 @@ export type DrawerView =
   | { kind: 'list'; title: string; subtitle?: string; accounts: Account[]; note?: (a: Account) => ReactNode; keepOrder?: boolean /* show in the order given, not by ARR */ }
   | { kind: 'account'; id: string; context?: string /* why it was opened, e.g. the invoice row it came from */; focus?: string /* a signal id to scroll to */ }
   /** Any other panel (a handoff, QBR prep, a feature request): its own step in Back history. */
-  | { kind: 'view'; title: string; subtitle?: string; wide?: boolean; body: () => ReactNode }
+  | { kind: 'view'; title: string; subtitle?: string; wide?: boolean; body: () => ReactNode; context?: string; focus?: string }
 
 interface Ctx {
   tab: TabId

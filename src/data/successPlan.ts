@@ -71,7 +71,8 @@ export function successPlanFor(a: Account): SuccessPlan | null {
       const [goal, measure] = GOALS[(start + i * 2) % GOALS.length]
       const progress = Math.max(0.05, Math.min(1, 0.45 + healthLift + (r() - 0.5) * 0.5))
       const dueDay = Math.round(20 + r() * 200)
-      goals.push({ goal, measure, progress, dueDay, status: progress >= 1 ? 'Done' : progress >= 0.5 ? 'On track' : 'Behind', measured: false })
+      // Round 48e (CS Ops): a plan agreed under 30 days ago has no checkpoint yet, so it can't be Behind.
+      goals.push({ goal, measure, progress, dueDay, status: progress >= 1 ? 'Done' : progress >= 0.5 || agreedDay > -30 ? 'On track' : 'Behind', measured: false })
     }
     plan = { owner: a.champion, agreedDay, reviewedDay, goals }
   }

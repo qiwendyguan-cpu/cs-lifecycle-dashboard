@@ -53,13 +53,13 @@ export function HealthWhy({ a }: { a: Account }) {
       </div>
 
       <div className="health-read">
+        <span className="small"><strong>Your read</strong> <span className="muted">(saved in this browser only)</span></span>
         <Segmented<ReadChoice>
           label="Your read of this account"
           value={read}
           onChange={choose}
           options={[{ value: 'Not set', label: 'No read' }, { value: 'Healthy', label: 'Healthy' }, { value: 'Concerned', label: 'Concerned' }, { value: 'At risk', label: 'At risk' }]}
         />
-        <span className="small muted">Your read (saved in this browser only)</span>
       </div>
       {read !== 'Not set' && (
         <div className="small">

@@ -884,3 +884,18 @@ td.nowrap { white-space: nowrap; }
   .qbr-inline { display: inline-flex; margin-left: auto; }
   .qbr-phone { display: none; }
 }
+
+/* ---- Round 48e ---- */
+.drawer-head .opened-from { margin: 8px 0 0; }
+.drawer-full .drawer-body > * { max-width: 880px; margin-left: auto; margin-right: auto; }
+.drawer:not(.drawer-full) .kv.kv-fields { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+.health-read { flex-direction: column; align-items: flex-start; gap: 6px; }
+@media (max-width: 600px) {
+  .drawer-qbr { display: inline-flex; align-self: flex-start; }
+  .drawer-qbr .qbr-word { display: none; }
+  .drawer .kv.kv-fields { grid-template-columns: 1fr; }
+}
+.drawer-head .opened-from { display: flex; gap: 8px; align-items: baseline; }
+.drawer-head .opened-from .of-text { flex: 1; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.drawer-head .opened-from .link-btn { flex: none; }
+.drawer-full .drawer-body > * { width: 100%; }

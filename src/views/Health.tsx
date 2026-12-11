@@ -48,7 +48,7 @@ export function HealthView() {
     <Card
       title="Health over time"
       sub="Active accounts in each health band, weekly"
-      table={{ head: ['Week', 'Healthy', 'Watch', 'Poor'], rows: trend.map((t) => [t.week, t.Healthy, t.Watch, t.Poor]) }}
+      table={{ head: ['Week', 'Healthy', 'Watch', 'At risk'], rows: trend.map((t) => [t.week, t.Healthy, t.Watch, t.Poor]) }}
     >
       <HealthTrendChart data={trend} />
       <ScoreCheck />
@@ -82,7 +82,7 @@ export function HealthView() {
           label="ARR at risk (health under 50)"
           value={fmtMoney(M.totalArr(atRisk))}
           foot={`${plural(atRisk.length, 'account')} · health score only, not the forecast`}
-          onClick={() => openList({ title: 'Poor health', subtitle: 'Health score under 50', accounts: atRisk, note: (a) => `Weakest: ${weakestPart(a)}` })}
+          onClick={() => openList({ title: 'At risk (health under 50)', subtitle: 'Health score under 50', accounts: atRisk, note: (a) => `Weakest: ${weakestPart(a)}` })}
         />
         <Tile
           label="Newly at risk"

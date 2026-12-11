@@ -235,7 +235,7 @@ type Row_ = Record<string, string | number>
 const last = <T,>(xs: T[]) => xs[xs.length - 1]
 function healthLabel(data: { week: string; Healthy: number; Watch: number; Poor: number }[]) {
   const a = data[0], b = last(data)
-  return b ? `Accounts by health band, weekly. Week of ${b.week}: ${b.Healthy} healthy, ${b.Watch} watch, ${b.Poor} poor (from ${a.Healthy}, ${a.Watch}, ${a.Poor} in the week of ${a.week}).` : 'Accounts by health band: no data.'
+  return b ? `Accounts by health band, weekly. Week of ${b.week}: ${b.Healthy} healthy, ${b.Watch} watch, ${b.Poor} at risk (from ${a.Healthy}, ${a.Watch}, ${a.Poor} in the week of ${a.week}).` : 'Accounts by health band: no data.'
 }
 function retentionLabel(data: { month: string; NRR: number; GRR: number }[]) {
   const b = last(data)

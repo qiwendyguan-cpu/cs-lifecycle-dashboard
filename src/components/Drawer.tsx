@@ -53,7 +53,11 @@ export function Drawer() {
   const top = drawer.at(-1)
   const ref = useRef<HTMLDivElement>(null)
   // Opened from a risk-signal work item: land on that signal's playbook.
-  const focusId = top?.kind === 'account' ? top.focus : undefined
+  const focusId = top?.kind === 'account' || top?.kind === 'view' ? top.focus : undefined
+  const context = top?.kind === 'account' || top?.kind === 'view' ? top.context : undefined
+  // Round 48e (judges): the Back arrow names where it goes.
+  const prev = drawer.at(-2)
+  const prevName = !prev ? '' : prev.kind === 'account' ? (ACCOUNT_BY_ID.get(prev.id)?.name ?? '') : prev.title
   // Round 48c (4 of 5 judges): a new panel opened at the last one's scroll position. Each panel keeps its own:
   // new panels start at the top, Back returns to where you were.
   const bodyRef = useRef<HTMLDivElement>(null)
@@ -103,7 +107,7 @@ export function Drawer() {
       <div className={`drawer${top.kind === 'list' || (top.kind === 'view' && top.wide) ? ' drawer-wide' : ''}${full ? ' drawer-full' : ''}`} role="dialog" aria-modal="true" aria-labelledby="drawer-title" tabIndex={-1} ref={ref}>
         <div className="drawer-head">
           {drawer.length > 1 && (
-            <button className="icon-btn" onClick={back} aria-label="Back">
+            <button className="icon-btn" onClick={back} aria-label={prevName ? `Back to ${prevName}` : 'Back'} title={prevName ? `Back to ${prevName}` : 'Back'}>
               ←
             </button>
           )}
@@ -116,8 +120,10 @@ export function Drawer() {
             ) : account ? (
               <AccountHeader a={account} />
             ) : null}
+            {/* Round 48e (4 judges): the reason the panel opened stays pinned in the header, so a jump can't scroll it away. */}
+            {context && (() => { const text = `${/^From /.test(context) ? '' : 'Opened from '}${context}${focusId === 'next-step' ? ' · Write it as your next step, with a date' : ''}`; return <div className="opened-from" role="note"><span className="of-text" title={text}>{text}</span>{focusId && <button className="link-btn" onClick={() => jumpTo(focusId)}>Jump to it ↓</button>}</div> })()}
           </div>
-          {account && account.stage !== 'Churned' && <button className="btn btn-small drawer-qbr" onClick={() => openView({ title: `QBR prep: ${account.name}`, subtitle: `${account.champion} · CSM ${account.csm}`, body: () => <QbrPrep a={account} /> })}>Prepare QBR</button>}
+          {account && account.stage !== 'Churned' && <button className="btn btn-small drawer-qbr" onClick={() => openView({ title: `QBR prep: ${account.name}`, subtitle: `${account.champion} · CSM ${account.csm}`, body: () => <QbrPrep a={account} /> })}><span className="qbr-word">Prepare </span>QBR</button>}
           <button className="icon-btn drawer-expand" onClick={() => setFull(!full)} aria-pressed={full} aria-label={full ? 'Exit full screen' : 'Expand to full screen'} title={full ? 'Exit full screen' : 'Expand to full screen'}>
             {full ? '⤡' : '⤢'}
           </button>
@@ -126,7 +132,7 @@ export function Drawer() {
           </button>
         </div>
         <div className="drawer-body" ref={bodyRef} onScroll={(e) => top && scrolls.current.set(top, e.currentTarget.scrollTop)}>
-          {top.kind === 'view' ? top.body() : top.kind === 'list' ? <AccountTable accounts={top.accounts} note={top.note} limit={50} compact passContext={top.title} defaultSort={top.keepOrder ? 'given' : 'arr'} /> : account ? <>{top.context && <div className="opened-from" role="note">{/^From /.test(top.context) ? top.context : <><span className="muted">Opened from </span>{top.context}</>}{top.focus === 'next-step' && <span className="muted"> · Write it as your next step, with a date</span>}{top.focus && <> · <button className="link-btn" onClick={() => jumpTo(top.focus!)}>Jump to it ↓</button></>}</div>}<AccountPanel a={account} /></> : null}
+          {top.kind === 'view' ? top.body() : top.kind === 'list' ? <AccountTable accounts={top.accounts} note={top.note} limit={50} compact passContext={top.title} defaultSort={top.keepOrder ? 'given' : 'arr'} /> : account ? <AccountPanel key={account.id} a={account} /> : null /* round 48e: key resets open editors when the account changes */}
         </div>
       </div>
     </>
@@ -155,8 +161,8 @@ function AccountHeader({ a }: { a: Account }) {
       <div style={{ display: 'flex', gap: 6, marginTop: 8, flexWrap: 'wrap' }}>
         <StatusPill a={a} />
         <Pill tone="neutral">{a.stage}</Pill>
-        {a.forecast && <span title={a.forecastReason ? `Reason: ${a.forecastReason}` : undefined}><Pill tone="neutral" dot={false}>Forecast: {a.forecast}</Pill></span>}
-        {a.stage !== 'Churned' && <button className="btn btn-small qbr-inline" onClick={() => openView({ title: `QBR prep: ${a.name}`, subtitle: `${a.champion} · CSM ${a.csm}`, body: () => <QbrPrep a={a} /> })}>Prepare QBR</button>}
+        {/* Round 48e (4 judges): no forecast pill; the Renewal forecast field sits right under the header. */}
+        {(a.stage === 'Onboarding' || a.stage === 'Contract signed') && (() => { const r = onboardingRecords([a])[0]; return r ? <button className="link-btn small" onClick={() => openOnboarding(openView, r)}>Open the onboarding plan ›</button> : null })()}
         {a.partialData && <span title="Some product-usage data is missing for this account this week, so usage-based parts of the health score may be low."><Pill tone="warning">Partial data: usage missing this week</Pill></span>}
       </div>
       {a.renewsByContract && (
@@ -301,7 +307,7 @@ export function AccountPanel({ a }: { a: Account }) {
         )}
         {(!a.forecast || a.forecast === 'Will renew') && <div><dt>Forecast reason</dt><dd className="muted">—</dd></div>}
         <EditableField id={a.id} field="champion" label="Champion" value={a.champion} />
-        <EditableField id={a.id} field="sponsor" label="Exec sponsor" value={a.sponsor ?? ''} placeholder="Name the exec sponsor" />
+        <EditableField id={a.id} field="sponsor" label="Exec sponsor" value={a.sponsor ?? ''} placeholder="Add sponsor" />
       </dl>
       </div>
 

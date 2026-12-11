@@ -206,8 +206,9 @@ export function NewAccountsTracker() {
 }
 
 type OpenView = ReturnType<typeof useAppState>['openView']
-export function openOnboarding(openView: OpenView, r: OnboardingRecord) {
+export function openOnboarding(openView: OpenView, r: OnboardingRecord, from?: { context: string; focus?: string }) {
   openView({
+    ...from,
     title: r.account.name,
     subtitle: `${r.dealType} · signed ${shortDate(r.signedDay)} · AE ${r.account.ae} → CSM ${r.account.csm}`,
     body: () => <OnboardingPanel id={r.account.id} />,
@@ -244,7 +245,7 @@ type PanelProps = { r: OnboardingRecord } & ReturnType<typeof usePanel>
 
 function Section({ title, aside, children }: { title: string; aside?: React.ReactNode; children: React.ReactNode }) {
   return (
-    <section className="onb-section">
+    <section className="onb-section section" data-signal={title}>
       <div className="onb-section-head"><h3>{title}</h3>{aside}</div>
       {children}
     </section>

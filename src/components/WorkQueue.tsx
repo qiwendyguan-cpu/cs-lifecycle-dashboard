@@ -319,7 +319,10 @@ export function WorkQueue({ csmName }: { csmName?: string }) {
           <button className="queue-main" onClick={() => {
             // Round 48c (front-line CSM): an onboarding item opens the onboarding panel, where its work is.
             const r = i.kind === 'Onboarding' ? onboardingRecords([a])[0] : undefined
-            if (r) return openOnboarding(openView, r)
+            const ctx = `From ${team ? 'Most urgent this week' : "Today's work"}: ${i.title}${due && !i.title.toLowerCase().includes(due.text.toLowerCase()) ? ` · ${due.text}` : ''}`
+            // Round 48e (front-line CSM): land on the part of the plan the item is about.
+            const target = /:(tasks|slip)$/.test(i.id) ? 'Mutual action plan' : /:owners$/.test(i.id) ? 'Kickoff people' : i.id.startsWith('ha:') ? 'Handoff draft: implementation plan' : 'Onboarding checklist'
+            if (r) return openOnboarding(openView, r, { context: ctx, focus: target })
             openAccount(a.id, `From ${team ? 'Most urgent this week' : "Today's work"}: ${i.title}${due && !i.title.toLowerCase().includes(due.text.toLowerCase()) ? ` · ${due.text}` : ''}`, i.kind === 'Risk signal' ? (isCloseOut(i) ? 'promises' : i.id.slice(4)) : FOCUS_OF[i.kind]) }} aria-label={`${i.title}, ${a.name}. ${i.kind === 'Onboarding' ? 'Open the onboarding plan' : 'Open the account'}.`}>
             <span className="queue-line">
               <span className="acct-name">{a.name}</span>

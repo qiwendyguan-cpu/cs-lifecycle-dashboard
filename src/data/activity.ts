@@ -93,9 +93,12 @@ export function activityFor(a: Account, signals: Signal[]): Activity[] {
   // Support tickets: tickets30d in the last 30 days, then the usual rate before that.
   // (Young accounts squeeze the 30-day count into the days since signature, so the count still matches.)
   const span = Math.max(1, Math.min(31, 1 - start))
+  // Round 48e (CS Ops): distinct subjects, so the timeline doesn't show the same ticket three times.
+  const order = [...TICKETS].sort(() => r() - 0.5)
   for (let i = 0; i < a.tickets30d; i++) {
     const p1 = i < a.openP1
-    add({ day: -Math.floor(r() * span), kind: 'Ticket', title: p1 ? `P1: ${pick(TICKETS)}` : pick(TICKETS), detail: p1 ? 'Open, priority 1' : r() < 0.8 ? 'Solved' : 'Open', tone: p1 ? 'critical' : undefined })
+    const subject = order[i % order.length]
+    add({ day: -Math.floor(r() * span), kind: 'Ticket', title: p1 ? `P1: ${subject}` : subject, detail: p1 ? 'Open, priority 1' : r() < 0.8 ? 'Solved' : 'Open', tone: p1 ? 'critical' : undefined })
   }
   for (let m = 1; m < 6; m++) {
     const n = Math.round(a.ticketBaseline * (0.6 + r() * 0.8))
