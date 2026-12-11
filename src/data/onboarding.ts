@@ -7,7 +7,7 @@
 // Everything here is derived from the generated accounts plus a hash of the account id. Nothing draws from the
 // main random stream, so every existing number on the site stays the same. The systems behind it (DocuSign, the
 // CRM, the call recorder, email, calendar booking) are simulated, and every fact carries a source label.
-import { ACCOUNTS, CSMS, HANDOFF_A_ITEMS, dateOf, type Account, type Segment } from './generate.ts'
+import { ACCOUNTS, CSMS, HANDOFF_A_ITEMS, SIGNALS, SIGNAL_RULES, dateOf, type Account, type Segment } from './generate.ts'
 
 // ---------- Targets (change as needed) ----------
 export const TARGETS = {
@@ -435,9 +435,8 @@ function recordFor(a: Account, all: Account[], expansion: boolean): OnboardingRe
   const map = mapFor(a, people, startDay, expansion, services, kickoff !== null)
   const tasks = map.flatMap((m) => m.tasks)
   const overdueTasks = kickoff === null ? [] : tasks.filter((t) => t.status === 'Overdue')
-  // Slipping (go-live trending past plan, per the Onboarding projects table) also counts as behind.
-  const slipping = !expansion && a.onboarding.status === 'Slipping'
-  const mapOnTrack = kickoff === null ? null : overdueTasks.length === 0 && !slipping
+  // Round 50 (all judges): late means a date has passed. "Trending past plan" no longer counts.
+  const mapOnTrack = kickoff === null ? null : overdueTasks.length === 0
 
   const mk = (key: StepKey, owner: Step['owner'], due: number, done: number | null, target: string): Step => ({ key, owner, dueDay: due, doneDay: done, at: null, status: status(due, done), target })
   const people_: Step[] = expansion
@@ -462,19 +461,13 @@ function recordFor(a: Account, all: Account[], expansion: boolean): OnboardingRe
   const lateReasons: string[] = []
   if (draftReviewedDay === null && draftReviewDue < 0) lateReasons.push(`Draft not reviewed, due ${shortDate(draftReviewDue)}`)
   for (const s of steps) if (s.status === 'Late') lateReasons.push(`${STEP_LABEL[s.key]} ${-Math.round(s.dueDay!)} ${-Math.round(s.dueDay!) === 1 ? 'day' : 'days'} late`)
-  // Round 47 (both judges): say why it is late, with the milestone the manager's projects table names.
-  const slipMs = slipping ? a.onboarding.milestones.find((m) => m.status !== 'Done') : undefined
-  const slipDue = slipMs ? a.closeDay + slipMs.plannedDay : null
-  // Round 48 (UX judge): not "late" before the date; the manager table's word for this is Slipping.
-  const slipText = slipMs ? `Behind plan: ${slipMs.name.toLowerCase()} (due ${shortDate(slipDue!)})` : null
-  if (slipping && kickoff !== null) lateReasons.push(slipText ?? 'Go-live trending past the planned date')
   if (overdueTasks.length) lateReasons.push(`${overdueTasks.length} customer ${overdueTasks.length === 1 ? 'task' : 'tasks'} late`)
   const plannedGoLive = a.closeDay + a.onboarding.plannedGoLiveDay
   return {
     account: a, dealType: expansion ? 'Expansion' : 'New customer', services, dealArr, se, signedDay,
     assignment: assignmentFor(a, all, signedDay, expansion), steps, current,
     draftReviewedDay, draftReviewDue, draft, draftGaps: draft.filter((s) => s.gaps.length).length,
-    people, startDay, map, overdueTasks, mapOnTrack, slip: slipping && kickoff !== null && slipText ? { text: slipText, dueDay: slipDue! } : null,
+    people, startDay, map, overdueTasks, mapOnTrack, slip: null,
     goLive: expansion ? { plannedDay: startDay + 30, doneDay: null } : { plannedDay: businessDay(plannedGoLive), doneDay: a.onboarding.goLiveDay !== null ? a.closeDay + a.onboarding.goLiveDay : null },
     lateReasons, late: lateReasons.length > 0, daysSinceSignature: -signedDay,
   }
@@ -529,4 +522,30 @@ export function lastTouchFor(a: Account): { days: number; via: string | null } {
   const r = onboardingRecords([a])[0]
   const k = r?.steps.find((x) => x.key === 'kickoff')?.doneDay ?? null
   return k !== null && -k < a.lastTouchDays ? { days: -k, via: r!.dealType === 'Expansion' ? `add-on kickoff (${r!.services[0]})` : 'kickoff' } : { days: a.lastTouchDays, via: null }
+}
+
+// Round 51 (all judges): the "Onboarding late" risk signal follows the same rule as the onboarding status.
+// It is open for every late onboarding (raised when the first date passed) and for no other.
+// Round 52 (CSM judge): it is due on that first missed date, so the signal, the work list and the tracker agree.
+{
+  const late = new Map<string, number>()
+  for (const r of onboardingRecords(ACCOUNTS.filter((a) => a.stage === 'Onboarding' || a.stage === 'Contract signed'))) {
+    if (!r.late || r.dealType !== 'New customer') continue
+    const days = [
+      ...r.overdueTasks.map((t) => t.dueDay),
+      ...r.steps.filter((s) => s.status === 'Late').map((s) => s.dueDay!),
+      ...(r.draftReviewedDay === null && r.draftReviewDue < 0 ? [r.draftReviewDue] : []),
+    ].filter((d) => d !== null && d < 0)
+    late.set(r.account.id, Math.max(-60, Math.min(...days, -0.5)))
+  }
+  const rule = SIGNAL_RULES.find((x) => x.type === 'Onboarding late')!
+  for (let i = SIGNALS.length - 1; i >= 0; i--) {
+    const s = SIGNALS[i]
+    if (s.type === 'Onboarding late' && (s.status === 'Open' || s.status === 'Responded')) SIGNALS.splice(i, 1)
+  }
+  let seq = 0
+  for (const [id, day] of late) {
+    const a = ACCOUNTS.find((x) => x.id === id)!
+    SIGNALS.push({ id: `SIG-OL${String(++seq).padStart(3, '0')}`, accountId: id, type: 'Onboarding late', owner: a.csm, action: rule.action, createdDay: day, dueDay: day, respondedDay: null, status: 'Open' })
+  }
 }

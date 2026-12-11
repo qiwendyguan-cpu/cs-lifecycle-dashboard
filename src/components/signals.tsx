@@ -7,7 +7,7 @@ import { Pill, type Tone } from './ui.tsx'
 export const SIGNAL_TONE: Record<SignalType, Tone> = {
   'Champion or sponsor left': 'serious',
   'Support escalation': 'serious',
-  'Onboarding stalled': 'serious',
+  'Onboarding late': 'serious',
   'Late payment': 'serious',
   'Usage drop': 'serious',
   'Seat reduction': 'serious',

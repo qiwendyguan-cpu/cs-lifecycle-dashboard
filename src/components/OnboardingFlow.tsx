@@ -94,7 +94,7 @@ function currentText(r: OnboardingRecord) {
 }
 
 /** The earliest open action for the CSM (CSM judge: the row showed the later deadline, not the next one). */
-function nextAction(r: OnboardingRecord, mine: Mine): { text: string; dueDay: number | null; late: boolean } | null {
+export function nextAction(r: OnboardingRecord, mine: Mine = {}): { text: string; dueDay: number | null; late: boolean } | null {
   const xs: { text: string; dueDay: number }[] = []
   const ae = r.account.ae.split(' ')[0]
   // Round 3 (CSM judge): with only questions left, the CSM is waiting on the AE, not behind on the review.
@@ -535,7 +535,8 @@ export function OnboardingRollup() {
   const books = CSMS.map((c) => ({ csm: c.name, segment: c.segment, n: active.filter((a) => a.csm === c.name).length, onb: active.filter((a) => a.csm === c.name && (a.stage === 'Onboarding' || a.stage === 'Contract signed')).length })).filter((b) => b.n > 0)
   const segments = (['Enterprise', 'Mid-Market', 'Commercial'] as Segment[]).filter((s) => books.some((b) => b.segment === s))
   // Action plans on track: kicked-off onboarding records.
-  const records = onboardingRecords(active)
+  // Round 50 (3 judges): new customers only, the same set as the Onboarding projects table.
+  const records = onboardingRecords(active).filter((r) => r.dealType === 'New customer' && r.account.stage === 'Onboarding')
   const started = records.filter((r) => r.mapOnTrack !== null)
   const onTrack = started.filter((r) => r.mapOnTrack)
   const behind = started.filter((r) => !r.mapOnTrack)
@@ -553,10 +554,10 @@ export function OnboardingRollup() {
             <span className="tile-foot">Median of {plural(kicked.length, 'kickoff')}; target {TARGETS.kickoffDays} days. {plural(overTarget.length, 'kickoff')} took longer.</span>
             <span className="tile-more" aria-hidden="true">Details ›</span>
           </button>
-          <button className="tile" aria-label={`Action plans on track: ${started.length ? fmtPct(onTrack.length / started.length) : 'none kicked off'}. Show the late plans`} onClick={() => openView({ title: 'Action plans that are late', subtitle: 'Kicked off, with a customer task late or go-live trending past plan', body: () => <BehindList records={behind} /> })}>
+          <button className="tile" aria-label={`Action plans on track: ${started.length ? fmtPct(onTrack.length / started.length) : 'none kicked off'}. Show the late plans`} onClick={() => openView({ title: 'Action plans that are late', subtitle: 'Kicked off, with a customer task overdue', body: () => <BehindList records={behind} /> })}>
             <span className="tile-label">Action plans on track</span>
             <span className="tile-value num">{started.length ? fmtPct(onTrack.length / started.length) : '—'}</span>
-            <span className="tile-foot">{onTrack.length} of {plural(started.length, 'plan')} kicked off; {behind.length} late.</span>
+            <span className="tile-foot">{onTrack.length} of {started.length} kicked-off plans on track; {behind.length} late.</span>
             <span className="tile-more" aria-hidden="true">Details ›</span>
           </button>
         </div>

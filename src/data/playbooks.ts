@@ -12,7 +12,7 @@ export const PLAYBOOKS: Record<SignalType, PlaybookStep[]> = {
     { text: 'Walk the CSM through the deal on a live handoff call', owner: 'AE', hours: 96 },
     { text: 'CSM accepts the handoff and confirms the kickoff date with the customer', owner: 'CSM', hours: 120 },
   ],
-  'Onboarding stalled': [
+  'Onboarding late': [
     { text: 'Name the blocker and who owns it on the customer side', owner: 'CSM', hours: 48 },
     { text: 'Agree a recovery plan with new milestone dates', owner: 'CSM', hours: 120 },
     { text: 'Bring in the CSM and AE if the blocker is commercial', owner: 'CS manager', hours: 168 },

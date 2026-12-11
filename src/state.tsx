@@ -103,7 +103,7 @@ function replaceHash(tab: TabId, f: Filters, account: string | null) {
 }
 
 export type DrawerView =
-  | { kind: 'list'; title: string; subtitle?: string; accounts: Account[]; note?: (a: Account) => ReactNode; keepOrder?: boolean /* show in the order given, not by ARR */ }
+  | { kind: 'list'; title: string; subtitle?: string; accounts: Account[]; note?: (a: Account) => ReactNode; keepOrder?: boolean /* show in the order given, not by ARR */; story?: { title: string; lines: string[] } /* what moved the number, above the list */ }
   | { kind: 'account'; id: string; context?: string /* why it was opened, e.g. the invoice row it came from */; focus?: string /* a signal id to scroll to */ }
   /** Any other panel (a handoff, QBR prep, a feature request): its own step in Back history. */
   | { kind: 'view'; title: string; subtitle?: string; wide?: boolean; body: () => ReactNode; context?: string; focus?: string }

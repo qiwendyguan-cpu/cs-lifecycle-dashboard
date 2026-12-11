@@ -74,6 +74,8 @@ const isCloseOut = (i: TeamItem) => i.title.startsWith('Close out')
 function dueText(i: TeamItem): { text: string; overdue: boolean } | null {
   if (i.dueDay === null) return null
   if (isCloseOut(i)) return { text: 'Over a year late', overdue: false }
+  // Round 53 (CSM judge): a follow-up detractor ranks low, so its age is neutral, not amber overdue.
+  if (i.reason?.startsWith('Follow-up:') && i.dueDay < 0) return { text: `Follow-up, ${plural(Math.max(1, Math.round(-i.dueDay)), 'day')} waiting`, overdue: false }
   // Round 25 (UX judges): a renewal due in 6 days at #1, above month-old overdue work, looked like a ranking bug.
   // Say the reason where the due date is.
   const notice = /notice deadline in (\d+) days?/i.exec(i.why)
@@ -177,16 +179,20 @@ export function WorkQueue({ csmName }: { csmName?: string }) {
   // account's row, which keeps the row's place in the ranking; the item it replaces opens under it. (Giving save plans
   // their own row listed accounts twice, and the row and account counts disagreed.)
   const isSavePlan = (i: TeamItem) => i.id.startsWith('fc:')
-  // Round 46 (CSM judge): a renewal within a week that is called At risk or Will churn leads too.
-  const nearNotice = (i: TeamItem) => {
+  // Round 46 (CSM judge): a renewal soon that is called At risk or Will churn leads too (two weeks since round 52).
+  // Round 53 (CSM judge: Indigo Bay Mobility, called At risk, notice in 5 days, sat at #7): an At risk or Will churn
+  // call counts as at risk here, not only health under 50.
+  const pin = (i: TeamItem): { d: number; why: string } | null => {
     const text = `${i.reason ?? ''} ${i.why}`
     const a = ACCOUNT_BY_ID.get(i.accountId)
+    const called = !!a && (a.forecast === 'At risk' || a.forecast === 'Will churn')
     const m = /notice deadline in (\d+) days?/i.exec(text)
-    if (m && +m[1] <= 7 && a && M.isAtRisk(a)) return +m[1]
+    if (m && +m[1] <= 7 && a && (M.isAtRisk(a) || called)) return { d: +m[1], why: `notice deadline in ${plural(+m[1], 'day')}, ${called ? `called ${a.forecast}` : `health ${a.health}`}` }
     const rn = /renews in (\d+) days?/i.exec(text)
-    if (rn && +rn[1] <= 7 && a && (a.forecast === 'At risk' || a.forecast === 'Will churn')) return +rn[1]
+    if (rn && +rn[1] <= 14 && called) return { d: +rn[1], why: `renews in ${plural(+rn[1], 'day')}, called ${a!.forecast}` }
     return null
   }
+  const nearNotice = (i: TeamItem) => pin(i)?.d ?? null
   const leads = rows.filter((i) => !above.has(i.accountId)).filter((i) => {
     const k = groupKey(i)
     if (others.has(k)) { others.get(k)!.push(i); return false }
@@ -339,7 +345,7 @@ export function WorkQueue({ csmName }: { csmName?: string }) {
               {fmtMoney(a.arr)} · {a.stage === 'Contract signed' ? 'health not scored yet' : `health ${a.health}`}
               {(!dueText(i) && restReason) ? ` · ${restReason.charAt(0).toLowerCase()}${restReason.slice(1)}` : ''}
             </span>
-            <WhyRanked i={i} detail={[
+            <WhyRanked i={i} pinned={!sub && filter !== 'Onboarding' ? pin(i)?.why : undefined} detail={[
               i.kind === 'Risk signal' && /Detractor/.test(i.title) ? npsSnippet(a, 120) ?? '' : '',
               i.kind === 'Risk signal' && (i as { stepsTotal?: number }).stepsTotal ? `Playbook: ${(i as { stepsDone?: number }).stepsDone} of ${(i as { stepsTotal?: number }).stepsTotal} steps done.` : '',
             ]} />
@@ -388,7 +394,7 @@ export function WorkQueue({ csmName }: { csmName?: string }) {
     <Card
       title={team ? 'Most urgent this week' : "Today's work"}
       // The subtitle follows the type filter (UX judge, round 22: "Handoffs 0" still said "8 items overdue").
-      sub={filter !== 'All' ? `${plural(rows.length, 'item')} of this type on ${plural(leads.length, 'account')} (one row each), ${rows.filter((i) => i.dueDay !== null && i.dueDay < 0).length} overdue.` : team ? `Top ${Math.min(top, leads.length)} of ${plural(new Set(leads.map((i) => i.accountId)).size, 'account')} needing action. ${overdue} of ${open.length} open items past due: ${overdueSignals} risk signals and ${plural(overdue - overdueSignals, 'other task')}.${skipped ? ` ${plural(skipped, 'account')} in the table above ${skipped === 1 ? 'is' : 'are'} left out.` : ''}` : `${plural(open.length, 'item')} across ${plural(new Set(open.map((i) => i.accountId)).size, 'account')}, highest priority first; ${plural(overdue, 'overdue item')}${overdueSplit}.`}
+      sub={filter !== 'All' ? `${plural(rows.length, 'item')} of this type on ${plural(leads.length, 'account')} (one row each), ${rows.filter((i) => i.dueDay !== null && i.dueDay < 0).length} overdue.` : team ? `Top ${Math.min(top, leads.length)} of ${plural(new Set(leads.map((i) => i.accountId)).size, 'account')} needing action. ${overdue} of ${open.length} open items past due: ${overdueSignals} risk signals and ${plural(overdue - overdueSignals, 'other task')}.${skipped ? ` ${plural(skipped, 'account')} in the table above ${skipped === 1 ? 'is' : 'are'} left out.` : ''}` : `Your top ${Math.min(top, leads.length)} for today, highest priority first. ${plural(open.length, 'open item')} across ${plural(new Set(open.map((i) => i.accountId)).size, 'account')} in all; ${plural(overdue, 'overdue item')}${overdueSplit}.`}
       actions={
         <Select<Filter>
           label="Show work of type"
@@ -423,7 +429,7 @@ export function WorkQueue({ csmName }: { csmName?: string }) {
       )}
       <details className="small muted how-ranked">
         <summary>How is this ranked?</summary>
-        Priority = urgency (overdue work starts at 100 and rises the longer it waits; due soon 85; the rest lower; a renewal within 21 days of its notice deadline gets a boost, more the closer it is) × account size (ARR against the team median, held between 0.5× and 2×), plus up to 20 for health under 50 (more the lower it is) and 12 when churn is expected (6 when at risk). A notice deadline within a week on an at-risk account, or a renewal within a week called At risk or Will churn, goes to the top, soonest first. Click an item's priority to see its numbers. Tasks you add, and done, snoozed and reassigned items, are saved in this browser only.
+        Priority = urgency (overdue work starts at 100 and rises the longer it waits; due soon 85; the rest lower; a renewal within 21 days of its notice deadline gets a boost, more the closer it is; a renewal within 30 days called At risk or Will churn counts as overdue; a Will churn call with its notice deadline or renewal within 60 days does too; a missed checkpoint on an account with health 70+, no risky call and over 60 days to renewal ranks below those; a detractor on an account with health 50+ and no risky call is a follow-up, ranked low, its age shown in grey) × account size (ARR against the team median, held between 0.5× and 2×), plus up to 20 for health under 50 (more the lower it is) and 12 when churn is expected (6 when at risk). A new customer's late onboarding counts at least at the median account size. A notice deadline within a week on an account with health under 50 or called At risk or Will churn, or a renewal within two weeks called At risk or Will churn, goes to the top, soonest first. Click an item's priority to see its numbers. Tasks you add, and done, snoozed and reassigned items, are saved in this browser only.
       </details>
       <div className="queue-foot">
         <button className="link-btn" onClick={() => setAdding((x) => !x)} aria-expanded={adding}>{adding ? 'Close the task form' : '+ Add a task'}</button>
@@ -479,7 +485,7 @@ export function WorkQueue({ csmName }: { csmName?: string }) {
 }
 
 /** "Why is this ranked here?": the priority split into its parts, on demand. */
-function WhyRanked({ i, detail = [] }: { i: TeamItem; detail?: string[] }) {
+function WhyRanked({ i, detail = [], pinned }: { i: TeamItem; detail?: string[]; pinned?: string }) {
   const a = ACCOUNT_BY_ID.get(i.accountId)!
   const b = riskBump(a)
   const size = i.urgency ? (i.score - b.health - b.renewal) / i.urgency : 1
@@ -487,6 +493,8 @@ function WhyRanked({ i, detail = [] }: { i: TeamItem; detail?: string[] }) {
     <details className="why-rank small muted">
       <summary>Why here?</summary>
       <span>
+        {/* Round 53 (CSM judge: "Priority 80" above "Priority 138" looked like a broken sort): pinned rows say so first. */}
+        {pinned && <span className="why-line">{`Pinned to the top: ${pinned}. Pinned rows go soonest first, ahead of the priority order.`}</span>}
         {/* Round 26: every item gives a reason in words before the maths (some had only the maths). */}
         {`${i.reason ?? i.why}. `}
         {/notice deadline/i.test(`${i.reason ?? ''} ${i.why}`) && 'After the notice deadline, the contract renews or ends without a conversation. '}

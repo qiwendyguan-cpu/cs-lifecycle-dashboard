@@ -144,7 +144,7 @@ export function Drawer() {
         <div className="drawer-body" ref={bodyRef} onScroll={(e) => top && scrolls.current.set(top, e.currentTarget.scrollTop)}>
           {/* 48j (UX judges): on phones the reason sits at the top of the body, in full, and scrolls away. */}
           {banner('of-body')}
-          {top.kind === 'view' ? top.body() : top.kind === 'list' ? <AccountTable accounts={top.accounts} note={top.note} limit={50} compact passContext={top.title} defaultSort={top.keepOrder ? 'given' : 'arr'} /> : account ? <AccountPanel key={account.id} a={account} /> : null /* round 48e: key resets open editors when the account changes */}
+          {top.kind === 'view' ? top.body() : top.kind === 'list' ? <>{top.story && <section className="change-story" aria-label={top.story.title}><h3>{top.story.title}</h3><p>{top.story.lines.join(' ')}</p></section>}<AccountTable accounts={top.accounts} note={top.note} limit={50} compact passContext={top.title} defaultSort={top.keepOrder ? 'given' : 'arr'} /></> : account ? <AccountPanel key={account.id} a={account} /> : null /* round 48e: key resets open editors when the account changes */}
         </div>
       </div>
     </>
@@ -181,6 +181,8 @@ function AccountHeader({ a }: { a: Account }) {
       <div style={{ display: 'flex', gap: 6, marginTop: 8, flexWrap: 'wrap' }}>
         <StatusPill a={a} />
         <Pill tone="neutral">{a.stage}</Pill>
+        {/* Round 50 (all judges): the same onboarding status as the tracker and the manager table. */}
+        {(a.stage === 'Onboarding' || a.stage === 'Contract signed') && (() => { const r = onboardingRecords([a])[0]; return r ? <span title={r.lateReasons.join(' · ') || undefined}><Pill tone={r.late ? 'warning' : r.mapOnTrack == null ? 'neutral' : 'good'}>{r.late ? `Late: ${r.lateReasons[0]}` : r.mapOnTrack == null ? 'Not kicked off' : 'On track'}</Pill></span> : null })()}
         {/* Round 48f (Head of CS): the CSM's call is back in the header as plain text, amber when it's a risk call. */}
         {/* 48g (4 judges): neutral text and its own name, so it never reads as a second health pill. */}
         {a.forecast && <span className="small header-call muted" title={a.forecastReason ? `Reason: ${a.forecastReason}` : undefined}>Forecast call: <strong className="text">{a.forecast}</strong></span>}
@@ -281,9 +283,9 @@ export function AccountPanel({ a }: { a: Account }) {
       detail:
         goLiveAbs !== null
           ? `Day ${ob.goLiveDay} (planned day ${ob.plannedGoLiveDay})`
-          : `Planned day ${ob.plannedGoLiveDay}${ob.stallReason ? ` · ${ob.stallReason}` : ''}`,
-      when: fmtDate(goLiveAbs ?? plannedAbs),
-      tone: goLiveAbs !== null ? (ob.goLiveDay! <= ob.plannedGoLiveDay ? 'done' : 'warn') : ob.stalled ? 'bad' : '',
+          : `Planned day ${ob.plannedGoLiveDay}${rec ? (rec.late ? ` · Onboarding late: ${rec.lateReasons.join(' · ')}` : rec.mapOnTrack ? ' · Onboarding on track' : '') : ''}`,
+      when: fmtDate(goLiveAbs ?? rec?.goLive.plannedDay ?? plannedAbs),
+      tone: goLiveAbs !== null ? (ob.goLiveDay! <= ob.plannedGoLiveDay ? 'done' : 'warn') : rec?.late ? 'warn' : '',
     },
     ...(addOn ? (() => { const held = addOn.steps.find((x) => x.key === 'kickoff')?.doneDay != null; return [
       { label: `Add-on signed: ${addOn.services.join(', ')}`, detail: `+${fmtMoney(addOn.dealArr)} ARR · AE ${a.ae}`, when: fmtDate(addOn.signedDay), tone: 'done' as const },

@@ -49,7 +49,7 @@ const BUILD: { n: number; name: string; what: string; tab: TabId }[] = [
   { n: 3, name: 'Risk signals with owners and deadlines', what: '11 rules, each with an owner, deadline and action', tab: 'signals' },
   { n: 4, name: 'Champion-change detection', what: 'Champion or sponsor left raises a 24-hour signal', tab: 'signals' },
   { n: 5, name: 'Structured handoffs', what: 'Required items for the AE → CSM handoff, measured against outcomes', tab: 'handoff' },
-  { n: 6, name: 'Onboarding milestone tracker', what: 'Milestones, stall rules and on-time go-live', tab: 'handoff' },
+  { n: 6, name: 'Onboarding milestone tracker', what: 'Milestones, late rules and on-time go-live', tab: 'handoff' },
   { n: 7, name: 'Renewal timeline', what: 'T-120, T-90, T-60 and T-30 checkpoints with a risk-adjusted forecast', tab: 'renewals' },
 ]
 
@@ -63,7 +63,7 @@ const METRICS: [string, string][] = [
   ['Time to kickoff', 'Days from contract signature to the kickoff meeting. Onboarding shows the median of kickoffs held in the period; target 10 days.'],
   ['Handoff draft gaps', 'Share of handoff drafts (by AE, sent in the period) with at least one section marked Not found: nothing on calls, in CRM notes or in email.'],
   ['Assignment balance', 'Active accounts per CSM. A new account goes to the CSM with the smallest book in its segment; expansions stay with the current CSM.'],
-  ['Action plans on track', 'Of onboarding accounts that held kickoff: share with no customer task overdue and go-live not trending late.'],
+  ['Action plans on track', 'Of new customers in onboarding that held kickoff: share with no customer task overdue.'],
   ['Late (new accounts)', 'A step past its target: draft review 2 business days, internal handoff 5 days, customer introduction 5 days, kickoff 10 days from signature; or a customer task in the action plan overdue.'],
   ['Time to value (TTV)', 'Days from contract signature to go-live (first workflow running in production). The median is shown.'],
   ['On-time go-live', 'Share of go-lives on or before the planned date.'],
@@ -87,7 +87,7 @@ const PART_SIGNALS: Record<keyof HealthParts, string> = {
 
 const TRIGGERS: Record<string, string> = {
   'Handoff incomplete': 'Required items missing 2 business days after signature',
-  'Onboarding stalled': 'No integration live by day 14 (day 30 for Enterprise), or a milestone 14+ days late',
+  'Onboarding late': 'A new customer\'s onboarding is late: a step past its target date or a customer task overdue (the same rule as the onboarding status)',
   'Promise overdue': 'A promise made during the sale is past its due date',
   'Usage drop': 'Active seats down more than 25% over 4 weeks',
   'Champion or sponsor left': 'Contact changed jobs, emails bouncing, or key user deactivated',
@@ -151,7 +151,7 @@ export function AboutView() {
       <Card title="How to read it in a minute">
         <ul className="plain">
           <li><strong>Pick a view at the top right.</strong> CS manager is the Head of CS reviewing every CSM’s book: Overview opens with six headline numbers (active ARR, NRR, GRR, ARR at risk, time to value, pipeline) and every other page with at most four, then who needs help, then the detail. My book is one CSM’s to-do list.</li>
-          <li><strong>Three tabs.</strong> Overview; Onboarding (who is waiting on a handoff, stuck projects, promises owed); and Accounts, whose sub-tabs follow the account: All accounts, Health &amp; risk (health score or risk signals), Adoption (seat-based or usage-based), Retention, Expansion, Feedback and Billing. Find an account opens any account from anywhere; Back steps through tabs and panels.</li>
+          <li><strong>Three tabs.</strong> Overview; Onboarding (who is waiting on a handoff, late projects, promises owed); and Accounts, whose sub-tabs follow the account: All accounts, Health &amp; risk (health score or risk signals), Adoption (seat-based or usage-based), Retention, Expansion, Feedback and Billing. Find an account opens any account from anywhere; Back steps through tabs and panels.</li>
           <li><strong>It is the CSM’s home base and meant to be edited.</strong> In an account, fields marked ✎ change in place and write back to the named Salesforce field; “Prepare QBR” builds the review brief; checklists and playbook steps tick off. In this demo, edits are saved in your browser only.</li>
           <li><strong>Every number opens the accounts behind it</strong>, every chart has a Table button, and any account name opens its full record.</li>
           <li><strong>Filters apply to everything.</strong> Period sets the comparison window for the headline numbers.</li>

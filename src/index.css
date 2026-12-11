@@ -369,7 +369,8 @@ details.ref p { font-size: 13px; line-height: 1.6; max-width: 80ch; }
   .subtabs { flex-wrap: nowrap; -webkit-mask-image: linear-gradient(to right, black 85%, transparent); mask-image: linear-gradient(to right, black 85%, transparent); margin-bottom: 4px; }
   .subtabs button { min-height: 36px; }
   .filters-toggle { display: inline-flex; }
-  .filters:not(.filters-open) { display: none; }
+  #filters:not(.filters-open) { display: none; }
+  td .minibar-label { white-space: normal; }
   .filters { width: 100%; }
   .filters .select { flex: 1 1 45%; }
 
@@ -956,3 +957,8 @@ td.nowrap { white-space: nowrap; }
   .drawer-body .opened-from.of-body { display: flex; gap: 8px; align-items: baseline; margin: 0 0 12px; }
   .drawer-body .opened-from.of-body .of-text { flex: 1; min-width: 0; }
 }
+
+/* 2026-12-11 (user): what moved a tile's number, at the top of its pop-up. */
+.change-story { margin: 0 0 16px; padding: 12px 14px; border-left: 3px solid var(--primary); background: var(--surface-2); border-radius: 6px; }
+.change-story h3 { margin: 0 0 6px; font-size: 14px; }
+.change-story p { margin: 0; line-height: 1.5; }

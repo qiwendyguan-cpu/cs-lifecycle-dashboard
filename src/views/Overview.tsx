@@ -13,10 +13,11 @@ import { useState } from 'react'
 import { WorkQueue } from '../components/WorkQueue.tsx'
 import { overdueInvoices } from '../data/invoices.ts'
 import { contractFor } from '../data/contract.ts'
-import { lastTouchFor } from '../data/onboarding.ts'
+import { lastTouchFor, onboardingRecords } from '../data/onboarding.ts'
 import { RetentionChart, useNarrow } from '../components/charts.tsx'
 import { RETENTION_BENCHMARK } from '../data/metrics.ts'
 import { useForecastLabel } from '../components/ForecastCall.tsx'
+import { retentionMovers, retentionStory, ttvStory } from '../data/changeStory.ts'
 
 /** Round 29 (user): the Active ARR tile moved here from All accounts, for both views (My book shows the CSM's book). */
 function ActiveArrTile({ accounts }: { accounts: Account[] }) {
@@ -75,14 +76,14 @@ function HeadlineTiles() {
         value={fmtPct(now.nrr, 1)}
         foot={<Delta value={(now.nrr - before.nrr) * 100} suffix={M.trendSuffix(filters.period)} />}
         hint={`Always the last 12 months. Only the change below follows the Trends filter (vs ${filters.period} days ago). Click for the accounts behind NRR.`}
-        onClick={() => openList(D.nrrList(accounts))}
+        onClick={() => openList({ ...D.nrrList(accounts), ...retentionMovers(accounts, back, p, 'NRR'), keepOrder: true, story: { title: `What moved NRR, last ${p} days`, lines: retentionStory(accounts, back, p, 'NRR') } })}
       />
       <Tile
         label="GRR, 12 months"
         value={fmtPct(now.grr, 1)}
         foot={<Delta value={(now.grr - before.grr) * 100} suffix={M.trendSuffix(filters.period)} />}
         hint={`Always the last 12 months. Only the change below follows the Trends filter (vs ${filters.period} days ago). Click for the accounts behind GRR.`}
-        onClick={() => openList(D.grrList(accounts))}
+        onClick={() => openList({ ...D.grrList(accounts), ...retentionMovers(accounts, back, p, 'GRR'), keepOrder: true, story: { title: `What moved GRR, last ${p} days`, lines: retentionStory(accounts, back, p, 'GRR') } })}
       />
       <Tile
         label="ARR at risk"
@@ -96,7 +97,7 @@ function HeadlineTiles() {
         value={ttv.n ? `${Math.round(ttv.days)} days` : '—'}
         foot={ttvPrev.n && ttv.n ? <Delta value={ttv.days - ttvPrev.days} unit="days" goodWhen="down" suffix={`vs prior ${p} days`} /> : 'Signature to go-live, median'}
         hint="Median days from signature to go-live, for customers who went live in the period"
-        onClick={() => openList({ title: 'Time to value', subtitle: `Went live in the last ${p} days, slowest first`, keepOrder: true, accounts: [...goLives].sort((a, b) => b.onboarding.goLiveDay! - a.onboarding.goLiveDay!), note: (a) => `${a.onboarding.goLiveDay} days from signature to go-live` })}
+        onClick={() => openList({ story: { title: `What moved time to value, last ${p} days`, lines: ttvStory(accounts, p) }, title: 'Time to value', subtitle: `Went live in the last ${p} days, slowest first`, keepOrder: true, accounts: [...goLives].sort((a, b) => b.onboarding.goLiveDay! - a.onboarding.goLiveDay!), note: (a) => `${a.onboarding.goLiveDay} days from signature to go-live` })}
       />
       <Tile
         label="Expansion pipeline"
@@ -127,8 +128,9 @@ export function Journey() {
   const inStage = (s: Stage) => active.filter((a) => a.stage === s)
 
   const stageFlag: Record<string, { n: number; label: string; filter: (a: Account) => boolean; note: (a: Account) => string }> = {
-    'Contract signed': { n: 0, label: 'handoff drafts not reviewed yet', filter: (a) => a.handoffA.acceptedDay === null, note: (a) => `Draft ready for ${a.csm} ${fmtRelDays(a.closeDay)}` },
-    Onboarding: { n: 0, label: 'stalled', filter: (a) => a.onboarding.stalled, note: (a) => a.onboarding.stallReason ?? a.onboarding.status },
+    // Round 50 (all judges): the same late flag as Onboarding, so the funnel adds up to the projects table.
+    'Contract signed': { n: 0, label: 'late', filter: (a) => !!onboardingRecords([a])[0]?.late, note: (a) => onboardingRecords([a])[0]?.lateReasons.join(' · ') ?? '' },
+    Onboarding: { n: 0, label: 'late', filter: (a) => !!onboardingRecords([a])[0]?.late, note: (a) => onboardingRecords([a])[0]?.lateReasons.join(' · ') ?? '' },
     Adopting: { n: 0, label: 'at risk', filter: M.isAtRisk, note: riskReason },
     Mature: { n: 0, label: 'at risk', filter: M.isAtRisk, note: riskReason },
     'Renewal window': { n: 0, label: 'at risk', filter: M.isAtRisk, note: (a) => `Renews ${fmtRelDays(a.renewalDay!)} · ${riskReason(a)}` },

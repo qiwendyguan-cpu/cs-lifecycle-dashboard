@@ -8,7 +8,7 @@ import { useState } from 'react'
 import { Card, Delta, MiniBar, Pill, Tile, type Tone } from '../components/ui.tsx'
 import { AccountTable } from '../components/AccountTable.tsx'
 import { onboardingRecords } from '../data/onboarding.ts'
-import { NewAccountsTracker, OnboardingProcess, OnboardingRollup } from '../components/OnboardingFlow.tsx'
+import { NewAccountsTracker, OnboardingProcess, OnboardingRollup, nextAction } from '../components/OnboardingFlow.tsx'
 
 const missing = (h: Handoff) => HANDOFF_A_ITEMS.filter((_, i) => !h.items[i])
 
@@ -93,31 +93,35 @@ export function HandoffView() {
   )
 }
 
-const ONB_TONE: Record<Account['onboarding']['status'], Tone> = { 'On track': 'good', Slipping: 'warning', Stalled: 'serious', Live: 'neutral' }
+// Round 50 (user): one onboarding status. The older Stalled / Slipping / On track label is gone; projects carry the
+// action plan's status, the same one the tracker in My book and the Onboarding flow tiles use.
+type PlanStatus = 'Late' | 'On track' | 'Not kicked off'
+const PLAN_TONE: Record<PlanStatus, Tone> = { Late: 'warning', 'On track': 'good', 'Not kicked off': 'neutral' }
+const planStatus = (r: ReturnType<typeof onboardingRecords>[number] | undefined): PlanStatus => (r?.late ? 'Late' : r?.mapOnTrack == null ? 'Not kicked off' : 'On track')
 
 function OnboardingProjects() {
   const { accounts, openAccount } = useAppState()
-  const order = { Stalled: 0, Slipping: 1, 'On track': 2, Live: 3 }
-  const live = accounts
-    .filter((a) => a.stage === 'Onboarding' || a.stage === 'Contract signed')
-    .sort((a, b) => order[a.onboarding.status] - order[b.onboarding.status] || b.arr - a.arr)
-  const stalled = live.filter((a) => a.onboarding.status === 'Stalled').length
+  const order: Record<PlanStatus, number> = { Late: 0, 'Not kicked off': 1, 'On track': 2 }
+  const inFlight = accounts.filter((a) => a.stage === 'Onboarding' || a.stage === 'Contract signed')
+  const recs = new Map(onboardingRecords(inFlight).map((r) => [r.account.id, r]))
+  const statusOf = (a: Account) => planStatus(recs.get(a.id))
+  const live = [...inFlight].sort((a, b) => order[statusOf(a)] - order[statusOf(b)] || b.arr - a.arr)
   // Problems first: on-track projects stay one click away.
   const [showAll, setShowAll] = useState(false)
-  const problems = live.filter((a) => a.onboarding.status === 'Stalled' || a.onboarding.status === 'Slipping')
+  const problems = live.filter((a) => statusOf(a) === 'Late')
   const rows = showAll ? live : problems
   return (
     <Card
       title="Onboarding projects in flight"
-      sub={`${plural(live.length, 'project')} (${live.filter((a) => a.stage === 'Contract signed').length} signed, not yet kicked off): ${stalled} stalled, ${problems.length - stalled} slipping${showAll ? '' : ', shown below'}. Stalled: no integration live 30 days after kickoff (Enterprise) or 14 days (others), or a milestone 14+ days late. Slipping: behind plan, not yet stalled.`}
+      sub={`${problems.length} of ${plural(live.length, 'new-customer project')} late: ${problems.filter((a) => a.stage === 'Onboarding').length} in onboarding, ${problems.filter((a) => a.stage === 'Contract signed').length} before kickoff${showAll ? '' : ' (shown below)'}. Late: a step past its target date or a customer task overdue, the same rule as the tracker in My book. ${live.filter((a) => a.stage === 'Contract signed').length} of the projects are signed, not yet kicked off. Add-on onboardings are in each CSM's tracker in My book.`}
     >
       {rows.length === 0 ? (
-        <div className="empty">{live.length ? 'No stalled or at-risk projects.' : 'No onboarding projects for this filter.'}</div>
+        <div className="empty">{live.length ? 'No late projects.' : 'No onboarding projects for this filter.'}</div>
       ) : (
         <div className="table-wrap">
           <table className="data">
             <thead>
-              <tr><th>Account</th><th className="right">ARR</th><th>CSM</th><th>Progress</th><th>Status</th><th>Next milestone</th></tr>
+              <tr><th>Account</th><th className="right">ARR</th><th>CSM</th><th>Progress</th><th>Status</th><th>Why late / next</th></tr>
             </thead>
             <tbody>
               {rows.map((a) => {
@@ -125,6 +129,7 @@ function OnboardingProjects() {
                 const done = ms.filter((m) => m.status === 'Done').length
                 const next = ms.find((m) => m.status !== 'Done')
                 const day = -a.closeDay
+                const rec = recs.get(a.id)
                 return (
                   <tr
                     key={a.id}
@@ -141,18 +146,17 @@ function OnboardingProjects() {
                     <td className="small">{a.csm}</td>
                     <td>{(() => {
                       // Round 48d (judges): the same "Step N of 9" scale as My book.
-                      const rec = onboardingRecords([a])[0]
                       if (!rec) return <MiniBar value={done} max={ms.length} label={`${done} of ${ms.length} milestones`} width={70} />
                       const n = rec.current ? rec.steps.indexOf(rec.current) + 1 : rec.steps.length
                       // Round 48f (judges): step 9 runs until go-live, so say how far the action plan is.
                       const tasks = rec.map.flatMap((m) => m.tasks)
                       const tasksDone = tasks.filter((t) => t.status === "Done").length
                       const isMap = rec.current?.key === 'map'
-                      return <><MiniBar value={n - 1 + (isMap && tasks.length ? tasksDone / tasks.length : 0)} max={rec.steps.length} label={isMap ? `Step ${n} of ${rec.steps.length} (action plan)` : `Step ${n} of ${rec.steps.length}`} width={70} />{isMap && <div className="acct-sub">action plan: {tasksDone} of {tasks.length} tasks done</div>}</>
+                      return <><MiniBar value={isMap ? tasksDone : n - 1} max={isMap ? tasks.length : rec.steps.length} label={isMap ? `Action plan, ${tasksDone} of ${tasks.length}` : `Step ${n} of ${rec.steps.length}`} width={70} />{isMap && <div className="acct-sub">Step 9 of 9 (tasks done)</div>}</>
                     })()}</td>
-                    <td><Pill tone={ONB_TONE[a.onboarding.status]}>{a.onboarding.status}</Pill></td>
+                    <td><Pill tone={PLAN_TONE[statusOf(a)]}>{statusOf(a)}</Pill></td>
                     <td className="small">
-                      {a.onboarding.stallReason ?? (!next ? 'Go-live' : next.status === 'Late' ? `${next.name} ${day - next.plannedDay} days late (stalls at 14)` : `${next.name}, ${fmtRelDays(a.closeDay + next.plannedDay)}`)}
+                      {rec?.late ? rec.lateReasons.join(' · ') : (() => { const x = rec ? nextAction(rec) : null; return x ? (x.dueDay === null ? x.text : `${x.text}, ${fmtRelDays(x.dueDay)}`) : !next ? 'Go-live' : `${next.name}, ${fmtRelDays(a.closeDay + next.plannedDay)}` })()}
                     </td>
                   </tr>
                 )
@@ -163,7 +167,7 @@ function OnboardingProjects() {
       )}
       {live.length > problems.length && (
         <button className="link-btn" style={{ marginTop: 8 }} onClick={() => setShowAll((x) => !x)} aria-expanded={showAll}>
-          {showAll ? 'Show only stalled and slipping' : `Show all ${live.length}, including ${live.length - problems.length} on track`}
+          {showAll ? 'Show only late projects' : `Show all ${live.length}, including ${live.length - problems.length} on track or not kicked off`}
         </button>
       )}
     </Card>

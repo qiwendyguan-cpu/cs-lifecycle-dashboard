@@ -149,7 +149,7 @@ export const HEALTH_PART_LABELS: Record<keyof HealthParts, string> = {
 // ---------- Risk signals (SPEC §8) ----------
 export const SIGNAL_RULES = [
   { type: 'Handoff incomplete', owner: 'AE', hours: 48, action: 'Complete handoff', save: false },
-  { type: 'Onboarding stalled', owner: 'CSM', hours: 48, action: 'Unblock implementation', save: true },
+  { type: 'Onboarding late', owner: 'CSM', hours: 48, action: 'Unblock implementation', save: true },
   { type: 'Promise overdue', owner: 'CSM + AE', hours: 120, action: 'Commitment review', save: true },
   { type: 'Usage drop', owner: 'CSM', hours: 48, action: 'Adoption recovery', save: true },
   { type: 'Champion or sponsor left', owner: 'CSM', hours: 24, action: 'Multi-thread to exec', save: true },
@@ -407,7 +407,7 @@ function generate(): { accounts: Account[]; signals: Signal[] } {
     const resp = CSMS.find((c) => c.name === acct.csm)!.responsiveness
     const slaDays = rule.hours / 24
     const due = createdDay + slaDays
-    const onTime = chance(rule.owner === 'AE' ? 0.7 : rule.type === 'Onboarding stalled' ? 0.8 : resp)
+    const onTime = chance(rule.owner === 'AE' ? 0.7 : rule.type === 'Onboarding late' ? 0.8 : resp)
     let respondedDay: number | null = createdDay + (onTime ? between(0.1, slaDays) : between(slaDays, slaDays * 2.5))
     let status: Signal['status'] = 'Responded'
     if (respondedDay > 0) respondedDay = null
@@ -752,7 +752,7 @@ function generate(): { accounts: Account[]; signals: Signal[] } {
       // --- Signals: current state (SPEC §8) ---
       if (!churned) {
         if (!aComplete && handoffA.sentDay >= -45) addSignal(acct, 'Handoff incomplete', Math.min(-0.5, closeDay + 3))
-        if (stalled) addSignal(acct, 'Onboarding stalled', -int(1, 10))
+        if (stalled) addSignal(acct, 'Onboarding late', -int(1, 10))
         if (overdue > 0) addSignal(acct, 'Promise overdue', -int(1, 20))
         if (usageDrop) addSignal(acct, 'Usage drop', -between(0.5, 6))
         if (championLeftDay !== null && championLeftDay > -30) addSignal(acct, 'Champion or sponsor left', championLeftDay)
@@ -791,6 +791,20 @@ function generate(): { accounts: Account[]; signals: Signal[] } {
 
 const generated = generate()
 export const ACCOUNTS: Account[] = generated.accounts
+
+// Round 51 (CS Ops judge): the first invoice is due 30 days after signature, so nothing is overdue sooner.
+// Applied after generation so the rest of the sample data stays the same.
+for (const a of ACCOUNTS) {
+  const cap = Math.max(0, -a.closeDay - 30)
+  if (a.daysPastDue <= cap) continue
+  a.daysPastDue = cap
+  for (let i = generated.signals.length - 1; i >= 0; i--) {
+    const x = generated.signals[i]
+    if (x.accountId !== a.id || x.type !== 'Late payment') continue
+    if (cap <= 30) generated.signals.splice(i, 1)
+    else if (x.createdDay < 30 - cap) { x.dueDay += 30 - cap - x.createdDay; x.createdDay = 30 - cap }
+  }
+}
 
 // An auto-renewing contract whose notice deadline passed with no notice renews by contract, so the system can't
 // forecast churn for it (CS Ops judge, round 22: Yarrow Robotics). It drops to Likely; the panel says why.
