@@ -6,7 +6,7 @@
 import { useEffect, useRef, useState } from 'react'
 import {
   SERVICES, SERVICE_CRITERION, SERVICE_GOALS, SERVICE_OWNER, SERVICE_TASK, RISKS, TECH, TITLES, SEGMENT_RULE,
-  SOLUTIONS_ENGINEERS, STAGE_GROUPS, STEP_LABEL, TARGETS, addBusinessDays, businessDay, shortDate,
+  SOLUTIONS_ENGINEERS, prevBusinessDay, STAGE_GROUPS, STEP_LABEL, TARGETS, addBusinessDays, businessDay, goLiveRisk, shortDate,
   type OnboardingRecord, type PersonRole, type Service, type StepKey,
 } from '../data/onboarding.ts'
 import { ACCOUNTS, AES, CSMS, type Segment } from '../data/generate.ts'
@@ -43,11 +43,12 @@ export function checklistFromRecord(r: OnboardingRecord): ChecklistGroup[] {
     before.push({ text: `${a.ae} introduces the CSM to ${a.champion}`, owner: `AE (${a.ae})`, dueDay: step('intro').dueDay, done: step('intro').doneDay !== null })
   }
   const unconfirmed = r.people.filter((p) => !p.confirmed)
-  if (unconfirmed.length) before.push({ text: `Confirm who owns each area: ${[...new Set(unconfirmed.map((p) => p.role))].join(', ')}`, owner: `CSM (${a.csm})`, dueDay: step('kickoff').dueDay, done: false })
+  if (unconfirmed.length) before.push({ text: `Confirm who owns each area: ${[...new Set(unconfirmed.map((p) => p.role))].join(', ')}`, owner: `CSM (${a.csm})`, dueDay: step('kickoff').dueDay === null ? null : prevBusinessDay(step('kickoff').dueDay!), done: false })
   const kick: ChecklistItem[] = [
     { text: r.dealType === 'Expansion' ? `Hold the ${r.services[0]} kickoff` : 'Hold the kickoff', owner: `CSM (${a.csm})`, dueDay: step('kickoff').dueDay, done: step('kickoff').doneDay !== null },
     ...r.draft.filter((s) => s.key === 'criteria').flatMap((s) => s.facts.map((f) => ({ text: `Agree the success criterion: ${f.text}`, owner: `Champion (${a.champion})`, dueDay: step('kickoff').dueDay, done: step('kickoff').doneDay !== null }))),
     { text: 'Share the mutual action plan with the customer', owner: `CSM (${a.csm})`, dueDay: step('kickoff').dueDay, done: step('kickoff').doneDay !== null },
+    ...(goLiveRisk(r) ? [{ text: `Agree the go-live date: ${goLiveRisk(r)}`, owner: `CSM (${a.csm})`, dueDay: step('kickoff').dueDay, done: false }] : []),
   ]
   return [
     { title: 'Before kickoff', items: before },

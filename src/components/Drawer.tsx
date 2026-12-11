@@ -1,10 +1,10 @@
-import { useEffect, useRef } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import {
   HANDOFF_A_ITEMS, HEALTH_PART_LABELS, WEEK_LABELS,
   type Account, type Forecast, type ForecastReason, FORECAST_REASONS, type Handoff, type HealthParts,
 } from '../data/generate.ts'
 import { utilization } from '../data/metrics.ts'
-import { useAppState, ACCOUNT_BY_ID } from '../state.tsx'
+import { useAppState, ACCOUNT_BY_ID, type DrawerView } from '../state.tsx'
 import { fmtDate, fmtMoney, fmtPct, fmtRelDays } from '../format.ts'
 import { AccountTable, StatusPill } from './AccountTable.tsx'
 import { ActivityTimeline, RecentChanges, TOUCHES_KEY, type Touches } from './AccountActivity.tsx'
@@ -21,12 +21,17 @@ import { ContractSection } from './ContractSection.tsx'
 import { applyEdits, EDITS_KEY, type EditStore } from '../data/edits.ts'
 import { EditableField, ReadOnlyField } from './Editable.tsx'
 import { QbrPrep } from './Qbr.tsx'
+import { lastTouchFor } from '../data/onboarding.ts'
 
 export function Drawer() {
   const { drawer, back, closeDrawer } = useAppState()
   const [edits] = useLocalState<EditStore>(EDITS_KEY, {})
-  // Full screen is a choice, remembered in this browser (user request, 2026-12-10).
-  const [full, setFull] = useLocalState<boolean>('drawer-full', false)
+  // Every pop-up opens on the right first; ⤢ expands it to the whole window (user, 2026-12-10). Expanded holds for
+  // this opening only: panels opened from inside it stay expanded, and the next pop-up starts on the right again.
+  // Kept as the first panel of the opening it belongs to, so a new opening (a new first panel) is never expanded.
+  const [fullFor, setFullFor] = useState<DrawerView | null>(null)
+  const full = !!drawer[0] && fullFor === drawer[0]
+  const setFull = (on: boolean) => setFullFor(on ? drawer[0] ?? null : null)
   const top = drawer.at(-1)
   const ref = useRef<HTMLDivElement>(null)
   const open = !!top
@@ -251,7 +256,7 @@ export function AccountPanel({ a }: { a: Account }) {
         <ReadOnlyField label="Active seats" source="seats"><span className="num">{a.activeSeats} of {a.seats} ({fmtPct(utilization(a))})</span>{a.onboarding.status !== 'Live' && a.stage !== 'Churned' && <div className="small muted">Pilot group until go-live</div>}{a.activeSeats > a.seats && <div><Pill tone="serious" dot={false}>Over licence: true-up due</Pill></div>}</ReadOnlyField>
         <ReadOnlyField label="Renewal" source="renewal">{fmtDate(a.renewalDay)}</ReadOnlyField>
         <div><dt>Coverage</dt><dd>{a.coverage}</dd></div>
-        <div><dt>Last touch</dt><dd>{touches[a.id] ? 'Today (you logged it)' : `${a.lastTouchDays} days ago · ${a.csm}`}</dd></div>
+        <div><dt>Last touch</dt><dd>{touches[a.id] ? 'Today (you logged it)' : (() => { const t = lastTouchFor(a); return `${t.days} days ago · ${a.csm}${t.via ? `, ${t.via}` : ''}` })()}</dd></div>
         <div><dt>NPS</dt><dd>{a.nps ?? '—'}</dd></div>
       </dl>
 

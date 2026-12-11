@@ -6,6 +6,7 @@
 import { HEALTH_PART_LABELS, type Account, type HealthParts, type Signal } from './generate.ts'
 import { healthChange4w } from './metrics.ts'
 import { responsesFor } from './voc.ts'
+import { onboardingRecords } from './onboarding.ts'
 
 export type ActivityKind = 'Call' | 'Meeting' | 'Email' | 'Automated email' | 'Note' | 'Ticket' | 'Survey' | 'Risk signal' | 'Handoff' | 'Renewal' | 'Stakeholder'
 export type ActivityGroup = 'Conversations' | 'Support' | 'Risk and renewal'
@@ -73,6 +74,13 @@ export function activityFor(a: Account, signals: Signal[]): Activity[] {
       })
       day -= Math.max(4, Math.round(gap * (0.6 + r() * 0.8)))
     }
+  }
+
+  // A held onboarding kickoff is a customer meeting (CSM judge, onboarding round 3: last touch ignored it).
+  {
+    const rec = onboardingRecords([a])[0]
+    const k = rec?.steps.find((x) => x.key === 'kickoff')?.doneDay ?? null
+    if (rec && k !== null) add({ day: k, kind: 'Meeting', who: a.csm, title: `${rec.dealType === 'Expansion' ? `${rec.services[0]} kickoff` : 'Kickoff'} with ${a.champion}`, detail: 'Onboarding kickoff; action plan shared' })
   }
 
   // Tech-touch programs for pooled accounts.

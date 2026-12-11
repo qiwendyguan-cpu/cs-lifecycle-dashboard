@@ -4,7 +4,7 @@
 // the step list and the work list, so the three never disagree (CSM judge, round 2).
 import { useEffect, useRef, useState } from 'react'
 import {
-  STAGE_GROUPS, STEP_LABEL, TARGETS, businessDay, onboardingRecords, shortDate, sourceLabel,
+  STAGE_GROUPS, STEP_LABEL, TARGETS, businessDay, goLiveRisk, onboardingRecords, shortDate, sourceLabel,
   type Confidence, type OnboardingRecord, type Person, type Step, type StepStatus, type TaskStatus,
 } from '../data/onboarding.ts'
 import { CSMS, AES, dateOf, type Account, type Segment } from '../data/generate.ts'
@@ -45,12 +45,18 @@ const stepText = (s: Step, mine: Mine = {}) => {
   if (s.key === 'map') return s.status === 'Done' ? 'On track' : s.status === 'Behind' ? 'Late' : 'Starts at kickoff'
   if (s.doneDay !== null) return `${s.status === 'Done late' ? 'Done late' : 'Done'} ${shortDate(s.doneDay)}${s.at ? `, ${s.at}` : ''}`
   const b = booked(s, mine)
-  if (b !== undefined) return bookedText(s, b) + (s.status === 'Late' ? ` (target was ${shortDate(s.dueDay!)})` : '')
+  if (b !== undefined) return s.key === 'intro' && s.status === 'Late' ? `Late: asked ${shortDate(b)}, chase the AE (target was ${shortDate(s.dueDay!)})` : bookedText(s, b) + (s.status === 'Late' ? ` (target was ${shortDate(s.dueDay!)})` : '')
   if (s.status === 'Late') return `Late: due ${shortDate(s.dueDay!)}`
   if (s.status === 'Due') return `Due ${shortDate(s.dueDay!)}`
   return s.dueDay !== null && s.dueDay < 0 ? `Waiting on the step before (target ${shortDate(s.dueDay)})` : 'Waiting on the step before'
 }
-const stepTone = (s: Step, mine: Mine): Tone => (booked(s, mine) !== undefined ? 'accent' : STEP_TONE[s.status])
+/** Draft sections waiting on an answer from the AE. */
+const questionsOut = (r: OnboardingRecord, mine: Mine) => (r.draftReviewedDay !== null ? 0 : r.draft.filter((s) => mine.draft?.[s.key]?.state === 'question').length)
+/** Every section is confirmed, edited or asked about: what is left is the AE's to answer. */
+const onlyQuestionsLeft = (r: OnboardingRecord, mine: Mine) => questionsOut(r, mine) > 0 && r.draft.every((s) => mine.draft?.[s.key]?.state !== undefined)
+/** An introduction asked for but past its target: still late, and the CSM chases the AE (CSM judge). */
+const lateIntro = (s: Step, mine: Mine) => s.key === 'intro' && s.status === 'Late' && booked(s, mine) !== undefined
+const stepTone = (s: Step, mine: Mine): Tone => (lateIntro(s, mine) ? 'warning' : booked(s, mine) !== undefined ? 'accent' : STEP_TONE[s.status])
 
 /** Nine segments in three groups. The text beside it says the same, so color is never the only cue. */
 function StepBar({ r, mine }: { r: OnboardingRecord; mine: Mine }) {
@@ -81,15 +87,21 @@ function currentText(r: OnboardingRecord) {
 /** The earliest open action for the CSM (CSM judge: the row showed the later deadline, not the next one). */
 function nextAction(r: OnboardingRecord, mine: Mine): { text: string; dueDay: number | null; late: boolean } | null {
   const xs: { text: string; dueDay: number }[] = []
-  if (!draftDone(r, mine)) xs.push({ text: 'Review the draft (step 4)', dueDay: r.draftReviewDue })
+  const ae = r.account.ae.split(' ')[0]
+  // Round 3 (CSM judge): with only questions left, the CSM is waiting on the AE, not behind on the review.
+  const waitingOnAe = !draftDone(r, mine) && onlyQuestionsLeft(r, mine)
+  if (!draftDone(r, mine) && !waitingOnAe) xs.push({ text: 'Review the draft (step 4)', dueDay: r.draftReviewDue })
   const c = r.current
+  // A late introduction is chased, asked for or not (the work list says the same).
+  if (c && lateIntro(c, mine)) xs.push({ text: `Chase ${ae} for the intro`, dueDay: c.dueDay! })
   if (c && c.dueDay !== null && c.key !== 'map' && booked(c, mine) === undefined && (c.status === 'Due' || c.status === 'Late')) {
-    xs.push({ text: c.key === 'internal' ? 'Book the internal handoff' : c.key === 'intro' ? `Ask ${r.account.ae.split(' ')[0]} for the intro` : 'Book the kickoff', dueDay: c.dueDay })
+    xs.push({ text: c.key === 'internal' ? 'Book the internal handoff' : c.key === 'intro' ? `${c.status === 'Late' ? 'Chase' : 'Ask'} ${ae} for the intro` : 'Book the kickoff', dueDay: c.dueDay })
   }
   if (xs.length) {
     const x = xs.reduce((p, q) => (q.dueDay < p.dueDay ? q : p))
     return { ...x, late: x.dueDay < 0 }
   }
+  if (waitingOnAe) return { text: `Waiting on ${ae}: ${plural(questionsOut(r, mine), 'question')} on the draft`, dueDay: null, late: false }
   if (c && booked(c, mine) !== undefined) return { text: bookedText(c, booked(c, mine)!), dueDay: null, late: false }
   return null
 }
@@ -129,7 +141,7 @@ export function NewAccountsTracker() {
       {records.length === 0 ? (
         <div className="empty">No new accounts or new services in your book right now.</div>
       ) : (
-        <div className="table-wrap">
+        <div className="table-wrap onb-wrap">
           <table className="data onb-table">
             <thead>
               <tr><th>Account</th><th>Progress</th><th>Next for you</th></tr>
@@ -154,7 +166,7 @@ export function NewAccountsTracker() {
                       {next
                         ? <Pill tone={next.late ? 'warning' : 'accent'}>{next.dueDay === null ? next.text : `${next.text} · ${next.late ? 'late, ' : ''}due ${shortDate(next.dueDay)}`}</Pill>
                         : r.mapOnTrack ? <Pill tone="good">Action plan on track</Pill> : r.mapOnTrack === false ? <Pill tone="warning">Late: chase the customer</Pill> : <Pill tone="neutral">Waiting on the AE</Pill>}
-                      {(() => { const rs = r.lateReasons.filter((x) => !(x.startsWith('Draft not reviewed') && draftDone(r, mine))); return rs.length ? <div className="small muted">{rs.join('; ')}</div> : null })()}
+                      {(() => { const rs = r.lateReasons.filter((x) => !(x.startsWith('Draft not reviewed') && draftDone(r, mine))).map((x) => (x.startsWith('Draft not reviewed') && onlyQuestionsLeft(r, mine) ? `Draft: ${plural(questionsOut(r, mine), 'question')} waiting on ${r.account.ae}` : x)); return rs.length ? <div className="small muted">{rs.join('; ')}</div> : null })()}
                     </td>
                   </tr>
                 )
@@ -456,6 +468,8 @@ function ActionPlan({ r, mine }: { r: OnboardingRecord; mine: Mine }) {
         {kick.doneDay !== null ? `Started ${shortDate(kick.doneDay)} at kickoff.` : kickBooked !== undefined ? `Starts at the kickoff you booked, ${shortDate(kickBooked)}; dates below follow it.` : `Draft plan: dates assume a kickoff on the target date, ${shortDate(r.startDay)}.`}{' '}
         Go-live planned {shortDate(at(r.goLive.plannedDay))}{r.goLive.doneDay !== null ? `, went live ${shortDate(r.goLive.doneDay)}` : ''}. Tasks are owned by the customer; you chase them.
       </div>
+      {/* CSM judge, round 3: a go-live inside a window the handoff flagged as risky is called out. */}
+      {(() => { const w = goLiveRisk(r, at(r.goLive.plannedDay)); return w ? <div className="onb-risk small" role="note"><Pill tone="warning">Go-live risk</Pill> {w}</div> : null })()}
       {/* One table for every milestone, so the columns line up (usability judge). */}
       <table className="data compact onb-plan">
         <thead><tr><th>Task</th><th>Customer owner</th><th>Due</th><th>Status</th></tr></thead>

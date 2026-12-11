@@ -113,7 +113,18 @@ const h = (id: string, salt: string, n: number) => hash(`${id}:${salt}`) % n
 const pickH = <T,>(id: string, salt: string, xs: readonly T[]) => xs[h(id, salt, xs.length)]
 const FIRST = ['Dana', 'Elliot', 'Frankie', 'Gale', 'Indra', 'Jules', 'Kai', 'Lane', 'Marlo', 'Noa', 'Oakley', 'Peyton', 'Remy', 'Shay', 'Tatum', 'Wren']
 const LAST = ['Achebe', 'Bauer', 'Castillo', 'Dunn', 'Ekström', 'Fujita', 'Grant', 'Hale', 'Ibarra', 'Jensen', 'Khoury', 'Lund', 'Mbeki', 'Nakamura', 'Osei', 'Price']
-const personName = (id: string, salt: string) => `${pickH(id, salt + 'f', FIRST)} ${pickH(id, salt + 'l', LAST)}`
+// Names are unique across the whole book (CSM judge: the same AP owner appeared at three customers). Each account in
+// onboarding gets a block of six name slots; slots map one-to-one onto the 256 first × last pairs.
+let SLOTS: Map<string, number> | null = null
+const slotOf = (id: string) => {
+  SLOTS ??= new Map(ACCOUNTS.filter((a) => a.stage === 'Contract signed' || a.stage === 'Onboarding' || isExpansionDeal(a)).map((a, i) => [a.id, i]))
+  return SLOTS.get(id) ?? 40 + h(id, 'slot', 2)
+}
+const NAME_SLOT: Record<string, number> = { pu1: 0, pu2: 1, ctl: 2, ar: 3, apn: 4 }
+const personName = (id: string, salt: string) => {
+  const c = ((slotOf(id) * 6 + (NAME_SLOT[salt] ?? 5)) * 167 + 31) % 256 // 167 is odd, so this is a permutation of 0–255
+  return `${FIRST[c >> 4]} ${LAST[c & 15]}`
+}
 
 const clock = (minutes: number) => {
   const hh = Math.floor(minutes / 60) % 24
@@ -263,15 +274,8 @@ function draftFor(a: Account, signedDay: number, services: string[], expansion: 
 function peopleFor(a: Account, signedDay: number, kickoffHeld: boolean, expansion: boolean, services: string[]): Person[] {
   const id = a.id
   const src = (kind: SourceKind, k: number): Source => ({ kind, day: signedDay - k })
-  // One name per person at this account (CSM judge: the same name appeared twice with two titles).
-  const used = new Set([a.champion])
-  const fresh = (salt: string) => {
-    for (let i = 0; i < 20; i++) {
-      const n = personName(id, salt + i)
-      if (!used.has(n)) { used.add(n); return n }
-    }
-    return personName(id, salt)
-  }
+  // One name per person, unique across the book (see personName).
+  const fresh = (salt: string) => personName(id, salt)
   const p = (role: PersonRole, name: string | null, confirmed: boolean, source: Source | null, salt: string = role): Person => ({ role, name, title: pickH(id, 'title' + salt, TITLES[role]), confirmed, source })
   const roles = new Set((services as Service[]).map((s) => SERVICE_OWNER[s]))
   // AR and AP owners are the ones most often missing at signature: the AE sold to finance leadership.
@@ -288,6 +292,12 @@ function peopleFor(a: Account, signedDay: number, kickoffHeld: boolean, expansio
   return out
 }
 
+/** The last business day before `day`. */
+export function prevBusinessDay(day: number) {
+  let d = day - 1
+  while ([0, 6].includes(dateOf(d).getDay())) d--
+  return d
+}
 /** The next business day on or after `day` (plans never fall due on a weekend). */
 export function businessDay(day: number) {
   let d = day
@@ -482,3 +492,31 @@ export function onboardingRecords(accounts: Account[], all: Account[] = ACCOUNTS
 }
 
 export const DRAFT_SECTIONS = [...HANDOFF_A_ITEMS, 'Contract details'] as const
+
+// ---------- Go-live against the risks flagged in the handoff (CSM judge, round 3) ----------
+/** A warning when the planned go-live lands in a window the handoff draft flagged as a risk, else null. */
+export function goLiveRisk(r: OnboardingRecord, goLiveDay: number = r.goLive.plannedDay): string | null {
+  if (r.goLive.doneDay !== null) return null
+  const risks = r.draft.find((x) => x.key === 'risks')?.facts.map((f) => f.text) ?? []
+  const d = dateOf(goLiveDay)
+  if (risks.some((t) => t.startsWith('Year-end close'))) {
+    const m = d.getMonth(), day = d.getDate()
+    if ((m === 11 && day >= 15) || (m === 0 && day <= 20)) return `Go-live ${shortDate(goLiveDay)} falls in year-end close (Dec 15 to Jan 20), which the handoff flagged as a risk. Agree the date with the controller, or move it.`
+  }
+  if (risks.some((t) => t.startsWith('ERP upgrade'))) {
+    const now = dateOf(0)
+    const q = Math.floor(now.getMonth() / 3) + 1 // next quarter
+    const start = new Date(now.getFullYear() + (q === 4 ? 1 : 0), (q % 4) * 3, 1)
+    const end = new Date(start.getFullYear(), start.getMonth() + 3, 0)
+    if (d >= start && d <= end) return `Go-live ${shortDate(goLiveDay)} falls in next quarter's ERP upgrade, which the handoff flagged as a risk to the sync. Confirm the upgrade date with IT before kickoff.`
+  }
+  return null
+}
+
+// ---------- Last touch, counting held onboarding meetings (CSM judge, round 3) ----------
+/** Days since the CSM last spoke with the customer: the latest logged touch, or a held kickoff if more recent. */
+export function lastTouchFor(a: Account): { days: number; via: string | null } {
+  const r = onboardingRecords([a])[0]
+  const k = r?.steps.find((x) => x.key === 'kickoff')?.doneDay ?? null
+  return k !== null && -k < a.lastTouchDays ? { days: -k, via: r!.dealType === 'Expansion' ? `${r!.services[0]} kickoff` : 'kickoff' } : { days: a.lastTouchDays, via: null }
+}

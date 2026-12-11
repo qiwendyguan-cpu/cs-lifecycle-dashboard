@@ -13,6 +13,7 @@ import { useState } from 'react'
 import { WorkQueue } from '../components/WorkQueue.tsx'
 import { overdueInvoices } from '../data/invoices.ts'
 import { contractFor } from '../data/contract.ts'
+import { lastTouchFor } from '../data/onboarding.ts'
 import { RetentionChart, useNarrow } from '../components/charts.tsx'
 import { RETENTION_BENCHMARK } from '../data/metrics.ts'
 import { useForecastLabel } from '../components/ForecastCall.tsx'
@@ -444,12 +445,12 @@ function MyOpenItems() {
   const closeOut = lateAll.filter((a) => a.promises.every((p) => p.status !== 'Overdue' || p.dueDay < -365))
   const latePromises = lateAll.filter((a) => !closeOut.includes(a))
   // Round 30 (usability judge): detractors repeated the Unanswered signals tile; accounts gone quiet is new detail.
-  const quiet = book.filter((a) => a.lastTouchDays > 30).sort((a, b) => b.arr - a.arr)
+  const quiet = book.filter((a) => lastTouchFor(a).days > 30).sort((a, b) => b.arr - a.arr)
   const items = [
     // Round 38 (front-line CSM judge): 4 overdue but only 1 on the work list; say which need the CSM.
     { label: 'Overdue invoices', n: inv.length, foot: `${fmtMoney(inv.reduce((t, x) => t + x.amount, 0))} · ${inv.filter((x) => x.csmNeeded).length} need you, ${inv.filter((x) => !x.csmNeeded).length} Finance is handling`, go: () => setTab('billing') },
     { label: 'Accounts with late promises', n: latePromises.length, foot: `${plural(latePromises.reduce((t, a) => t + a.promises.filter((p) => p.status === 'Overdue').length, 0), 'promise')}${closeOut.length ? ` · ${closeOut.length} more over a year late, to close out` : ''}`, go: () => openList({ title: 'Promises from the sale, past due', subtitle: closeOut.length ? `Promises over a year late (${plural(closeOut.length, 'account')}) are on Onboarding, to close out` : undefined, accounts: latePromises, note: (a) => a.promises.filter((p) => p.status === 'Overdue').map((p) => p.text).join(' · ') }) },
-    { label: 'Accounts with no contact in 30+ days', n: quiet.length, foot: fmtMoney(M.totalArr(quiet)), go: () => openList({ title: 'No CSM contact in 30+ days', subtitle: 'Largest ARR first', keepOrder: true, accounts: quiet, note: (a) => `Last contact ${a.lastTouchDays} days ago` }) },
+    { label: 'Accounts with no contact in 30+ days', n: quiet.length, foot: fmtMoney(M.totalArr(quiet)), go: () => openList({ title: 'No CSM contact in 30+ days', subtitle: 'Largest ARR first', keepOrder: true, accounts: quiet, note: (a) => `Last contact ${lastTouchFor(a).days} days ago` }) },
   ]
   return (
     <div className="open-items" role="group" aria-label="My other open items">

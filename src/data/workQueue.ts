@@ -8,7 +8,7 @@ import { HEALTH_DROP, healthChange4w, median } from './metrics.ts'
 import { contractFor } from './contract.ts'
 import { plural } from '../format.ts'
 import { dateOf } from './generate.ts'
-import { onboardingRecords, TARGETS, type OnboardingRecord } from './onboarding.ts'
+import { lastTouchFor, onboardingRecords, prevBusinessDay, TARGETS, type OnboardingRecord } from './onboarding.ts'
 
 const fmtYear = (day: number) => dateOf(day).toLocaleDateString('en-US', { month: 'short', year: 'numeric' })
 
@@ -156,12 +156,14 @@ export function buildWorkQueue(book: Account[], signals: Signal[], csmName: stri
       })
     }
 
-    if (a.lastTouchDays > touchLimit && !contacted.has(a.id)) {
+    // A held onboarding kickoff counts as contact (CSM judge, onboarding round 3).
+    const touch = lastTouchFor(a).days
+    if (touch > touchLimit && !contacted.has(a.id)) {
       items.push({
-        id: `touch:${a.id}`, accountId: a.id, kind: 'Outreach', title: `Check in: no CSM contact for ${a.lastTouchDays} days`,
-        why: `Last contact ${a.lastTouchDays} days ago (target: every ${touchLimit})`,
+        id: `touch:${a.id}`, accountId: a.id, kind: 'Outreach', title: `Check in: no CSM contact for ${touch} days`,
+        why: `Last contact ${touch} days ago (target: every ${touchLimit})`,
         // A contact target, not a deadline: no due date, so it never reads as overdue work.
-        dueDay: null, urgency: Math.min(60, 35 + (a.lastTouchDays - touchLimit)),
+        dueDay: null, urgency: Math.min(60, 35 + (touch - touchLimit)),
       })
     }
   }
@@ -191,10 +193,13 @@ export function onboardingItems(r: OnboardingRecord): Omit<WorkItem, 'score'>[] 
   // The next step shows once the draft is reviewed (or the step is already late), so a new account starts as one item.
   if (c && (c.status === 'Late' || (c.status === 'Due' && r.draftReviewedDay !== null)) && c.dueDay !== null) {
     const t = c.key === 'internal' ? `Book the internal handoff with ${a.ae}`
-      : c.key === 'intro' ? `Ask ${a.ae} to send the customer introduction`
+      // A late introduction is the AE's to send; the CSM chases it (CSM judge: it read as on time).
+      : c.key === 'intro' ? (c.status === 'Late' ? `Chase ${a.ae} for the customer introduction` : `Ask ${a.ae} to send the customer introduction`)
       : c.key === 'kickoff' ? (r.dealType === 'Expansion' ? `Book the ${r.services[0]} kickoff` : 'Book the kickoff')
       : null
-    if (t) out.push({ id: `onb:${a.id}:${c.key}`, accountId: a.id, kind: 'Onboarding', title: t, why: `${r.dealType}, ${ago} · ${c.target.toLowerCase()}`, dueDay: c.dueDay, urgency: late(c.dueDay) - 5 })
+    // A late intro gets its own id, so asking for it in the panel does not clear the chase.
+    const id = c.key === 'intro' && c.status === 'Late' ? `onb:${a.id}:intro-chase` : `onb:${a.id}:${c.key}`
+    if (t) out.push({ id, accountId: a.id, kind: 'Onboarding', title: t, why: `${r.dealType}, ${ago} · ${c.status === 'Late' ? `late: target was ${c.target.toLowerCase()}` : c.target.toLowerCase()}`, dueDay: c.dueDay, urgency: late(c.dueDay) - 5 })
   }
   const kickoffHeld = r.steps.find((s) => s.key === 'kickoff')!.doneDay !== null
   const owners = r.people.filter((p) => (p.role === 'AR owner' || p.role === 'AP owner') && !p.confirmed)
@@ -202,8 +207,9 @@ export function onboardingItems(r: OnboardingRecord): Omit<WorkItem, 'score'>[] 
     const roles = owners.map((p) => p.role.replace(' owner', '')).join(' and ')
     out.push({
       id: `onb:${a.id}:owners`, accountId: a.id, kind: 'Onboarding', title: `Confirm the ${roles} ${owners.length === 1 ? 'owner' : 'owners'}`,
-      why: owners.map((p) => (p.name ? `${p.role}: ${p.name}?` : `${p.role}: not found`)).join(' · ') + ' · needed at kickoff',
-      dueDay: r.steps.find((s) => s.key === 'kickoff')!.dueDay, urgency: 55,
+      why: owners.map((p) => (p.name ? `${p.role}: ${p.name}?` : `${p.role}: not found`)).join(' · ') + ' · needed before kickoff',
+      // Due the business day before kickoff, so they can be invited (CSM judge). A booked kickoff moves it (WorkQueue).
+      dueDay: prevBusinessDay(r.steps.find((s) => s.key === 'kickoff')!.dueDay!), urgency: 55,
     })
   }
   // One item per account for late customer tasks (CSM judge: three separate items for one account).

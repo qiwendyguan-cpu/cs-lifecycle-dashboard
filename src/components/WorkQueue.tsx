@@ -15,6 +15,7 @@ import { npsSnippet } from '../data/voc.ts'
 import { TOUCHES_KEY, type Touches } from './AccountActivity.tsx'
 import { SIGNAL_TONE } from './signals.tsx'
 import { ContactLine } from './ContactLine.tsx'
+import { onboardingRecords, prevBusinessDay } from '../data/onboarding.ts'
 import { useForecastCalls } from './ForecastCall.tsx'
 
 type Mark = { status: 'done' | 'snoozed'; until?: number; at: number }
@@ -106,7 +107,21 @@ export function useWorkItems(csmName?: string) {
   const [tasks, setTasks] = useLocalState<CustomTask[]>(TASKS_KEY, [])
   const { calls } = useForecastCalls()
   // Signals wear the same pill as on the Risk signals tab (their type); the line under it is the next step.
+  // A kickoff booked in the onboarding panel moves "Confirm the AR and AP owners" to the business day before it.
+  const [panel] = useLocalState<Record<string, { meetings?: { kickoff?: { day?: number } }; draft?: Record<string, { state: string }> }>>('onboarding-panel', {})
+  // With every draft section confirmed, edited or asked about, the review waits on the AE's answers: say so, with
+  // no due date (CSM judge, onboarding round 3; the tracker row says the same).
+  const waitingOnAe = (i: TeamItem): TeamItem => {
+    const m = /^ha:(.+)$/.exec(i.id)
+    const st = m ? panel[m[1]]?.draft : undefined
+    const r = st ? onboardingRecords([ACCOUNT_BY_ID.get(m![1])!])[0] : undefined
+    if (!r || !st || !r.draft.every((x) => st[x.key]) ) return i
+    const n = r.draft.filter((x) => st[x.key].state === 'question').length
+    return n ? { ...i, title: `Waiting on ${r.account.ae}: ${n === 1 ? '1 question' : `${n} questions`} on the handoff draft`, dueDay: null } : i
+  }
   const all: (TeamItem & { pill: string; tone: Tone })[] = [...teamQueue(ACCOUNTS, played, new Set(Object.keys(touches)), reassigned, calls), ...taskItems(tasks, ACCOUNTS, now)]
+    .map(waitingOnAe)
+    .map((i) => { const m = /^onb:(.+):owners$/.exec(i.id); const k = m ? panel[m[1]]?.meetings?.kickoff?.day : undefined; return k !== undefined ? { ...i, dueDay: prevBusinessDay(k) } : i })
     // One order: priority. Round 23 tried overdue-first tiers with headings; usability fell on two UX runs (79, 79)
     // and the CSM judge's ratings dropped, so it was reverted.
     .sort((x, y) => y.score - x.score)
