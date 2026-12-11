@@ -20,7 +20,7 @@ import { useForecastCalls } from './ForecastCall.tsx'
 type Mark = { status: 'done' | 'snoozed'; until?: number; at: number }
 type Filter = 'All' | WorkKind
 const DAY_MS = 86_400_000
-const KIND_TONE: Record<WorkKind, Tone> = { 'Risk signal': 'serious', Handoff: 'accent', Renewal: 'warning', Billing: 'serious', Promise: 'serious', 'Health drop': 'serious', Outreach: 'neutral', Task: 'accent' }
+const KIND_TONE: Record<WorkKind, Tone> = { 'Risk signal': 'serious', Onboarding: 'accent', Renewal: 'warning', Billing: 'serious', Promise: 'serious', 'Health drop': 'serious', Outreach: 'neutral', Task: 'accent' }
 const REASSIGN_KEY = 'reassigned'
 export const TASKS_KEY = 'my-tasks'
 const SNOOZE_OPTIONS = [
@@ -343,7 +343,7 @@ export function WorkQueue({ csmName }: { csmName?: string }) {
           options={[
             { value: 'All', label: `All types (${open.length})` },
             { value: 'Risk signal', label: `Risk signals, unanswered (${count('Risk signal')})` },
-            { value: 'Handoff', label: `Onboarding (${count('Handoff')})` },
+            { value: 'Onboarding', label: `Onboarding (${count('Onboarding')})` },
             { value: 'Renewal', label: `Renewals (${count('Renewal')})` },
             ...(count('Promise') ? [{ value: 'Promise' as const, label: `Promises (${count('Promise')})` }] : []),
             { value: 'Health drop', label: `Health drops (${count('Health drop')})` },

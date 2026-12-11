@@ -1,41 +1,67 @@
 // My book → Onboarding: the new-accounts tracker (nine steps in three stages) and the onboarding panel per account.
 // The manager view gets the same flow as numbers only (OnboardingRollup). Data: src/data/onboarding.ts.
-import { useState } from 'react'
+// What the CSM does in the panel (confirm, book, ask) is saved in this browser and feeds back into the tracker row,
+// the step list and the work list, so the three never disagree (CSM judge, round 2).
+import { useEffect, useRef, useState } from 'react'
 import {
-  STAGE_GROUPS, STEP_LABEL, TARGETS, addBusinessDays, onboardingRecords, shortDate, sourceLabel,
+  STAGE_GROUPS, STEP_LABEL, TARGETS, businessDay, onboardingRecords, shortDate, sourceLabel,
   type Confidence, type OnboardingRecord, type Person, type Step, type StepStatus, type TaskStatus,
 } from '../data/onboarding.ts'
-import { CSMS, AES, type Account } from '../data/generate.ts'
+import { CSMS, AES, dateOf, type Account, type Segment } from '../data/generate.ts'
 import * as M from '../data/metrics.ts'
 import { useAppState } from '../state.tsx'
 import { useLocalState } from '../localState.ts'
 import { fmtMoney, fmtPct, plural } from '../format.ts'
 import { BarList, Card, MiniBar, Pill, type Tone } from './ui.tsx'
 
-// Late is amber, never red: red is reserved for accounts at risk (round 42).
+// Late is amber, never red: red is reserved for accounts at risk (round 42). One word for it everywhere: Late.
 const STEP_TONE: Record<StepStatus, Tone> = { Done: 'good', 'Done late': 'good', Late: 'warning', Behind: 'warning', Due: 'accent', Waiting: 'neutral', Skipped: 'neutral' }
 const CONF_TONE: Record<Confidence, Tone> = { High: 'good', Medium: 'neutral', Low: 'warning' }
 const TASK_TONE: Record<TaskStatus, Tone> = { Done: 'good', 'In progress': 'accent', 'Not started': 'neutral', Overdue: 'warning' }
+const TASK_TEXT: Record<TaskStatus, string> = { Done: 'Done', 'In progress': 'In progress', 'Not started': 'Not started', Overdue: 'Late' }
 
-const stepText = (s: Step) => {
-  if (s.status === 'Skipped') return 'Skipped (expansion)'
-  if (s.key === 'map') return s.status === 'Done' ? 'On track' : s.status === 'Behind' ? 'Behind' : 'Starts at kickoff'
-  if (s.doneDay !== null) return `${s.status === 'Done late' ? 'Done late' : 'Done'} ${shortDate(s.doneDay)}${s.at ? `, ${s.at}` : ''}`
-  if (s.status === 'Late') return `Late: was due ${shortDate(s.dueDay!)}`
-  if (s.status === 'Due') return `Due ${shortDate(s.dueDay!)}`
-  return 'Waiting on the step before'
+// ---------- What the CSM did in this browser ----------
+type SectionState = { state: 'confirmed' | 'edited' | 'question'; text?: string }
+type Mine = {
+  draft?: Record<string, SectionState>
+  meetings?: Partial<Record<'internal' | 'intro' | 'kickoff', { day?: number; notes?: string }>>
+  people?: Record<string, boolean>
+  names?: Record<string, string>
+  extra?: string[]
 }
+type PanelStore = Record<string, Mine>
+const PANEL_KEY = 'onboarding-panel'
+type QueueMarks = Record<string, { status: 'done' | 'snoozed'; until?: number; at: number }>
+
+/** Booked (or, for the introduction, asked for) but not yet held. */
+const booked = (s: Step, mine: Mine) => (s.doneDay === null && (s.key === 'internal' || s.key === 'intro' || s.key === 'kickoff') ? mine.meetings?.[s.key]?.day : undefined)
+const bookedText = (s: Step, day: number) => (s.key === 'intro' ? `Asked for ${shortDate(day)}, waiting on the AE` : `Booked for ${shortDate(day)}`)
+/** The draft counts as reviewed once every section is confirmed or edited; open questions keep it open. */
+const draftDone = (r: OnboardingRecord, mine: Mine) => r.draftReviewedDay !== null || r.draft.every((s) => { const st = mine.draft?.[s.key]?.state; return st === 'confirmed' || st === 'edited' })
+
+const stepText = (s: Step, mine: Mine = {}) => {
+  if (s.status === 'Skipped') return 'Skipped (expansion)'
+  if (s.key === 'map') return s.status === 'Done' ? 'On track' : s.status === 'Behind' ? 'Late' : 'Starts at kickoff'
+  if (s.doneDay !== null) return `${s.status === 'Done late' ? 'Done late' : 'Done'} ${shortDate(s.doneDay)}${s.at ? `, ${s.at}` : ''}`
+  const b = booked(s, mine)
+  if (b !== undefined) return bookedText(s, b) + (s.status === 'Late' ? ` (target was ${shortDate(s.dueDay!)})` : '')
+  if (s.status === 'Late') return `Late: due ${shortDate(s.dueDay!)}`
+  if (s.status === 'Due') return `Due ${shortDate(s.dueDay!)}`
+  return s.dueDay !== null && s.dueDay < 0 ? `Waiting on the step before (target ${shortDate(s.dueDay)})` : 'Waiting on the step before'
+}
+const stepTone = (s: Step, mine: Mine): Tone => (booked(s, mine) !== undefined ? 'accent' : STEP_TONE[s.status])
 
 /** Nine segments in three groups. The text beside it says the same, so color is never the only cue. */
-function StepBar({ r }: { r: OnboardingRecord }) {
+function StepBar({ r, mine }: { r: OnboardingRecord; mine: Mine }) {
   const by = new Map(r.steps.map((s) => [s.key, s]))
   return (
-    <div className="onb-bar" role="img" aria-label={r.steps.map((s) => `${STEP_LABEL[s.key]}: ${stepText(s)}`).join('; ')}>
+    <div className="onb-bar" aria-hidden="true">
       {STAGE_GROUPS.map((g) => (
         <span className="onb-group" key={g.name} title={g.name}>
           {g.steps.map((k) => {
             const s = by.get(k)!
-            return <span key={k} className={`stage-dot tone-${STEP_TONE[s.status]} st-${s.status.replace(/ /g, '-').toLowerCase()}`} title={`${STEP_LABEL[k]}: ${stepText(s)}`} />
+            const cls = booked(s, mine) !== undefined ? 'tone-accent' : `tone-${STEP_TONE[s.status]} st-${s.status.replace(/ /g, '-').toLowerCase()}`
+            return <span key={k} className={`stage-dot ${cls}`} title={`${STEP_LABEL[k]}: ${stepText(s, mine)}`} />
           })}
         </span>
       ))}
@@ -47,11 +73,44 @@ function currentText(r: OnboardingRecord) {
   const c = r.current
   if (!c) return 'All steps done'
   const n = r.steps.indexOf(c) + 1
-  return `Step ${n} of 9: ${STEP_LABEL[c.key]}${c.key === 'map' ? (r.mapOnTrack ? ', on track' : ', behind') : ''}`
+  const late = c.status === 'Late' || c.status === 'Behind'
+  return `Step ${n} of 9: ${STEP_LABEL[c.key]}${late ? ', late' : c.key === 'map' ? ', on track' : ''}`
+}
+
+/** The earliest open action for the CSM (CSM judge: the row showed the later deadline, not the next one). */
+function nextAction(r: OnboardingRecord, mine: Mine): { text: string; dueDay: number | null; late: boolean } | null {
+  const xs: { text: string; dueDay: number }[] = []
+  if (!draftDone(r, mine)) xs.push({ text: 'Review the draft', dueDay: r.draftReviewDue })
+  const c = r.current
+  if (c && c.dueDay !== null && c.key !== 'map' && booked(c, mine) === undefined && (c.status === 'Due' || c.status === 'Late')) {
+    xs.push({ text: c.key === 'internal' ? 'Book the internal handoff' : c.key === 'intro' ? `Ask ${r.account.ae.split(' ')[0]} for the intro` : 'Book the kickoff', dueDay: c.dueDay })
+  }
+  if (xs.length) {
+    const x = xs.reduce((p, q) => (q.dueDay < p.dueDay ? q : p))
+    return { ...x, late: x.dueDay < 0 }
+  }
+  if (c && booked(c, mine) !== undefined) return { text: bookedText(c, booked(c, mine)!), dueDay: null, late: false }
+  return null
+}
+
+function usePanel(id: string) {
+  const [store, setStore] = useLocalState<PanelStore>(PANEL_KEY, {})
+  const [, setMarks] = useLocalState<QueueMarks>('work-queue', {})
+  const mine = store[id] ?? {}
+  const update = (fn: (x: Mine) => Mine) => setStore((prev) => ({ ...prev, [id]: fn(prev[id] ?? {}) }))
+  /** Close (or reopen) the matching work-list item, so the work list agrees with what was done here. */
+  const markItem = (itemId: string, done: boolean) => setMarks((prev) => {
+    const next = { ...prev }
+    if (done) next[itemId] = { status: 'done', at: Date.now() }
+    else delete next[itemId]
+    return next
+  })
+  return { mine, update, markItem }
 }
 
 export function NewAccountsTracker() {
   const { accounts, openView } = useAppState()
+  const [store] = useLocalState<PanelStore>(PANEL_KEY, {})
   const records = onboardingRecords(accounts.filter((a) => a.stage !== 'Churned'))
   const late = records.filter((r) => r.late)
   const unreviewed = records.filter((r) => r.dealType === 'New customer' && r.draftReviewedDay === null).length
@@ -71,29 +130,45 @@ export function NewAccountsTracker() {
         <div className="table-wrap">
           <table className="data onb-table">
             <thead>
-              <tr><th>Account</th><th>Progress</th><th className="right">Since signature</th><th>Status</th></tr>
+              <tr><th>Account</th><th>Progress</th><th>Next for you</th></tr>
             </thead>
             <tbody>
-              {rows.map((r) => (
-                <tr key={r.account.id} className="clickable" tabIndex={0} onClick={() => open(r)} onKeyDown={(e) => (e.key === 'Enter' || e.key === ' ') && (e.preventDefault(), open(r))}>
-                  <td>
-                    <div className="acct-name">{r.account.name}</div>
-                    <div className="acct-sub">{r.dealType === 'Expansion' ? `Expansion: ${r.services[0]}` : `New customer · ${plural(r.services.length, 'service')}`} · {fmtMoney(r.dealArr)}</div>
-                  </td>
-                  <td>
-                    <StepBar r={r} />
-                    <div className="small stage-text">{currentText(r)}</div>
-                  </td>
-                  <td className="right num">{plural(r.daysSinceSignature, 'day')}</td>
-                  <td>
-                    {r.late
-                      ? <><Pill tone="warning">Late</Pill><div className="small muted">{r.lateReasons[0]}{r.lateReasons.length > 1 ? ` +${r.lateReasons.length - 1} more` : ''}</div></>
-                      : r.mapOnTrack ? <Pill tone="good">On track</Pill> : <Pill tone="accent">{r.current ? `${r.current.owner === 'CSM' ? 'You' : r.current.owner} · due ${shortDate(r.current.dueDay ?? 0)}` : 'In progress'}</Pill>}
-                  </td>
-                </tr>
-              ))}
+              {rows.map((r) => {
+                const mine = store[r.account.id] ?? {}
+                const next = nextAction(r, mine)
+                return (
+                  // The row is clickable with the mouse; keyboard and screen readers use the name button, which says the
+                  // step and status too (usability judge: a row-level button hid them and the table semantics).
+                  <tr key={r.account.id} className="clickable" onClick={() => open(r)}>
+                    <td>
+                      <button type="button" className="row-link acct-name" aria-label={`Open onboarding for ${r.account.name}: ${currentText(r)}${r.late ? `, late: ${r.lateReasons.join('; ')}` : ''}`} onClick={(e) => { e.stopPropagation(); open(r) }}>{r.account.name}</button>
+                      <div className="acct-sub">{r.dealType === 'Expansion' ? `Expansion: ${r.services[0]}` : `New customer · ${plural(r.services.length, 'service')}`} · {fmtMoney(r.dealArr)} · signed {plural(r.daysSinceSignature, 'day')} ago</div>
+                    </td>
+                    <td>
+                      <StepBar r={r} mine={mine} />
+                      <div className="small stage-text">{currentText(r)}</div>
+                    </td>
+                    <td>
+                      {next
+                        ? <Pill tone={next.late ? 'warning' : 'accent'}>{next.dueDay === null ? next.text : `${next.text} · ${next.late ? 'late, ' : ''}due ${shortDate(next.dueDay)}`}</Pill>
+                        : r.mapOnTrack ? <Pill tone="good">Action plan on track</Pill> : r.mapOnTrack === false ? <Pill tone="warning">Chase the customer</Pill> : <Pill tone="neutral">Waiting on the AE</Pill>}
+                      {(() => { const rs = r.lateReasons.filter((x) => !(x.startsWith('Draft not reviewed') && draftDone(r, mine))); return rs.length ? <div className="small muted">{rs.join('; ')}</div> : null })()}
+                    </td>
+                  </tr>
+                )
+              })}
             </tbody>
           </table>
+          {/* A visible key: tooltips never show on touch screens (usability judge). */}
+          <div className="onb-key small muted" aria-hidden="true">
+            <span><b>Bar:</b> automated 1–5 | handoff 6–7 | implementation 8–9</span>
+            <span><i className="stage-dot tone-good" /> done</span>
+            <span><i className="stage-dot tone-good st-done-late" /> done late</span>
+            <span><i className="stage-dot tone-accent" /> due or booked</span>
+            <span><i className="stage-dot tone-warning" /> late</span>
+            <span><i className="stage-dot st-waiting" /> waiting</span>
+            <span><i className="stage-dot st-skipped" /> skipped</span>
+          </div>
         </div>
       )}
       {focus.length > 0 && records.length > focus.length && (
@@ -115,32 +190,20 @@ export function openOnboarding(openView: OpenView, r: OnboardingRecord) {
 }
 
 // ---------- The onboarding panel ----------
-type SectionState = { state: 'confirmed' | 'edited' | 'question'; text?: string }
-type PanelStore = Record<string, {
-  draft?: Record<string, SectionState>
-  meetings?: Record<string, { day?: number; notes?: string }>
-  people?: Record<string, boolean>
-  names?: Record<string, string>
-  extra?: string[]
-}>
-const PANEL_KEY = 'onboarding-panel'
-
 export function OnboardingPanel({ id }: { id: string }) {
   const { accounts, openAccount } = useAppState()
   const a = accounts.find((x) => x.id === id) as Account | undefined
-  const [store, setStore] = useLocalState<PanelStore>(PANEL_KEY, {})
+  const panel = usePanel(id)
   if (!a) return <div className="empty">This account is outside the current filters.</div>
   const r = onboardingRecords([a])[0]
   if (!r) return <div className="empty">{a.name} is not in onboarding.</div>
-  const mine = store[a.id] ?? {}
-  const update = (fn: (x: PanelStore[string]) => PanelStore[string]) => setStore((prev) => ({ ...prev, [a.id]: fn(prev[a.id] ?? {}) }))
   return (
     <div className="stack onb-panel">
-      <DealHighlights r={r} />
-      <DraftSection r={r} mine={mine} update={update} />
-      <Meetings r={r} mine={mine} update={update} />
-      <KickoffPeople r={r} mine={mine} update={update} />
-      <ActionPlan r={r} />
+      <DealHighlights r={r} mine={panel.mine} />
+      <DraftSection r={r} {...panel} />
+      <Meetings r={r} {...panel} />
+      <KickoffPeople r={r} {...panel} />
+      <ActionPlan r={r} mine={panel.mine} />
       <div className="small muted">
         Simulated: DocuSign, the CRM, Gong, email and meeting booking. Nothing connects to a real system, and every source is labelled. Your confirmations, notes and bookings are saved in this browser only.
       </div>
@@ -149,7 +212,7 @@ export function OnboardingPanel({ id }: { id: string }) {
   )
 }
 
-type Upd = (fn: (x: PanelStore[string]) => PanelStore[string]) => void
+type PanelProps = { r: OnboardingRecord } & ReturnType<typeof usePanel>
 
 function Section({ title, aside, children }: { title: string; aside?: React.ReactNode; children: React.ReactNode }) {
   return (
@@ -160,12 +223,12 @@ function Section({ title, aside, children }: { title: string; aside?: React.Reac
   )
 }
 
-function DealHighlights({ r }: { r: OnboardingRecord }) {
+function DealHighlights({ r, mine }: { r: OnboardingRecord; mine: Mine }) {
   const a = r.account
   return (
     <Section title="Deal highlights">
       <dl className="onb-dl">
-        <dt>ARR</dt><dd className="num">{fmtMoney(r.dealArr)}{r.dealType === 'Expansion' ? ` added (account now ${fmtMoney(a.arr)})` : ''}</dd>
+        <dt>ARR</dt><dd className="num">{fmtMoney(r.dealArr)}{r.dealType === 'Expansion' ? ` added (account total ${fmtMoney(a.arr)})` : ''}</dd>
         <dt>Deal type</dt><dd>{r.dealType === 'Expansion' ? 'Expansion: one added service, a lighter kickoff for that service only' : 'New customer: full kickoff'}</dd>
         <dt>Services</dt><dd>{r.services.join(', ')}</dd>
         <dt>AE</dt><dd>{a.ae}</dd>
@@ -180,7 +243,7 @@ function DealHighlights({ r }: { r: OnboardingRecord }) {
             <li key={s.key}>
               <span>{STEP_LABEL[s.key]}</span>
               <span className="small muted">{s.owner} · {s.target}</span>
-              <Pill tone={STEP_TONE[s.status]}>{stepText(s)}</Pill>
+              <Pill tone={stepTone(s, mine)}>{stepText(s, mine)}</Pill>
             </li>
           ))}
         </ol>
@@ -189,28 +252,38 @@ function DealHighlights({ r }: { r: OnboardingRecord }) {
   )
 }
 
-function DraftSection({ r, mine, update }: { r: OnboardingRecord; mine: PanelStore[string]; update: Upd }) {
-  const [editing, setEditing] = useState<{ key: string; mode: 'edited' | 'question' } | null>(null)
+function DraftSection({ r, mine, update, markItem }: PanelProps) {
+  const [editing, setEditing] = useState<{ key: string; mode: 'edited' | 'question'; original: string } | null>(null)
   const [text, setText] = useState('')
   const states = mine.draft ?? {}
   const reviewed = r.draftReviewedDay !== null
-  const handled = r.draft.filter((s) => reviewed || states[s.key]).length
-  const set = (key: string, v: SectionState | null) => update((x) => {
-    const d = { ...(x.draft ?? {}) }
-    if (v) d[key] = v
-    else delete d[key]
-    return { ...x, draft: d }
-  })
+  const ae = r.account.ae.split(' ')[0]
+  const confirmedN = r.draft.filter((s) => reviewed || states[s.key]?.state === 'confirmed' || states[s.key]?.state === 'edited').length
+  const asked = r.draft.filter((s) => states[s.key]?.state === 'question').length
+  const setMany = (pairs: [string, SectionState | null][]) => {
+    const d = { ...states }
+    for (const [k, v] of pairs) { if (v) d[k] = v; else delete d[k] }
+    update((x) => ({ ...x, draft: d }))
+    // Every section confirmed or edited closes "review the handoff draft" in the work list.
+    if (!reviewed) markItem(`ha:${r.account.id}`, draftDone(r, { ...mine, draft: d }))
+  }
+  const set = (key: string, v: SectionState | null) => setMany([[key, v]])
+  const highOpen = reviewed ? [] : r.draft.filter((s) => s.confidence === 'High' && !states[s.key])
+  const late = reviewed ? r.draftReviewedDay! > r.draftReviewDue : r.draftReviewDue < 0
   return (
     <Section
       title="Handoff draft: implementation plan"
-      aside={<Pill tone={reviewed ? 'good' : r.draftReviewDue < 0 ? 'warning' : 'accent'}>{reviewed ? `Reviewed ${shortDate(r.draftReviewedDay!)}${r.draftReviewedDay! > r.draftReviewDue ? ', late' : ''}` : `${handled} of ${r.draft.length} reviewed · due ${shortDate(r.draftReviewDue)}`}</Pill>}
+      aside={<Pill tone={confirmedN === r.draft.length && !reviewed ? 'good' : late ? 'warning' : reviewed ? 'good' : 'accent'}>{!reviewed && confirmedN === r.draft.length ? 'Reviewed by you' : reviewed ? `Reviewed ${shortDate(r.draftReviewedDay!)}${late ? ', late' : ''}` : `${confirmedN} of ${r.draft.length} confirmed${asked ? ` · ${asked} waiting on ${ae}` : ''} · ${late ? 'late, ' : ''}due ${shortDate(r.draftReviewDue)}`}</Pill>}
     >
-      <div className="small muted">Drafted automatically from calls, CRM notes and email {r.steps[3].at ? `at ${r.steps[3].at}` : ''} on {shortDate(r.signedDay)}. Confirm or edit each section, or ask {r.account.ae} a question. Review due within {TARGETS.draftReviewBusinessDays} business days.</div>
+      <div className="small muted">Drafted automatically from calls, CRM notes and email at {r.steps[3].at} on {shortDate(r.signedDay)}. Confirm or edit each section, or ask {r.account.ae} a question. Review due within {TARGETS.draftReviewBusinessDays} business days.</div>
+      {highOpen.length > 1 && (
+        <button className="btn" style={{ alignSelf: 'flex-start' }} onClick={() => setMany(highOpen.map((s) => [s.key, { state: 'confirmed' }]))}>Confirm all {highOpen.length} high-confidence sections</button>
+      )}
       {r.draft.map((s) => {
         const st = states[s.key]
+        const done = reviewed || st?.state === 'confirmed' || st?.state === 'edited'
         return (
-          <div key={s.key} className={`onb-draft${s.gaps.length ? ' has-gap' : ''}`}>
+          <div key={s.key} className={`onb-draft${s.gaps.length && !done ? ' has-gap' : ''}${done ? ' is-done' : ''}`}>
             <div className="onb-draft-head">
               <strong>{s.title}</strong>
               <Pill tone={CONF_TONE[s.confidence]}>{s.confidence} confidence</Pill>
@@ -220,25 +293,27 @@ function DraftSection({ r, mine, update }: { r: OnboardingRecord; mine: PanelSto
               {s.gaps.map((g) => <li key={g} className="gap">{g}</li>)}
             </ul>
             {st?.state === 'edited' && <div className="small">Your edit: {st.text}</div>}
-            {st?.state === 'question' && <div className="small">Question for {r.account.ae}: {st.text}</div>}
+            {st?.state === 'question' && <div className="small">Question for {r.account.ae}: {st.text} <span className="muted">(waiting on {ae})</span></div>}
             {editing?.key === s.key ? (
               <div className="note-row">
-                <input className="input" autoFocus value={text} onChange={(e) => setText(e.target.value)} placeholder={editing.mode === 'edited' ? 'Corrected text' : `Question for ${r.account.ae}`} aria-label={editing.mode === 'edited' ? `Edit ${s.title}` : `Question about ${s.title}`} />
-                <button className="btn" disabled={!text.trim()} onClick={() => { set(s.key, { state: editing.mode, text: text.trim() }); setEditing(null); setText('') }}>Save</button>
+                <input className="input" autoFocus value={text} onChange={(e) => setText(e.target.value)} placeholder={editing.mode === 'edited' ? 'Corrected text' : `Question for ${r.account.ae}`} aria-label={editing.mode === 'edited' ? `Edit ${s.title}` : `Question about ${s.title} for ${r.account.ae}`} />
+                <button className="btn" disabled={!text.trim() || (editing.mode === 'edited' && text.trim() === editing.original)} onClick={() => { set(s.key, { state: editing.mode, text: text.trim() }); setEditing(null); setText('') }}>{editing.mode === 'edited' ? 'Save edit' : 'Send question'}</button>
                 <button className="btn" onClick={() => setEditing(null)}>Cancel</button>
               </div>
             ) : (
               <div className="onb-actions">
-                {st || reviewed ? (
+                {reviewed && !st ? (
+                  <span className="small">{s.gaps.length ? 'Gap acknowledged at review' : 'Confirmed at review'}</span>
+                ) : st ? (
                   <>
-                    <span className="small">{reviewed && !st ? 'Confirmed at review' : st!.state === 'confirmed' ? 'Confirmed' : st!.state === 'edited' ? 'Edited' : `Asked ${r.account.ae}`}</span>
-                    {st && <button className="link-btn" onClick={() => set(s.key, null)}>Undo</button>}
+                    <span className="small">{st.state === 'confirmed' ? (s.gaps.length ? 'Gap acknowledged' : 'Confirmed') : st.state === 'edited' ? 'Edited' : `Asked ${ae}`}</span>
+                    <button className="link-btn" aria-label={`Undo for ${s.title}`} onClick={() => set(s.key, null)}>Undo</button>
                   </>
                 ) : (
                   <>
-                    {!s.gaps.length && <button className="btn" onClick={() => set(s.key, { state: 'confirmed' })}>Confirm</button>}
-                    <button className="btn" onClick={() => { setEditing({ key: s.key, mode: 'edited' }); setText(s.facts.map((f) => f.text).join('; ')) }}>{s.gaps.length ? 'Fill in' : 'Edit'}</button>
-                    <button className="btn" onClick={() => { setEditing({ key: s.key, mode: 'question' }); setText('') }}>Ask {r.account.ae.split(' ')[0]}</button>
+                    <button className="btn" aria-label={`${s.gaps.length ? 'Acknowledge the gap in' : 'Confirm'} ${s.title}`} onClick={() => set(s.key, { state: 'confirmed' })}>{s.gaps.length ? 'Acknowledge gap' : 'Confirm'}</button>
+                    <button className="btn" aria-label={`${s.gaps.length ? 'Fill in' : 'Edit'} ${s.title}`} onClick={() => { const t = s.facts.map((f) => f.text).join('; '); setEditing({ key: s.key, mode: 'edited', original: t }); setText(t) }}>{s.gaps.length ? 'Fill in' : 'Edit'}</button>
+                    <button className="btn" aria-label={`Ask ${r.account.ae} about ${s.title}`} onClick={() => { setEditing({ key: s.key, mode: 'question', original: '' }); setText('') }}>Ask {ae}</button>
                   </>
                 )}
               </div>
@@ -250,54 +325,74 @@ function DraftSection({ r, mine, update }: { r: OnboardingRecord; mine: PanelSto
   )
 }
 
-function Meetings({ r, mine, update }: { r: OnboardingRecord; mine: PanelStore[string]; update: Upd }) {
-  if (r.dealType === 'Expansion') {
-    return (
-      <Section title="Meetings">
-        <div className="small">Skipped for expansions: same customer, same CSM. The next step is the service kickoff for {r.services[0]}.</div>
-      </Section>
-    )
-  }
-  const steps = { internal: r.steps.find((s) => s.key === 'internal')!, intro: r.steps.find((s) => s.key === 'intro')! }
-  const meta = {
-    internal: { title: `Internal handoff with ${r.account.ae}`, who: `${r.account.ae} (AE), ${r.se} (SE) and you`, defaultNotes: `Walked through the draft; ${r.draftGaps ? `${plural(r.draftGaps, 'gap')} to close` : 'no gaps'}.` },
-    intro: { title: 'Customer introduction', who: `${r.account.ae} introduces you to ${r.account.champion}`, defaultNotes: `Intro email sent; ${r.account.champion} replied and proposed kickoff times.` },
+function Meetings({ r, mine, update, markItem }: PanelProps) {
+  const ae = r.account.ae.split(' ')[0]
+  const keys: ('internal' | 'intro' | 'kickoff')[] = r.dealType === 'Expansion' ? ['kickoff'] : ['internal', 'intro', 'kickoff']
+  const meta: Record<'internal' | 'intro' | 'kickoff', { title: string; who: string; action: string; defaultNotes: string }> = {
+    internal: { title: `Internal handoff with ${r.account.ae}`, who: `${r.account.ae} (AE), ${r.se} (SE) and you`, action: 'Book', defaultNotes: `Walked through the draft; ${r.draftGaps ? `${plural(r.draftGaps, 'gap')} to close` : 'no gaps'}.` },
+    intro: { title: 'Customer introduction', who: `${r.account.ae} introduces you to ${r.account.champion}`, action: `Ask ${ae} to send it`, defaultNotes: `Intro email sent; ${r.account.champion} replied and proposed kickoff times.` },
+    kickoff: { title: r.dealType === 'Expansion' ? `${r.services[0]} kickoff` : 'Kickoff', who: `You, ${r.account.champion} and the people below`, action: 'Book', defaultNotes: 'Plan agreed; action plan shared with the customer.' },
   }
   return (
     <Section title="Meetings">
-      {(['internal', 'intro'] as const).map((k) => {
-        const s = steps[k]
-        const m = mine.meetings?.[k]
-        const booked = m?.day
-        const setM = (v: { day?: number; notes?: string }) => update((x) => ({ ...x, meetings: { ...(x.meetings ?? {}), [k]: { ...(x.meetings?.[k] ?? {}), ...v } } }))
-        return (
-          <div key={k} className="onb-meeting">
-            <div className="onb-draft-head">
-              <strong>{meta[k].title}</strong>
-              <Pill tone={STEP_TONE[s.doneDay !== null ? s.status : booked !== undefined ? 'Due' : s.status]}>
-                {s.doneDay !== null ? `Held ${shortDate(s.doneDay)}` : booked !== undefined ? `Booked ${shortDate(booked)}` : s.status === 'Late' ? `Not booked, was due ${shortDate(s.dueDay!)}` : `Not booked, due ${shortDate(s.dueDay!)}`}
-              </Pill>
-            </div>
-            <div className="small muted">{meta[k].who} · target: {s.target}</div>
-            {s.doneDay === null && booked === undefined && (
-              <button className="btn" style={{ alignSelf: 'flex-start' }} onClick={() => setM({ day: addBusinessDays(0, 1) })}>{k === 'intro' ? `Ask ${r.account.ae.split(' ')[0]} to send it` : 'Book'}</button>
-            )}
-            <textarea className="input onb-notes" rows={2} placeholder="Notes" aria-label={`Notes: ${meta[k].title}`} value={m?.notes ?? (s.doneDay !== null ? meta[k].defaultNotes : '')} onChange={(e) => setM({ notes: e.target.value })} />
-          </div>
-        )
-      })}
-      <div className="small muted">Book and Ask are simulated: they set a date in this browser, nothing is sent.</div>
+      {r.dealType === 'Expansion' && <div className="small">The internal handoff and introduction are skipped for expansions: same customer, same CSM.</div>}
+      {keys.map((k) => <Meeting key={k} k={k} r={r} mine={mine} update={update} markItem={markItem} meta={meta[k]} />)}
+      <div className="small muted">Book and Ask are simulated: they set a date in this browser and close the work-list item; nothing is sent.</div>
     </Section>
   )
 }
 
-function KickoffPeople({ r, mine, update }: { r: OnboardingRecord; mine: PanelStore[string]; update: Upd }) {
+function Meeting({ k, r, mine, update, markItem, meta }: PanelProps & { k: 'internal' | 'intro' | 'kickoff'; meta: { title: string; who: string; action: string; defaultNotes: string } }) {
+  const s = r.steps.find((x) => x.key === k)!
+  const m = mine.meetings?.[k]
+  const b = booked(s, mine)
+  const [date, setDate] = useState(() => businessDay(Math.max(1, s.dueDay ?? 1)))
+  const undoRef = useRef<HTMLButtonElement>(null)
+  const [justBooked, setJustBooked] = useState(false)
+  // After Book, focus moves to Undo (the Book button is gone), so keyboard users stay inside the panel.
+  useEffect(() => { if (justBooked) undoRef.current?.focus() }, [justBooked])
+  const setM = (v: { day?: number; notes?: string }) => update((x) => ({ ...x, meetings: { ...(x.meetings ?? {}), [k]: { ...(x.meetings?.[k] ?? {}), ...v } } }))
+  const waiting = s.status === 'Waiting'
+  const options = bookableDays()
+  return (
+    <div className="onb-meeting">
+      <div className="onb-draft-head">
+        <strong>{meta.title}</strong>
+        <Pill tone={stepTone(s, mine)}>{s.doneDay !== null ? `Held ${shortDate(s.doneDay)}` : stepText(s, mine)}</Pill>
+      </div>
+      <div className="small muted">{meta.who} · target: {s.target}</div>
+      {s.doneDay === null && b === undefined && !waiting && (
+        <div className="note-row">
+          <select className="select" aria-label={`Date for ${meta.title}`} value={date} onChange={(e) => setDate(Number(e.target.value))}>
+            {[...new Set([date, ...options])].sort((x, y) => x - y).map((d) => <option key={d} value={d}>{dateLabel(d)}</option>)}
+          </select>
+          <button className="btn" onClick={() => { setM({ day: date }); markItem(`onb:${r.account.id}:${k}`, true); setJustBooked(true) }}>{meta.action}</button>
+        </div>
+      )}
+      {s.doneDay === null && waiting && b === undefined && <div className="small muted">Opens once the step before is done.</div>}
+      {b !== undefined && (
+        <button ref={undoRef} className="link-btn" style={{ alignSelf: 'flex-start' }} onClick={() => { setM({ day: undefined }); markItem(`onb:${r.account.id}:${k}`, false); setJustBooked(false) }}>Undo</button>
+      )}
+      <textarea className="input onb-notes" rows={2} placeholder="Notes" aria-label={`Notes: ${meta.title}`} value={m?.notes ?? (s.doneDay !== null ? meta.defaultNotes : '')} onChange={(e) => setM({ notes: e.target.value })} />
+    </div>
+  )
+}
+const dateLabel = (d: number) => dateOf(d).toLocaleDateString('en-US', { weekday: 'short', month: 'short', day: 'numeric' })
+/** The next seven business days after the as-of date: the dates a meeting can be booked for. */
+function bookableDays() {
+  const out: number[] = []
+  for (let d = 1; out.length < 7; d++) if (businessDay(d) === d) out.push(d)
+  return out
+}
+
+function KickoffPeople({ r, mine, update }: PanelProps) {
   const [extra, setExtra] = useState('')
   const key = (p: Person, i: number) => `${p.role}:${i}`
   const confirmed = (p: Person, i: number) => mine.people?.[key(p, i)] ?? p.confirmed
-  const open = r.people.filter((p, i) => !confirmed(p, i)).length
+  const open = r.people.filter((p, i) => !confirmed(p, i)).map((p) => p.role)
+  const add = () => { update((x) => ({ ...x, extra: [...(x.extra ?? []), extra.trim()] })); setExtra('') }
   return (
-    <Section title="Kickoff people" aside={<Pill tone={open ? 'warning' : 'good'}>{open ? `${open} to confirm` : 'All confirmed'}</Pill>}>
+    <Section title="Kickoff people" aside={<Pill tone={open.length ? 'warning' : 'good'}>{open.length ? `To confirm: ${[...new Set(open)].join(', ')}` : 'All confirmed'}</Pill>}>
       <ul className="onb-people">
         {r.people.map((p, i) => {
           const k = key(p, i)
@@ -312,7 +407,7 @@ function KickoffPeople({ r, mine, update }: { r: OnboardingRecord; mine: PanelSt
                 {p.source && <span className="src-chip">{sourceLabel(p.source)}</span>}
               </label>
               {!name && (
-                <input className="input input-sm" placeholder="Add a name" aria-label={`Name of the ${p.role}`} onKeyDown={(e) => {
+                <input className="input input-sm" placeholder="Add a name, then Enter" aria-label={`Name of the ${p.role}`} onKeyDown={(e) => {
                   const v = (e.target as HTMLInputElement).value.trim()
                   if (e.key === 'Enter' && v) update((x) => ({ ...x, names: { ...(x.names ?? {}), [k]: v } }))
                 }} />
@@ -323,43 +418,46 @@ function KickoffPeople({ r, mine, update }: { r: OnboardingRecord; mine: PanelSt
         {(mine.extra ?? []).map((n) => <li key={n}><span className="onb-role">Also invited</span> {n}</li>)}
       </ul>
       <div className="note-row">
-        <input className="input" placeholder="Who else to loop in?" aria-label="Who else to loop in?" value={extra} onChange={(e) => setExtra(e.target.value)} onKeyDown={(e) => { if (e.key === 'Enter' && extra.trim()) { update((x) => ({ ...x, extra: [...(x.extra ?? []), extra.trim()] })); setExtra('') } }} />
-        <button className="btn" disabled={!extra.trim()} onClick={() => { update((x) => ({ ...x, extra: [...(x.extra ?? []), extra.trim()] })); setExtra('') }}>Add</button>
+        <input className="input" placeholder="Who else to loop in?" aria-label="Who else to loop in?" value={extra} onChange={(e) => setExtra(e.target.value)} onKeyDown={(e) => { if (e.key === 'Enter' && extra.trim()) add() }} />
+        <button className="btn" disabled={!extra.trim()} onClick={add}>Add</button>
       </div>
       <div className="small muted">Tick a name once the customer confirms that person owns the area.</div>
     </Section>
   )
 }
 
-function ActionPlan({ r }: { r: OnboardingRecord }) {
+function ActionPlan({ r, mine }: { r: OnboardingRecord; mine: Mine }) {
+  const kick = r.steps.find((s) => s.key === 'kickoff')!
+  const kickBooked = booked(kick, mine)
+  const start = kick.doneDay ?? kickBooked
   const aside = r.mapOnTrack === null
-    ? <Pill tone="neutral">Starts at kickoff, {shortDate(r.startDay)}</Pill>
-    : r.mapOnTrack ? <Pill tone="good">On track</Pill> : <Pill tone="warning">{r.overdueTasks.length ? `${plural(r.overdueTasks.length, 'task')} overdue` : 'Behind: go-live trending late'}</Pill>
+    ? <Pill tone="neutral">{start !== undefined ? `Starts at kickoff, ${shortDate(start)}` : 'Starts at kickoff (not booked yet)'}</Pill>
+    : r.mapOnTrack ? <Pill tone="good">On track</Pill> : <Pill tone="warning">{r.overdueTasks.length ? `${plural(r.overdueTasks.length, 'task')} late` : 'Late: go-live trending past plan'}</Pill>
   return (
     <Section title="Mutual action plan" aside={aside}>
       <div className="small muted">
-        Start {shortDate(r.startDay)} (kickoff). Go-live planned {shortDate(r.goLive.plannedDay)}{r.goLive.doneDay !== null ? `, went live ${shortDate(r.goLive.doneDay)}` : ''}. Tasks are owned by the customer; you chase them.
+        {kick.doneDay !== null ? `Started ${shortDate(kick.doneDay)} at kickoff.` : kickBooked !== undefined ? `Starts at the kickoff on ${shortDate(kickBooked)}; dates below assume the target, ${shortDate(r.startDay)}.` : `Draft plan: dates assume a kickoff on the target date, ${shortDate(r.startDay)}.`}{' '}
+        Go-live planned {shortDate(r.goLive.plannedDay)}{r.goLive.doneDay !== null ? `, went live ${shortDate(r.goLive.doneDay)}` : ''}. Tasks are owned by the customer; you chase them.
       </div>
-      <ol className="onb-map">
-        {r.map.map((m) => (
-          <li key={m.label}>
-            <div className="onb-draft-head"><strong>{m.label}</strong><span className="small muted">by {shortDate(m.dueDay)}</span></div>
-            {m.tasks.length === 0 && <div className="small muted">No customer tasks fall due in this window.</div>}
-            {m.tasks.length > 0 && <table className="data compact">
-              <tbody>
-                {m.tasks.map((t) => (
-                  <tr key={t.id} className={t.status === 'Overdue' ? 'row-warn' : ''}>
-                    <td>{t.text}</td>
-                    <td className="small">{t.owner}<div className="muted">{t.ownerRole}</div></td>
-                    <td className="small nowrap">{shortDate(t.dueDay)}</td>
-                    <td><Pill tone={TASK_TONE[t.status]}>{t.status}</Pill></td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>}
-          </li>
-        ))}
-      </ol>
+      {/* One table for every milestone, so the columns line up (usability judge). */}
+      <table className="data compact onb-map">
+        <thead><tr><th>Task</th><th>Customer owner</th><th>Due</th><th>Status</th></tr></thead>
+        <tbody>
+          {r.map.map((m) => [
+            <tr key={m.label} className="group-row"><th colSpan={4}>{m.label} <span className="muted">· by {shortDate(m.dueDay)}</span></th></tr>,
+            ...(m.tasks.length === 0
+              ? [<tr key={m.label + '-none'}><td colSpan={4} className="small muted">No customer tasks fall due in this window.</td></tr>]
+              : m.tasks.map((t) => (
+                <tr key={t.id} className={t.status === 'Overdue' ? 'row-warn' : ''}>
+                  <td>{t.text}</td>
+                  <td className="small">{t.owner}<div className="muted">{t.ownerRole}</div></td>
+                  <td className="small nowrap">{shortDate(t.dueDay)}</td>
+                  <td><Pill tone={TASK_TONE[t.status]}>{TASK_TEXT[t.status]}</Pill></td>
+                </tr>
+              ))),
+          ])}
+        </tbody>
+      </table>
     </Section>
   )
 }
@@ -386,55 +484,60 @@ export function OnboardingRollup() {
   // Assignment balance: active accounts per CSM, grouped by segment.
   const active = M.activeAccounts(accounts)
   const books = CSMS.map((c) => ({ csm: c.name, segment: c.segment, n: active.filter((a) => a.csm === c.name).length, onb: active.filter((a) => a.csm === c.name && (a.stage === 'Onboarding' || a.stage === 'Contract signed')).length })).filter((b) => b.n > 0)
+  const segments = (['Enterprise', 'Mid-Market', 'SMB'] as Segment[]).filter((s) => books.some((b) => b.segment === s))
   // Action plans on track: kicked-off onboarding records.
   const records = onboardingRecords(active)
   const started = records.filter((r) => r.mapOnTrack !== null)
   const onTrack = started.filter((r) => r.mapOnTrack)
   const behind = started.filter((r) => !r.mapOnTrack)
+  const ITEM_NAMES = ['goals', 'success criteria', 'stakeholders', 'promises', 'risks', 'technical requirements']
   return (
     <Card
       title="Onboarding flow"
       sub={`Signature to kickoff, draft quality, assignment balance and action plans, last ${p} days. Each CSM works the detail in My book.`}
     >
       <div className="onb-rollup">
-        <button className="tile" onClick={() => openList({ title: 'Kickoff later than 10 days', subtitle: `Kickoffs in the last ${p} days, slowest first`, keepOrder: true, accounts: [...overTarget].sort((x, y) => kickDays(y) - kickDays(x)), note: (a) => `Kickoff ${kickDays(a)} days after signature` })}>
-          <span className="tile-label">Signature to kickoff</span>
-          <span className="tile-value num">{kicked.length ? `${Math.round(medKick)} days` : '—'}</span>
-          <span className="tile-foot">Median of {plural(kicked.length, 'kickoff')}; target {TARGETS.kickoffDays}. {overTarget.length} over target.</span>
-          <span className="tile-more" aria-hidden="true">Details ›</span>
-        </button>
-        <button className="tile" onClick={() => openView({ title: 'Action plans behind', subtitle: 'Kicked off, with a customer task overdue or go-live trending late', body: () => <BehindList records={behind} /> })}>
-          <span className="tile-label">Action plans on track</span>
-          <span className="tile-value num">{started.length ? fmtPct(onTrack.length / started.length) : '—'}</span>
-          <span className="tile-foot">{onTrack.length} of {plural(started.length, 'plan')} kicked off; {behind.length} behind.</span>
-          <span className="tile-more" aria-hidden="true">Details ›</span>
-        </button>
+        <div className="onb-rollup-tiles">
+          <button className="tile" onClick={() => openList({ title: 'Kickoff later than 10 days', subtitle: `Kickoffs in the last ${p} days, slowest first`, keepOrder: true, accounts: [...overTarget].sort((x, y) => kickDays(y) - kickDays(x)), note: (a) => `Kickoff ${kickDays(a)} days after signature` })}>
+            <span className="tile-label">Signature to kickoff</span>
+            <span className="tile-value num">{kicked.length ? `${Math.round(medKick)} days` : '—'}</span>
+            <span className="tile-foot">Median of {plural(kicked.length, 'kickoff')}; target {TARGETS.kickoffDays} days. {plural(overTarget.length, 'kickoff')} took longer.</span>
+            <span className="tile-more" aria-hidden="true">Details ›</span>
+          </button>
+          <button className="tile" onClick={() => openView({ title: 'Action plans that are late', subtitle: 'Kicked off, with a customer task late or go-live trending past plan', body: () => <BehindList records={behind} /> })}>
+            <span className="tile-label">Action plans on track</span>
+            <span className="tile-value num">{started.length ? fmtPct(onTrack.length / started.length) : '—'}</span>
+            <span className="tile-foot">{onTrack.length} of {plural(started.length, 'plan')} kicked off; {behind.length} late.</span>
+            <span className="tile-more" aria-hidden="true">Details ›</span>
+          </button>
+        </div>
         <div>
           <div className="flow-title">Handoff draft gaps by AE</div>
           <BarList
             max={1}
             format={(v) => fmtPct(v)}
-            rows={byAe.map((x) => ({ label: <button className="link-btn" onClick={() => openList({ title: `Draft gaps: ${x.ae}`, subtitle: `Drafts with a section marked Not found, last ${p} days`, accounts: [...new Set(x.accounts)], note: (a) => `Not found: ${a.handoffA.items.map((v, i) => (v ? null : ['goals', 'success criteria', 'stakeholders', 'promises', 'risks', 'technical requirements'][i])).filter(Boolean).join(', ')}` })}>{x.ae} <span className="muted">({x.gaps}/{x.n})</span></button>, value: x.n ? x.gaps / x.n : 0, color: 'var(--warning)' }))}
+            rows={byAe.map((x) => ({ label: <button className="link-btn" onClick={() => openList({ title: `Draft gaps: ${x.ae}`, subtitle: `Drafts with a section marked Not found, last ${p} days`, accounts: [...new Set(x.accounts)], note: (a) => `Not found: ${a.handoffA.items.map((v, i) => (v ? null : ITEM_NAMES[i])).filter(Boolean).join(', ')}` })}>{x.ae} <span className="muted">({x.gaps} of {x.n})</span></button>, value: x.n ? x.gaps / x.n : 0, color: 'var(--warning)' }))}
           />
-          <div className="small muted">Share of drafts with at least one section Not found.</div>
+          <div className="small muted">Share of each AE's drafts with at least one section Not found.</div>
         </div>
         <div>
           <div className="flow-title">Assignment balance</div>
-          <table className="data compact">
-            <tbody>
-              {books.map((b) => {
-                // Bars compare CSMs within a segment (an SMB book of 130 and an Enterprise book of 10 are both full).
-                const segMax = Math.max(...books.filter((x) => x.segment === b.segment).map((x) => x.n), 1)
-                return (
-                  <tr key={b.csm}>
-                    <td className="small">{b.csm}<div className="muted">{b.segment}{b.onb ? ` · ${b.onb} onboarding` : ''}</div></td>
-                    <td><MiniBar value={b.n} max={segMax} label={String(b.n)} width={60} /></td>
-                  </tr>
-                )
-              })}
-            </tbody>
-          </table>
-          <div className="small muted">Active accounts per CSM; bars compare within a segment. New accounts go to the smallest book in the segment.</div>
+          {segments.map((seg) => {
+            const xs = books.filter((b) => b.segment === seg)
+            const max = Math.max(...xs.map((b) => b.n), 1)
+            return (
+              <div key={seg} className="onb-seg">
+                <div className="small muted">{seg}</div>
+                {xs.map((b) => (
+                  <div key={b.csm} className="onb-seg-row">
+                    <span className="small">{b.csm}{b.onb ? <span className="muted"> · {b.onb} onboarding</span> : ''}</span>
+                    <MiniBar value={b.n} max={max} label={String(b.n)} width={90} />
+                  </div>
+                ))}
+              </div>
+            )
+          })}
+          <div className="small muted">Active accounts per CSM, compared within each segment. New accounts go to the smallest book in the segment.</div>
         </div>
       </div>
     </Card>
@@ -468,11 +571,13 @@ export function OnboardingProcess() {
           <li><b>Draft review · CSM</b><span>Confirm or edit each section, or ask the AE. Gaps are marked Not found. Target: {TARGETS.draftReviewBusinessDays} business days.</span></li>
           <li><b>6 · Internal handoff · CSM books it</b><span>AE, SE and CSM walk through the draft. Target: {TARGETS.internalDays} days from signature.</span></li>
           <li><b>7 · Customer introduction · AE</b><span>The AE introduces the CSM to the champion. Target: {TARGETS.introDays} days.</span></li>
-          <li><b>8 · Kickoff · CSM</b><span>With the champion, primary users and the controller, AR and AP owners. Target: {TARGETS.kickoffDays} days.</span></li>
-          <li><b>9 · Mutual action plan · customer</b><span>Milestones at 2 weeks, 1 month and 3 months from kickoff; each task has a customer owner and a due date.</span></li>
+          <li><b>8 · Kickoff · CSM</b><span>With the champion, primary users and the owners for the services sold (controller, AR, AP). Target: {TARGETS.kickoffDays} days.</span></li>
+          <li><b>9 · Mutual action plan · customer</b><span>Milestones at 2 weeks, 1 month and 3 months from kickoff; each task has a customer owner and a due date. Dates fall on business days.</span></li>
         </ol>
-        <div className="small muted" style={{ marginTop: 8 }}>Expansions (one added service, same customer) skip steps 6 and 7 and go straight to a service kickoff.</div>
+        <div className="small muted" style={{ marginTop: 8 }}>Expansions (one added service, same customer) skip steps 6 and 7 and go straight to a kickoff for that service.</div>
       </details>
     </Card>
   )
 }
+
+

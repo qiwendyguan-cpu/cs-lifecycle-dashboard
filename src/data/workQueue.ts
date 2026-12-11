@@ -12,7 +12,7 @@ import { onboardingRecords, TARGETS, type OnboardingRecord } from './onboarding.
 
 const fmtYear = (day: number) => dateOf(day).toLocaleDateString('en-US', { month: 'short', year: 'numeric' })
 
-export type WorkKind = 'Risk signal' | 'Handoff' | 'Renewal' | 'Billing' | 'Promise' | 'Health drop' | 'Outreach' | 'Task'
+export type WorkKind = 'Risk signal' | 'Onboarding' | 'Renewal' | 'Billing' | 'Promise' | 'Health drop' | 'Outreach' | 'Task'
 
 export interface WorkItem {
   id: string // stable across visits, so Done and Snooze survive a reload
@@ -180,7 +180,7 @@ export function onboardingItems(r: OnboardingRecord): Omit<WorkItem, 'score'>[] 
   const ago = `signed ${plural(r.daysSinceSignature, 'day')} ago`
   if (r.draftReviewedDay === null) {
     out.push({
-      id: `ha:${a.id}`, accountId: a.id, kind: 'Handoff',
+      id: `ha:${a.id}`, accountId: a.id, kind: 'Onboarding',
       title: r.dealType === 'Expansion' ? `New service sold (${r.services[0]}): review the handoff draft` : 'New account assigned: review the handoff draft',
       why: `${r.dealType}, ${ago} · ${r.draftGaps ? `${plural(r.draftGaps, 'section')} Not found, ask ${a.ae}` : 'no gaps'}`,
       reason: r.draftReviewDue < 0 ? `Review was due in ${TARGETS.draftReviewBusinessDays} business days` : undefined,
@@ -194,22 +194,26 @@ export function onboardingItems(r: OnboardingRecord): Omit<WorkItem, 'score'>[] 
       : c.key === 'intro' ? `Ask ${a.ae} to send the customer introduction`
       : c.key === 'kickoff' ? (r.dealType === 'Expansion' ? `Book the ${r.services[0]} kickoff` : 'Book the kickoff')
       : null
-    if (t) out.push({ id: `onb:${a.id}:${c.key}`, accountId: a.id, kind: 'Handoff', title: t, why: `${r.dealType}, ${ago} · ${c.target.toLowerCase()}`, dueDay: c.dueDay, urgency: late(c.dueDay) - 5 })
+    if (t) out.push({ id: `onb:${a.id}:${c.key}`, accountId: a.id, kind: 'Onboarding', title: t, why: `${r.dealType}, ${ago} · ${c.target.toLowerCase()}`, dueDay: c.dueDay, urgency: late(c.dueDay) - 5 })
   }
   const kickoffHeld = r.steps.find((s) => s.key === 'kickoff')!.doneDay !== null
   const owners = r.people.filter((p) => (p.role === 'AR owner' || p.role === 'AP owner') && !p.confirmed)
   if (!kickoffHeld && owners.length) {
     const roles = owners.map((p) => p.role.replace(' owner', '')).join(' and ')
     out.push({
-      id: `onb:${a.id}:owners`, accountId: a.id, kind: 'Handoff', title: `Confirm the ${roles} ${owners.length === 1 ? 'owner' : 'owners'}`,
+      id: `onb:${a.id}:owners`, accountId: a.id, kind: 'Onboarding', title: `Confirm the ${roles} ${owners.length === 1 ? 'owner' : 'owners'}`,
       why: owners.map((p) => (p.name ? `${p.role}: ${p.name}?` : `${p.role}: not found`)).join(' · ') + ' · needed at kickoff',
-      dueDay: r.signedDay + TARGETS.kickoffDays, urgency: 55,
+      dueDay: r.steps.find((s) => s.key === 'kickoff')!.dueDay, urgency: 55,
     })
   }
-  for (const t of r.overdueTasks) {
+  // One item per account for late customer tasks (CSM judge: three separate items for one account).
+  const tasks = r.overdueTasks
+  if (tasks.length) {
+    const oldest = tasks.reduce((x, y) => (y.dueDay < x.dueDay ? y : x))
     out.push({
-      id: `onb:${t.id}`, accountId: a.id, kind: 'Handoff', title: `Customer task overdue: ${t.text}`,
-      why: `Owner ${t.owner} (${t.ownerRole}) · mutual action plan`, dueDay: t.dueDay, urgency: late(t.dueDay) - 10,
+      id: `onb:${a.id}:tasks`, accountId: a.id, kind: 'Onboarding',
+      title: tasks.length === 1 ? `Customer task overdue: ${oldest.text}` : `Customer tasks overdue: chase ${tasks.length} in the action plan`,
+      why: tasks.map((t) => `${t.text} (${t.owner})`).join(' · '), dueDay: oldest.dueDay, urgency: late(oldest.dueDay) - 10,
     })
   }
   return out

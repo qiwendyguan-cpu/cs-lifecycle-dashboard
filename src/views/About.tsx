@@ -59,7 +59,7 @@ const METRICS: [string, string][] = [
   ['ARR at risk', 'ARR of active accounts with a health score under 50. The renewal forecast is separate (see Renewal forecast).'],
   ['Logo churn', 'Accounts that were customers 12 months ago and have since left ÷ accounts active 12 months ago.'],
   ['Complete handoffs', 'Share of handoffs (AE → CSM) accepted by the CSM in the selected period with every required item filled.'],
-  ['Time to accept', 'Days from a handoff being sent to the receiver accepting it.'],
+  ['Draft review time', 'Days from the handoff draft being ready (at signature) to the CSM reviewing it. Target: 2 business days.'],
   ['Time to kickoff', 'Days from contract signature to the kickoff meeting. Onboarding shows the median of kickoffs held in the period; target 10 days.'],
   ['Handoff draft gaps', 'Share of handoff drafts (by AE, sent in the period) with at least one section marked Not found: nothing on calls, in CRM notes or in email.'],
   ['Assignment balance', 'Active accounts per CSM. A new account goes to the CSM with the smallest book in its segment; expansions stay with the current CSM.'],
