@@ -925,3 +925,14 @@ td.nowrap { white-space: nowrap; }
 .kv .editable.editing { grid-column: auto; }
 .kv .next-step-slot.editing { grid-column: 1 / -1; }
 .kv .editable.editing .edit-form { flex-wrap: wrap; }
+
+/* ---- Round 48i ---- */
+.drawer-head .drawer-qbr { order: 0; margin-left: 0; align-self: flex-start; align-items: center; justify-content: center; display: inline-flex; }
+.drawer-head .drawer-qbr .qbr-word { display: inline; }
+@media (max-width: 600px) { .drawer-head .drawer-qbr { display: inline-flex; padding: 4px 8px; font-size: 12px; } }
+/* 48i: on phones the button sits beside × but only beside the title line, so the facts below keep the full width. */
+@media (max-width: 600px) {
+  .drawer-head { position: relative; }
+  .drawer-head .drawer-qbr { position: absolute; top: 16px; right: 64px; }
+  .drawer-head #drawer-title { padding-right: 104px; }
+}

@@ -184,7 +184,7 @@ export function onboardingItems(r: OnboardingRecord): Omit<WorkItem, 'score'>[] 
     out.push({
       id: `ha:${a.id}`, accountId: a.id, kind: 'Onboarding',
       title: r.dealType === 'Expansion' ? `New service sold (${r.services[0]}): review the handoff draft` : 'New account assigned: review the handoff draft',
-      why: `${r.dealType}, ${ago} · ${r.draftGaps ? `${plural(r.draftGaps, 'section')} Not found, ask ${a.ae}` : 'no gaps'}`,
+      why: `${r.dealType === 'Expansion' ? 'Add-on' : r.dealType}, ${ago} · ${r.draftGaps ? `${plural(r.draftGaps, 'section')} Not found, ask ${a.ae}` : 'no gaps'}`,
       reason: r.draftReviewDue < 0 ? `Review was due in ${TARGETS.draftReviewBusinessDays} business days` : undefined,
       // The review gates everything after it, so it leads the account's row (CSM judge, round 46).
       dueDay: r.draftReviewDue, urgency: late(r.draftReviewDue) + 1,
@@ -200,7 +200,7 @@ export function onboardingItems(r: OnboardingRecord): Omit<WorkItem, 'score'>[] 
       : null
     // A late intro gets its own id, so asking for it in the panel does not clear the chase.
     const id = c.key === 'intro' && c.status === 'Late' ? `onb:${a.id}:intro-chase` : `onb:${a.id}:${c.key}`
-    if (t) out.push({ id, accountId: a.id, kind: 'Onboarding', title: t, why: `${r.dealType}, ${ago} · ${c.status === 'Late' ? `late: target was ${c.target.toLowerCase()}` : c.target.toLowerCase()}`, dueDay: c.dueDay, urgency: late(c.dueDay) - 5 })
+    if (t) out.push({ id, accountId: a.id, kind: 'Onboarding', title: t, why: `${r.dealType === 'Expansion' ? 'Add-on' : r.dealType}, ${ago} · ${c.status === 'Late' ? `late: target was ${c.target.toLowerCase()}` : c.target.toLowerCase()}`, dueDay: c.dueDay, urgency: late(c.dueDay) - 5 })
   }
   const kickoffHeld = r.steps.find((s) => s.key === 'kickoff')!.doneDay !== null
   const owners = r.people.filter((p) => (p.role === 'AR owner' || p.role === 'AP owner') && !p.confirmed)

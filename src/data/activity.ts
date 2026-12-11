@@ -80,7 +80,7 @@ export function activityFor(a: Account, signals: Signal[]): Activity[] {
   {
     const rec = onboardingRecords([a])[0]
     const k = rec?.steps.find((x) => x.key === 'kickoff')?.doneDay ?? null
-    if (rec && k !== null) add({ day: k, kind: 'Meeting', who: a.csm, title: `${rec.dealType === 'Expansion' ? `Expansion kickoff (${rec.services[0]})` : 'Kickoff'} with ${a.champion}`, detail: rec.dealType === 'Expansion' ? 'Kickoff for the new purchase; action plan shared' : 'Onboarding kickoff; action plan shared' })
+    if (rec && k !== null) add({ day: k, kind: 'Meeting', who: a.csm, title: `${rec.dealType === 'Expansion' ? `Add-on kickoff (${rec.services[0]})` : 'Kickoff'} with ${a.champion}`, detail: rec.dealType === 'Expansion' ? 'Kickoff for the new purchase; action plan shared' : 'Onboarding kickoff; action plan shared' })
   }
 
   // Tech-touch programs for pooled accounts.

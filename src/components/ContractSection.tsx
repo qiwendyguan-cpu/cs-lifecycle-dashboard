@@ -11,6 +11,8 @@ export function ContractSection({ a }: { a: Account }) {
   // 48h (front-line CSM): an add-on still in onboarding is bought, so it is listed, not left as "Not bought yet".
   const r = onboardingRecords([a])[0]
   const addOn = r && r.dealType === 'Expansion' ? r : undefined
+  // 48i (all judges): the add-on is part of current ARR, so the lines still add up to the header.
+  const items = addOn ? c.items.map((x, i) => (i === 0 ? { ...x, amount: Math.max(0, x.amount - addOn.dealArr) } : x)) : c.items
   const whitespace = addOn ? c.whitespace.filter((w) => !addOn.services.includes(w.name)) : c.whitespace
   const noticeSoon = c.noticeDay !== null && c.noticeDay >= 0 && c.noticeDay <= 60
   return (
@@ -22,7 +24,7 @@ export function ContractSection({ a }: { a: Account }) {
             <tr><th>Line item</th><th className="right">ARR</th><th>In use</th></tr>
           </thead>
           <tbody>
-            {c.items.map((x) => (
+            {items.map((x) => (
               <tr key={x.name}>
                 <td>{x.name}</td>
                 <td className="right num">{fmtMoney(x.amount)}</td>

@@ -16,7 +16,10 @@ export interface Contact {
   title: string
   sentiment: Sentiment
   lastTouchDays: number | null // null = no direct CSM contact in the last 180 days
+  also?: ContactRole[] // more roles, e.g. the admin who is now also the champion (48i)
+  former?: 'champion' | 'exec sponsor' // left this role through an edit here (48i)
 }
+export const hasRole = (c: Contact, r: ContactRole) => c.role === r || !!c.also?.includes(r)
 
 export interface Coverage {
   engaged: number // contacts with a direct touch in the last 90 days
@@ -90,13 +93,26 @@ export function contactsFor(edited: Account): Contact[] {
     else if (last.band === 'Promoter' && c.sentiment === 'Negative') c.sentiment = 'Neutral'
   }
   const moveRole = (role: 'Champion' | 'Exec sponsor', name: string | undefined) => {
-    const cur = out.find((c) => c.role === role)
+    const cur = out.find((c) => hasRole(c, role))
     if ((cur?.name ?? '') === (name ?? '')) return
-    if (cur) cur.role = 'Power user' // still a contact; no longer in the role
+    if (cur) {
+      // Still a contact; the role they left is named, and a second role they hold stays.
+      const left = [cur.role, ...(cur.also ?? [])].filter((x) => x !== role)
+      cur.role = left[0] ?? 'Power user'
+      cur.also = left.length > 1 ? left.slice(1) : undefined
+      cur.former = role === 'Champion' ? 'champion' : 'exec sponsor'
+    }
     if (!name) return
     const hit = out.find((c) => c.name === name)
-    if (hit) hit.role = role // keeps their own title, e.g. Systems Administrator
-    else out.push({ name, role, title: 'Added by you', sentiment: 'Unknown', lastTouchDays: lastWith(name) })
+    if (hit) {
+      hit.former = undefined
+      // Their own role stays: the admin who becomes champion reads "Champion · Admin".
+      const all = [role, ...[hit.role, ...(hit.also ?? [])].filter((x) => x !== role && x !== 'Power user')]
+      const ORDER0: ContactRole[] = ['Champion', 'Exec sponsor', 'Admin']
+      all.sort((x, y) => ORDER0.indexOf(x) - ORDER0.indexOf(y))
+      hit.role = all[0]
+      hit.also = all.length > 1 ? all.slice(1) : undefined
+    } else out.push({ name, role, title: 'Added by you', sentiment: 'Unknown', lastTouchDays: lastWith(name) })
   }
   moveRole('Champion', edited.champion)
   moveRole('Exec sponsor', edited.sponsor || undefined)
@@ -108,7 +124,7 @@ export function coverageOf(a: Account, contacts = contactsFor(a)): Coverage {
   const engaged = contacts.filter((c) => c.lastTouchDays !== null && c.lastTouchDays <= 90).length
   const target = TARGET_CONTACTS[a.segment]
   const hasSponsor = !!a.sponsor
-  const championChanged = a.championLeftDay !== null && a.championLeftDay >= -90
+  const championChanged = (a.championLeftDay !== null && a.championLeftDay >= -90) || contacts.some((c) => c.former === 'champion')
   const singleThreaded = engaged <= 1
   const gaps: string[] = []
   if (!hasSponsor) gaps.push('No exec sponsor')

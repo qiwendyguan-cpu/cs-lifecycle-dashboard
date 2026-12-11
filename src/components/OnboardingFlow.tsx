@@ -14,7 +14,7 @@ import { useLocalState } from '../localState.ts'
 import { fmtMoney, fmtPct, plural } from '../format.ts'
 import { BarList, Card, MiniBar, Pill, type Tone } from './ui.tsx'
 import { OnboardingChecklist, OnboardingDemo, checklistFromRecord } from './OnboardingDemo.tsx'
-import { contactsFor } from '../data/relationships.ts'
+import { contactsFor, hasRole } from '../data/relationships.ts'
 
 // Late is amber, never red: red is reserved for accounts at risk (round 42). One word for it everywhere: Late.
 const STEP_TONE: Record<StepStatus, Tone> = { Done: 'good', 'Done late': 'good', Late: 'warning', Behind: 'warning', Due: 'accent', Waiting: 'neutral', Skipped: 'neutral' }
@@ -167,7 +167,7 @@ export function NewAccountsTracker() {
                   <tr key={r.account.id} className="clickable" onClick={() => open(r)}>
                     <td>
                       <button type="button" className="row-link acct-name" aria-label={`Open onboarding for ${r.account.name}: ${currentText(r)}${r.late ? `. ${r.lateReasons.join('; ')}` : ''}`} onClick={(e) => { e.stopPropagation(); open(r) }}>{r.account.name}</button>
-                      <div className="acct-sub">{r.dealType === 'Expansion' ? `Expansion: ${r.services[0]} · +${fmtMoney(r.dealArr)} ARR` : `New customer · ${plural(r.services.length, 'service')} · ${fmtMoney(r.dealArr)}`} · signed {plural(r.daysSinceSignature, 'day')} ago</div>
+                      <div className="acct-sub">{r.dealType === 'Expansion' ? `Add-on: ${r.services[0]} · +${fmtMoney(r.dealArr)} ARR` : `New customer · ${plural(r.services.length, 'service')} · ${fmtMoney(r.dealArr)}`} · signed {plural(r.daysSinceSignature, 'day')} ago</div>
                     </td>
                     <td>
                       <StepBar r={r} mine={mine} />
@@ -210,7 +210,7 @@ export function openOnboarding(openView: OpenView, r: OnboardingRecord, from?: {
   openView({
     ...from,
     title: r.account.name,
-    subtitle: `${r.dealType} · signed ${shortDate(r.signedDay)} · AE ${r.account.ae} → CSM ${r.account.csm}`,
+    subtitle: `${r.dealType === 'Expansion' ? 'Add-on' : r.dealType} · signed ${shortDate(r.signedDay)} · AE ${r.account.ae} → CSM ${r.account.csm}`,
     body: () => <OnboardingPanel id={r.account.id} />,
   })
 }
@@ -258,7 +258,7 @@ function DealHighlights({ r, mine }: { r: OnboardingRecord; mine: Mine }) {
     <Section title="Deal highlights">
       <dl className="onb-dl">
         <dt>ARR</dt><dd className="num">{fmtMoney(r.dealArr)}{r.dealType === 'Expansion' ? ` added (account total ${fmtMoney(a.arr)})` : ''}</dd>
-        <dt>Deal type</dt><dd>{r.dealType === 'Expansion' ? 'Expansion: one added service, a lighter kickoff for that service only' : 'New customer: full kickoff'}</dd>
+        <dt>Deal type</dt><dd>{r.dealType === 'Expansion' ? 'Add-on: one added service for an existing customer, a lighter kickoff for that service only' : 'New customer: full kickoff'}</dd>
         <dt>Services</dt><dd>{r.services.join(', ')}</dd>
         <dt>AE</dt><dd>{a.ae}</dd>
         <dt>Solutions engineer</dt><dd>{r.se}</dd>
@@ -433,7 +433,7 @@ function KickoffPeople({ r, mine, update }: PanelProps) {
   const confirmed = (p: Person, i: number) => mine.people?.[key(p, i)] ?? p.confirmed
   const open = r.people.filter((p, i) => !confirmed(p, i)).map((p) => p.role)
   // The champion's title matches Relationships on the account panel (usability judge, round 46).
-  const champTitle = contactsFor(r.account).find((c) => c.role === 'Champion')?.title
+  const champTitle = contactsFor(r.account).find((c) => hasRole(c, 'Champion'))?.title
   const add = () => { update((x) => ({ ...x, extra: [...(x.extra ?? []), extra.trim()] })); setExtra('') }
   return (
     <Section title="Kickoff people" aside={<Pill tone={open.length ? 'warning' : 'good'}>{open.length ? `To confirm: ${[...new Set(open)].join(', ')}` : 'All confirmed'}</Pill>}>

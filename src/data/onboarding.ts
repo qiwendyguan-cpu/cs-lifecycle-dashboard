@@ -528,5 +528,5 @@ export function goLiveRisk(r: OnboardingRecord, goLiveDay: number = r.goLive.pla
 export function lastTouchFor(a: Account): { days: number; via: string | null } {
   const r = onboardingRecords([a])[0]
   const k = r?.steps.find((x) => x.key === 'kickoff')?.doneDay ?? null
-  return k !== null && -k < a.lastTouchDays ? { days: -k, via: r!.dealType === 'Expansion' ? `${r!.services[0]} kickoff` : 'kickoff' } : { days: a.lastTouchDays, via: null }
+  return k !== null && -k < a.lastTouchDays ? { days: -k, via: r!.dealType === 'Expansion' ? `add-on kickoff (${r!.services[0]})` : 'kickoff' } : { days: a.lastTouchDays, via: null }
 }

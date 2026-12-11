@@ -56,7 +56,8 @@ export function EditableField({ id, field, label, value, options, placeholder, b
         )}
         {edited && (
           <div className="edit-meta small muted" title={`Writes back to Salesforce ${SF_FIELD[field]}`}>
-            Saved in this browser (in production this writes to Salesforce {SF_FIELD[field]}) · <button className="link-btn" onClick={revert}>Undo</button>
+            {/* 48i (CS Ops): short, since the section intro already says it syncs; the field name stays in the tooltip. */}
+            Saved · <button className="link-btn" onClick={revert} aria-label={`Undo ${label} change`}>Undo</button>
           </div>
         )}
       </dd>

@@ -125,6 +125,8 @@ export function Drawer() {
               <AccountHeader a={account} />
             ) : null}
           </div>
+          {/* 48i (all judges): Prepare QBR sits with the panel's own buttons, in the same place at every width. */}
+          {account && top?.kind === 'account' && account.stage !== 'Churned' && <QbrButton a={account} />}
           <button className="icon-btn drawer-expand" onClick={() => setFull(!full)} aria-pressed={full} aria-label={full ? 'Exit full screen' : 'Expand to full screen'} title={full ? 'Exit full screen' : 'Expand to full screen'}>
             {full ? '⤡' : '⤢'}
           </button>
@@ -144,6 +146,11 @@ export function Drawer() {
 
 /** Short countdown for the header ("in 163d", "5d ago"), so ARR, renewal and notice fit one line. */
 const relShort = (n: number) => (n === 0 ? 'today' : n > 0 ? `in ${n}d` : `${-n}d ago`)
+
+function QbrButton({ a }: { a: Account }) {
+  const { openView } = useAppState()
+  return <button className="btn btn-small drawer-qbr" onClick={() => openView({ title: `QBR prep: ${a.name}`, subtitle: `${a.champion || 'No champion named'} · CSM ${a.csm}`, body: () => <QbrPrep a={a} /> })}>Prepare QBR</button>
+}
 
 function AccountHeader({ a }: { a: Account }) {
   const { openView } = useAppState()
@@ -170,8 +177,7 @@ function AccountHeader({ a }: { a: Account }) {
         {/* Round 48f (Head of CS): the CSM's call is back in the header as plain text, amber when it's a risk call. */}
         {/* 48g (4 judges): neutral text and its own name, so it never reads as a second health pill. */}
         {a.forecast && <span className="small header-call muted" title={a.forecastReason ? `Reason: ${a.forecastReason}` : undefined}>Forecast call: <strong className="text">{a.forecast}</strong></span>}
-        {(a.stage === 'Onboarding' || a.stage === 'Contract signed') && (() => { const r = onboardingRecords([a])[0]; return r ? <button className="link-btn small" onClick={() => openOnboarding(openView, r)}>Open the onboarding plan ›</button> : null })()}
-        {a.stage !== 'Churned' && <button className="btn btn-small drawer-qbr" aria-label="Prepare QBR" onClick={() => openView({ title: `QBR prep: ${a.name}`, subtitle: `${a.champion} · CSM ${a.csm}`, body: () => <QbrPrep a={a} /> })}><span className="qbr-word">Prepare </span>QBR</button>}
+        {(() => { const r = onboardingRecords([a])[0]; return r ? <button className="link-btn small" onClick={() => openOnboarding(openView, r)}>{r.dealType === 'Expansion' ? 'Open the add-on onboarding plan ›' : 'Open the onboarding plan ›'}</button> : null })()}
         {a.partialData && <span title="Some product-usage data is missing for this account this week, so usage-based parts of the health score may be low."><Pill tone="warning">Partial usage data</Pill></span>}
       </div>
       {a.renewsByContract && (
@@ -431,7 +437,7 @@ export function AccountPanel({ a }: { a: Account }) {
       )}
       <div className="section">
         <h3>Journey</h3>
-        {(a.stage === 'Onboarding' || a.stage === 'Contract signed') && (() => { const r = onboardingRecords([a])[0]; return r ? <div style={{ marginBottom: 8 }}><button className="link-btn" onClick={() => openOnboarding(openView, r)}>Open the onboarding plan ›</button></div> : null })()}
+        {(() => { const r = onboardingRecords([a])[0]; return r ? <div style={{ marginBottom: 8 }}><button className="link-btn" onClick={() => openOnboarding(openView, r)}>{r.dealType === 'Expansion' ? 'Open the add-on onboarding plan ›' : 'Open the onboarding plan ›'}</button></div> : null })()}
         <ol className="timeline">
           {steps.map((s) => (
             <li key={s.label}>
