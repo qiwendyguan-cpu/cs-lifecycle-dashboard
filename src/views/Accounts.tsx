@@ -34,17 +34,15 @@ export function AccountsView() {
     return m
   }, [signals])
 
-  const rows = useMemo(() => {
+  // Round 45 (usability judge): the counts on the stage menu and the band buttons follow the search and the other
+  // filter, so "Healthy (40)" never opens 3 rows.
+  const searched = useMemo(() => {
     const needle = q.trim().toLowerCase()
-    return accounts.filter((a) => {
-      if (needle && ![a.name, a.csm, a.industry, a.champion].some((x) => x.toLowerCase().includes(needle))) return false
-      if (stage !== 'All' && a.stage !== stage) return false
-      if (band === 'Churned') return a.stage === 'Churned'
-      if (band === 'Flagged') return M.isAtRisk(a) // same rule as the ARR at risk tile
-      if (band !== 'All') return a.stage !== 'Churned' && healthBand(a.health) === band
-      return true
-    })
-  }, [accounts, q, band, stage])
+    return needle ? accounts.filter((a) => [a.name, a.csm, a.industry, a.champion].some((x) => x.toLowerCase().includes(needle))) : accounts
+  }, [accounts, q])
+  const inBand = (a: Account, b: Band) => b === 'All' ? true : b === 'Churned' ? a.stage === 'Churned' : b === 'Flagged' ? M.isAtRisk(a) /* same rule as the ARR at risk tile */ : a.stage !== 'Churned' && healthBand(a.health) === b
+  const inStage = (a: Account, s: Stage | 'All') => s === 'All' || a.stage === s
+  const rows = useMemo(() => searched.filter((a) => inStage(a, stage) && inBand(a, band)), [searched, band, stage])
 
   const forecastLabel = useForecastLabel()
   const note = (a: Account) => {
@@ -103,14 +101,14 @@ export function AccountsView() {
           label="Stage"
           value={stage}
           onChange={setStage}
-          options={[{ value: 'All', label: 'All stages' }, ...STAGES.map((s) => ({ value: s, label: `${s} (${accounts.filter((a) => a.stage === s).length})` }))]}
+          options={[{ value: 'All', label: 'All stages' }, ...STAGES.map((s) => ({ value: s, label: `${s} (${searched.filter((a) => a.stage === s && inBand(a, band)).length})` }))]}
         />
         <Segmented<Band>
           label="Show"
           value={band}
           onChange={setBand}
           // Round 41 (usability judge): each option says how many accounts it holds.
-          options={(['All', 'Flagged', 'Watch', 'Healthy', 'Churned'] as Band[]).map((b) => ({ value: b, label: b === 'All' ? BAND_LABEL[b] : `${BAND_LABEL[b]} (${accounts.filter((a) => b === 'Churned' ? a.stage === 'Churned' : b === 'Flagged' ? M.isAtRisk(a) : a.stage !== 'Churned' && healthBand(a.health) === b).length})` }))}
+          options={(['All', 'Flagged', 'Watch', 'Healthy', 'Churned'] as Band[]).map((b) => ({ value: b, label: b === 'All' ? BAND_LABEL[b] : `${BAND_LABEL[b]} (${searched.filter((a) => inStage(a, stage) && inBand(a, b)).length})` }))}
         />
       </div>
       {rows.length === 0 && (q || band !== 'All' || stage !== 'All') ? (

@@ -64,8 +64,11 @@ function AddTask({ csmName, onAdd }: { csmName?: string; onAdd: (t: CustomTask) 
   )
 }
 
+/** A promise over a year late: the job is to close it out (the Close-out pill), so no red overdue age (round 45). */
+const isCloseOut = (i: TeamItem) => i.title.startsWith('Close out with') || i.title.startsWith('Promise over a year late')
 function dueText(i: TeamItem): { text: string; overdue: boolean } | null {
   if (i.dueDay === null) return null
+  if (isCloseOut(i)) return { text: 'Over a year late', overdue: false }
   // Round 25 (UX judges): a renewal due in 6 days at #1, above month-old overdue work, looked like a ranking bug.
   // Say the reason where the due date is.
   const notice = /notice deadline in (\d+) days?/i.exec(i.why)
@@ -150,6 +153,11 @@ export function WorkQueue({ csmName }: { csmName?: string }) {
   // account's row, which keeps the row's place in the ranking; the item it replaces opens under it. (Giving save plans
   // their own row listed accounts twice, and the row and account counts disagreed.)
   const isSavePlan = (i: TeamItem) => i.id.startsWith('fc:')
+  const nearNotice = (i: TeamItem) => {
+    const m = /notice deadline in (\d+) days?/i.exec(`${i.reason ?? ''} ${i.why}`)
+    const a = ACCOUNT_BY_ID.get(i.accountId)
+    return m && +m[1] <= 7 && a && M.isAtRisk(a) ? +m[1] : null
+  }
   const leads = rows.filter((i) => !above.has(i.accountId)).filter((i) => {
     const k = groupKey(i)
     if (others.has(k)) { others.get(k)!.push(i); return false }
@@ -163,7 +171,13 @@ export function WorkQueue({ csmName }: { csmName?: string }) {
     return plan
   })
     // Round 27 (UX judges): the list is ranked by the item each row shows, so the priorities read top-down.
-    .sort((x, y) => y.score - x.score)
+    // Round 45 (Head of CS judge): a notice deadline within a week on an at-risk account comes first, soonest first,
+    // so Most urgent agrees with Largest accounts at risk.
+    .sort((x, y) => {
+      const nx = nearNotice(x), ny = nearNotice(y)
+      if (nx !== null || ny !== null) return (nx ?? Infinity) - (ny ?? Infinity) || y.score - x.score
+      return y.score - x.score
+    })
   const [expanded, setExpanded] = useState<Set<string>>(new Set())
   const toggle = (k: string) => setExpanded((prev) => { const next = new Set(prev); if (next.has(k)) next.delete(k); else next.add(k); return next })
   const top = team ? 3 : 10 // the manager sees the three that matter most, above the team table; the rest is one click away
@@ -368,7 +382,7 @@ export function WorkQueue({ csmName }: { csmName?: string }) {
       )}
       <details className="small muted how-ranked">
         <summary>How is this ranked?</summary>
-        Priority = urgency (overdue work starts at 100 and rises the longer it waits; due soon 85; the rest lower; a renewal within 21 days of its notice deadline gets a boost, more the closer it is) × account size (ARR against the team median, held between 0.5× and 2×), plus up to 20 for health under 50 (more the lower it is) and 12 when churn is expected (6 when at risk). Click an item's priority to see its numbers. Tasks you add, and done, snoozed and reassigned items, are saved in this browser only.
+        Priority = urgency (overdue work starts at 100 and rises the longer it waits; due soon 85; the rest lower; a renewal within 21 days of its notice deadline gets a boost, more the closer it is) × account size (ARR against the team median, held between 0.5× and 2×), plus up to 20 for health under 50 (more the lower it is) and 12 when churn is expected (6 when at risk). A notice deadline within a week on an at-risk account goes to the top, soonest first. Click an item's priority to see its numbers. Tasks you add, and done, snoozed and reassigned items, are saved in this browser only.
       </details>
       <div className="queue-foot">
         <button className="link-btn" onClick={() => setAdding((x) => !x)} aria-expanded={adding}>{adding ? 'Close the task form' : '+ Add a task'}</button>

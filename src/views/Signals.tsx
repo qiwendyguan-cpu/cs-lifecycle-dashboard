@@ -120,7 +120,7 @@ function Feed() {
             label="Signals to show"
             value={view}
             onChange={setView}
-            options={[{ value: 'open', label: 'Unanswered' }, { value: 'overdue', label: 'Overdue' }, { value: 'recent', label: `All, last ${p} days` }]}
+            options={[{ value: 'open', label: 'Unanswered' }, { value: 'overdue', label: 'Past deadline' }, { value: 'recent', label: `All, last ${p} days` }]}
           />
           <Select<SignalType | 'All'>
             label="Signal type"
