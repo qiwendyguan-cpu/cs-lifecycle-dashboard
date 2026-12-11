@@ -5,7 +5,7 @@ import { contactsFor, coverageOf, sentimentTrend, type Sentiment } from '../data
 import { fmtRelDays } from '../format.ts'
 import { Pill } from './ui.tsx'
 
-const SENT_TONE: Record<Sentiment, 'good' | 'neutral' | 'critical' | 'warning'> = { Positive: 'good', Neutral: 'neutral', Negative: 'critical', Unknown: 'warning' }
+const SENT_TONE: Record<Sentiment, 'good' | 'neutral' | 'critical' | 'warning'> = { Positive: 'good', Neutral: 'neutral', Negative: 'warning', Unknown: 'neutral' }
 
 export function Relationships({ a }: { a: Account }) {
   const contacts = contactsFor(a)
@@ -18,10 +18,16 @@ export function Relationships({ a }: { a: Account }) {
     <div className="section">
       <h3>Relationships</h3>
       <div className="cov">
-        <Pill tone={cov.singleThreaded ? 'critical' : cov.engaged < cov.target ? 'warning' : 'good'}>
+        <Pill tone={cov.engaged < cov.target ? 'warning' : 'good'}>
           {cov.engaged} {cov.engaged === 1 ? 'contact' : 'contacts'} engaged in 90 days (target {cov.target})
         </Pill>
-        <Pill tone={cov.hasSponsor ? 'good' : 'warning'}>{cov.hasSponsor ? 'Exec sponsor in place' : 'No exec sponsor'}</Pill>
+        {(() => {
+          // Round 48c (judges): "in place" only when the sponsor was reached in 90 days.
+          const sp = contacts.find((c) => c.role === 'Exec sponsor')
+          if (!cov.hasSponsor) return <Pill tone="warning">No exec sponsor</Pill>
+          if (sp && (sp.lastTouchDays === null || sp.lastTouchDays > 90)) return <Pill tone="warning">Exec sponsor named, no touch in {sp.lastTouchDays === null ? '180' : sp.lastTouchDays} days</Pill>
+          return <Pill tone="good">Exec sponsor engaged</Pill>
+        })()}
         {a.championLeftDay !== null && <Pill tone="warning">Champion changed {fmtRelDays(a.championLeftDay)}</Pill>}
         {cov.gaps.includes('Champion unhappy') && <Pill tone="warning">Champion unhappy</Pill>}
       </div>

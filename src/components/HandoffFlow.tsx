@@ -95,7 +95,7 @@ export function PendingHandoffs() {
                       {/* Text says the same as the bars, so the pattern key is never needed. */}
                       <div className="small stage-text">
                         {c
-                          ? <>Step {f.stages.indexOf(c) + 1} of {f.stages.length}: <strong>{STEP_SHORT[c.key]}</strong>{c.status === 'Overdue' ? ' · overdue' : c.status === 'Due soon' ? ' · due soon' : ''}<span className={inStep > allowed ? 'danger' : 'muted'} style={{ display: 'block' }}>Day {inStep}, due day {allowed}</span></>
+                          ? <>Step {f.stages.indexOf(c) + 1} of {f.stages.length}: <strong>{STEP_SHORT[c.key]}</strong>{c.status === 'Overdue' ? ' · overdue' : c.status === 'Due soon' ? ' · due soon' : ''}<span className={inStep > allowed ? 'warn-text' : 'muted'} style={{ display: 'block' }}>Day {inStep}, due day {allowed}</span></>
                           : <>All {f.stages.length} steps done</>}
                       </div>
                     </td>

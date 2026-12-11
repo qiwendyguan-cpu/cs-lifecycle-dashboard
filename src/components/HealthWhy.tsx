@@ -71,7 +71,7 @@ export function HealthWhy({ a }: { a: Account }) {
           ) : (
             <span className="muted">This score uses partial data, so your read is shown but not blended in.</span>
           )}
-          {disagrees && <div className="danger-text">Your read and the score disagree: worth raising with your manager.</div>}
+          {disagrees && <div className="warn-text">Your read and the score disagree: worth raising with your manager.</div>}
         </div>
       )}
     </div>

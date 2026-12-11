@@ -24,7 +24,8 @@ export function RecentChanges({ a, signals }: { a: Account; signals: Signal[] })
           {changes.map((c) => (
             <li key={c.text}>
               {/* Round 48: red is for At risk only; "Act now" is amber and says the urgency in words. */}
-              <Pill tone={c.tone === 'critical' ? 'warning' : c.tone} dot={c.tone !== 'neutral'}>{c.tone === 'good' ? 'Better' : c.tone === 'neutral' ? 'Note' : c.tone === 'critical' ? 'Act now' : 'Worse'}</Pill>
+              {/* Round 48c (UX judges): only "Act now" is amber; "Worse" is neutral with an arrow, so urgency stands out. */}
+              <Pill tone={c.tone === 'critical' ? 'warning' : c.tone === 'warning' ? 'neutral' : c.tone} dot={c.tone === 'critical' || c.tone === 'good'}>{c.tone === 'good' ? 'Better' : c.tone === 'neutral' ? 'Note' : c.tone === 'critical' ? <strong>Act now</strong> : '▼ Worse'}</Pill>
               <span>{c.text}</span>
             </li>
           ))}

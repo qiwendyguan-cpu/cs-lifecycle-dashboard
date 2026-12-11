@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import {
   HANDOFF_A_ITEMS, HEALTH_PART_LABELS, WEEK_LABELS,
   type Account, type Forecast, type ForecastReason, FORECAST_REASONS, type Handoff, type HealthParts,
@@ -28,8 +28,12 @@ import { contractFor } from '../data/contract.ts'
 /** Scroll the panel to a signal's playbook and flash it (round 48: opened from a work item, the reason was a screen down). */
 function jumpTo(id: string) {
   const el = document.querySelector<HTMLElement>(`.drawer [data-signal="${CSS.escape(id)}"]`)
-  if (!el) return
-  el.scrollIntoView({ block: 'start', behavior: 'smooth' })
+  const body = document.querySelector<HTMLElement>('.drawer .drawer-body')
+  if (!el || !body) return
+  // Round 48c (UX judges): scroll the panel only (scrollIntoView also moved the page behind it), and move focus there.
+  body.scrollTop += el.getBoundingClientRect().top - body.getBoundingClientRect().top - 12
+  el.tabIndex = -1
+  el.focus({ preventScroll: true })
   el.classList.add('flash')
   window.setTimeout(() => el.classList.remove('flash'), 2000)
 }
@@ -47,6 +51,11 @@ export function Drawer() {
   const ref = useRef<HTMLDivElement>(null)
   // Opened from a risk-signal work item: land on that signal's playbook.
   const focusId = top?.kind === 'account' ? top.focus : undefined
+  // Round 48c (4 of 5 judges): a new panel opened at the last one's scroll position. Each panel keeps its own:
+  // new panels start at the top, Back returns to where you were.
+  const bodyRef = useRef<HTMLDivElement>(null)
+  const scrolls = useRef(new WeakMap<DrawerView, number>())
+  useLayoutEffect(() => { if (bodyRef.current && top) bodyRef.current.scrollTop = scrolls.current.get(top) ?? 0 }, [top])
   useEffect(() => { if (!focusId) return; const t = window.setTimeout(() => jumpTo(focusId), 150); return () => clearTimeout(t) }, [focusId, top])
   const open = !!top
 
@@ -60,7 +69,8 @@ export function Drawer() {
   useEffect(() => {
     if (!top) return
     const onKey = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') return closeDrawer()
+      // Round 48c (UX judge): in full screen, the first Escape leaves full screen; the next one closes.
+      if (e.key === 'Escape') return full ? setFull(false) : closeDrawer()
       // Keep Tab inside the drawer while it is open.
       if (e.key !== 'Tab' || !ref.current) return
       const items = ref.current.querySelectorAll<HTMLElement>('button, a[href], select, input, [tabindex="0"]')
@@ -78,7 +88,7 @@ export function Drawer() {
     window.addEventListener('keydown', onKey)
     ref.current?.focus()
     return () => window.removeEventListener('keydown', onKey)
-  }, [top, closeDrawer])
+  }, [top, closeDrawer, full])
 
   if (!top) return null
   const raw = top.kind === 'account' ? ACCOUNT_BY_ID.get(top.id) : undefined
@@ -108,11 +118,11 @@ export function Drawer() {
           <button className="icon-btn drawer-expand" onClick={() => setFull(!full)} aria-pressed={full} aria-label={full ? 'Exit full screen' : 'Expand to full screen'} title={full ? 'Exit full screen' : 'Expand to full screen'}>
             {full ? '⤡' : '⤢'}
           </button>
-          <button className="icon-btn" onClick={closeDrawer} aria-label="Close">
+          <button className="icon-btn" onClick={closeDrawer} aria-label={account ? `Close ${account.name}` : "Close"}>
             ×
           </button>
         </div>
-        <div className="drawer-body">
+        <div className="drawer-body" ref={bodyRef} onScroll={(e) => top && scrolls.current.set(top, e.currentTarget.scrollTop)}>
           {top.kind === 'view' ? top.body() : top.kind === 'list' ? <AccountTable accounts={top.accounts} note={top.note} limit={50} compact passContext={top.title} defaultSort={top.keepOrder ? 'given' : 'arr'} /> : account ? <>{top.context && <div className="opened-from" role="note">{/^From /.test(top.context) ? top.context : <><span className="muted">Opened from </span>{top.context}</>}{top.focus && <> · <button className="link-btn" onClick={() => jumpTo(top.focus!)}>Jump to it ↓</button></>}</div>}<AccountPanel a={account} /></> : null}
         </div>
       </div>
@@ -132,9 +142,9 @@ function AccountHeader({ a }: { a: Account }) {
       <div className="card-sub drawer-owner">CSM {a.csm} · {a.segment}</div>
       <div className="drawer-facts">
         <span><strong className="num">{fmtMoney(a.arr)}</strong> ARR</span>
-        {a.renewalDay !== null && a.stage !== 'Churned' && <span>Renews <strong>{fmtDate(a.renewalDay)}</strong> ({fmtRelDays(a.renewalDay)})</span>}
+        {a.renewalDay !== null && a.stage !== 'Churned' && <span>Renews <strong>{fmtDate(a.renewalDay)}</strong><span className="rel"> ({fmtRelDays(a.renewalDay)})</span></span>}
         {/* Round 48 (Head of CS): one notice line, amber within 90 days, instead of a line and a pill. */}
-        {notice !== null && notice >= 0 && <span className={notice <= 90 ? 'warn-text' : undefined}>Notice deadline {fmtDate(notice)} ({fmtRelDays(notice)})</span>}
+        {notice !== null && notice >= 0 && <span className={notice <= 90 ? 'warn-text' : undefined}>Notice {fmtDate(notice)}<span className="rel"> ({fmtRelDays(notice)})</span></span>}
       </div>
       <div style={{ display: 'flex', gap: 6, marginTop: 8, flexWrap: 'wrap' }}>
         <StatusPill a={a} />
@@ -238,9 +248,9 @@ export function AccountPanel({ a }: { a: Account }) {
 
   return (
     <>
-      <RecentChanges a={a} signals={signals} />
-
-      {/* Round 48 (all judges): the account's facts in one fixed order, then the fields the CSM edits. */}
+      {a.stage !== 'Churned' && <div className="qbr-phone"><button className="btn btn-small" onClick={() => openView({ title: `QBR prep: ${a.name}`, subtitle: `${a.champion} · CSM ${a.csm}`, body: () => <QbrPrep a={a} /> })}>Prepare QBR</button></div>}
+      {/* Round 48 (all judges): the account's facts in one fixed order, then the fields the CSM edits. Round 48c (UX
+          judges): both sit straight under the header, above What changed, and Your fields has a real heading. */}
       <dl className="kv kv-facts">
         {/* ARR and renewal are in the header (Head of CS, round 48: they showed twice). */}
         <ReadOnlyField label="Active seats" source="seats"><span className="num">{a.activeSeats} of {a.seats} ({fmtPct(utilization(a))})</span>{a.onboarding.status !== 'Live' && a.stage !== 'Churned' && <div className="small muted">Pilot group until go-live</div>}{a.activeSeats > a.seats && <div><Pill tone="warning" dot={false}>Over licence: true-up due</Pill></div>}</ReadOnlyField>
@@ -248,7 +258,8 @@ export function AccountPanel({ a }: { a: Account }) {
         <div><dt>NPS</dt><dd>{a.nps ?? '—'}</dd></div>
         <div><dt>Coverage</dt><dd>{a.coverage}</dd></div>
       </dl>
-      <div className="kv-group-label">Your fields <span className="muted">· ✎ writes back to Salesforce; saved in this browser in the demo</span></div>
+      <div className="section">
+      <h3>Your fields <span className="small muted" style={{ fontWeight: 400 }}>· ✎ syncs to Salesforce (saved in this browser in the demo)</span></h3>
       <dl className="kv">
         {a.forecast && (
           <EditableField
@@ -282,6 +293,9 @@ export function AccountPanel({ a }: { a: Account }) {
         <EditableField id={a.id} field="champion" label="Champion" value={a.champion} />
         <EditableField id={a.id} field="sponsor" label="Exec sponsor" value={a.sponsor ?? ''} placeholder="Name the exec sponsor" />
       </dl>
+      </div>
+
+      <RecentChanges a={a} signals={signals} />
 
       <div className="section">
         <h3>

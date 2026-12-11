@@ -482,7 +482,7 @@ function MyRenewals({ accounts }: { accounts: Account[] }) {
           const done = a.checkpoints.filter((c) => c.status === 'Done' || c.status === 'Done late').length
           return (
             <>
-              {n !== null && n >= 0 ? <span className={n <= 21 ? 'danger' : undefined}>Notice {fmtRelDays(n)}</span> : n !== null ? 'Notice deadline passed' : 'No notice clause'}
+              {n !== null && n >= 0 ? <span className={n <= 21 ? 'warn-text' : undefined}>Notice {fmtRelDays(n)}</span> : n !== null ? 'Notice deadline passed' : 'No notice clause'}
               {' · call: '}{forecastLabel(a) ?? '—'}
               <div className="acct-sub">{plural(done, 'checkpoint')} done{missed ? <span className="warn-text"> · {missed} missed</span> : ''}</div>
             </>

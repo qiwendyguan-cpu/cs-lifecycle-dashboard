@@ -16,6 +16,7 @@ import { TOUCHES_KEY, type Touches } from './AccountActivity.tsx'
 import { SIGNAL_TONE } from './signals.tsx'
 import { ContactLine } from './ContactLine.tsx'
 import { onboardingRecords, prevBusinessDay } from '../data/onboarding.ts'
+import { openOnboarding } from './OnboardingFlow.tsx'
 import { useForecastCalls } from './ForecastCall.tsx'
 
 type Mark = { status: 'done' | 'snoozed'; until?: number; at: number }
@@ -156,7 +157,7 @@ export function WorkQueue({ csmName }: { csmName?: string }) {
   const [showCleared, setShowCleared] = useState(false)
   const [asking, setAsking] = useState<string | null>(null) // risk item whose Done is asking for an outcome
   const [adding, setAdding] = useState(false)
-  const { openAccount, filters, accounts: visible } = useAppState()
+  const { openAccount, openView, filters, accounts: visible } = useAppState()
   const { marks, setMarks, setReassigned, plays, setPlays, signalById, outcomeOf, setTasks, open, cleared } = useWorkItems(csmName)
   const rows = open.filter((i) => filter === 'All' || i.kind === filter)
   // One row per account (round 22, front-line CSM judge: Deltaview listed 4 times). The account's most urgent item
@@ -312,7 +313,11 @@ export function WorkQueue({ csmName }: { csmName?: string }) {
             reason, with the detail (NPS comment, playbook progress, priority maths) behind "Why here?". Due and
             actions sit on the right. */}
         <div className="queue-body">
-          <button className="queue-main" onClick={() => openAccount(a.id, `From ${team ? 'Most urgent this week' : "Today's work"}: ${i.title}${due ? ` · ${due.text}` : ''}`, i.kind === 'Risk signal' ? i.id.slice(4) : undefined)} aria-label={`${i.title}, ${a.name}. Open the account.`}>
+          <button className="queue-main" onClick={() => {
+            // Round 48c (front-line CSM): an onboarding item opens the onboarding panel, where its work is.
+            const r = i.kind === 'Onboarding' ? onboardingRecords([a])[0] : undefined
+            if (r) return openOnboarding(openView, r)
+            openAccount(a.id, `From ${team ? 'Most urgent this week' : "Today's work"}: ${i.title}${due ? ` · ${due.text}` : ''}`, i.kind === 'Risk signal' ? i.id.slice(4) : undefined) }} aria-label={`${i.title}, ${a.name}. Open the account.`}>
             <span className="queue-line">
               <span className="acct-name">{a.name}</span>
               <span className="queue-title">{i.title}</span>
