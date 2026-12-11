@@ -14,8 +14,8 @@ export const TOUCHES_KEY = 'touches'
 export type Touches = Record<string, number>
 type Filter = 'All' | ActivityGroup
 
-export function RecentChanges({ a, signals }: { a: Account; signals: Signal[] }) {
-  const changes = recentChanges(a, signals)
+export function RecentChanges({ a, signals, addOn }: { a: Account; signals: Signal[]; addOn?: string }) {
+  const changes = [...(addOn ? [{ text: addOn, tone: 'neutral' as const }] : []), ...recentChanges(a, signals)]
   return (
     <div className="section">
       <h3>What changed in the last 30 days</h3>

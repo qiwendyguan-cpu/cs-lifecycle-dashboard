@@ -131,6 +131,8 @@ export function useWorkItems(csmName?: string) {
     .map((i) => { const m = /^onb:(.+):owners$/.exec(i.id); const k = m ? panel[m[1]]?.meetings?.kickoff?.day : undefined; return k !== undefined ? { ...i, dueDay: prevBusinessDay(k) } : i })
     // One order: priority. Round 23 tried overdue-first tiers with headings; usability fell on two UX runs (79, 79)
     // and the CSM judge's ratings dropped, so it was reverted.
+    // 48h (front-line CSM): an open, dated next step replaces the item that asked for one, so saving it closes the ask.
+    .filter((i, _, list) => !(i.kind !== 'Task' && FOCUS_OF[i.kind] === 'next-step' && list.some((t) => t.id === `task:next-${i.accountId}` && marks[t.id]?.status !== 'done')))
     .sort((x, y) => y.score - x.score)
     .filter(inFilters)
     .map((i) => {
@@ -321,7 +323,7 @@ export function WorkQueue({ csmName }: { csmName?: string }) {
             const r = i.kind === 'Onboarding' ? onboardingRecords([a])[0] : undefined
             const ctx = `From ${team ? 'Most urgent this week' : "Today's work"}: ${i.title}${due && !i.title.toLowerCase().includes(due.text.toLowerCase()) ? ` · ${due.text}` : ''}`
             // Round 48e (front-line CSM): land on the part of the plan the item is about.
-            const target = /:(tasks|slip)$/.test(i.id) ? 'Mutual action plan' : /:owners$/.test(i.id) ? 'Kickoff people' : i.id.startsWith('ha:') ? 'Handoff draft: implementation plan' : 'Onboarding checklist'
+            const target = /:(tasks|slip)$/.test(i.id) ? 'Mutual action plan' : /:owners$/.test(i.id) ? 'Kickoff people' : i.id.startsWith('ha:') ? 'Handoff draft: implementation plan' : /:(kickoff|internal)$/.test(i.id) ? 'Meetings' : 'Onboarding checklist'
             if (r) return openOnboarding(openView, r, { context: ctx, focus: target })
             openAccount(a.id, `From ${team ? 'Most urgent this week' : "Today's work"}: ${i.title}${due && !i.title.toLowerCase().includes(due.text.toLowerCase()) ? ` · ${due.text}` : ''}`, i.kind === 'Risk signal' ? (isCloseOut(i) ? 'promises' : i.id.slice(4)) : FOCUS_OF[i.kind]) }} aria-label={`${i.title}, ${a.name}. ${i.kind === 'Onboarding' ? 'Open the onboarding plan' : 'Open the account'}.`}>
             <span className="queue-line">

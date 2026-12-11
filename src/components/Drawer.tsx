@@ -245,7 +245,10 @@ export function AccountPanel({ a }: { a: Account }) {
 
   type Step = { label: string; detail: string; when: string; tone: 'done' | 'warn' | 'bad' | '' }
   // 48g (front-line CSM): Journey matches the onboarding plan for deals still in it.
-  const rec = onboardingRecords([a])[0]
+  // 48h (front-line CSM): an add-on is not the first contract. Its rows come after go-live, below.
+  const anyRec = onboardingRecords([a])[0]
+  const rec = anyRec && anyRec.dealType !== 'Expansion' ? anyRec : undefined
+  const addOn = anyRec && anyRec.dealType === 'Expansion' ? anyRec : undefined
   const kickHeld = rec ? rec.steps.find((x) => x.key === 'kickoff')?.doneDay != null : a.closeDay + ob.kickoffDay <= 0
   const kickDay = rec && !kickHeld ? rec.startDay : a.closeDay + ob.kickoffDay
   const draftOpen = !!rec && rec.draftReviewedDay === null
@@ -268,6 +271,10 @@ export function AccountPanel({ a }: { a: Account }) {
       when: fmtDate(goLiveAbs ?? plannedAbs),
       tone: goLiveAbs !== null ? (ob.goLiveDay! <= ob.plannedGoLiveDay ? 'done' : 'warn') : ob.stalled ? 'bad' : '',
     },
+    ...(addOn ? (() => { const held = addOn.steps.find((x) => x.key === 'kickoff')?.doneDay != null; return [
+      { label: `Add-on signed: ${addOn.services.join(', ')}`, detail: `+${fmtMoney(addOn.dealArr)} ARR · AE ${a.ae}`, when: fmtDate(addOn.signedDay), tone: 'done' as const },
+      { label: held ? 'Add-on kickoff' : 'Add-on kickoff (target)', detail: `Day ${addOn.startDay - addOn.signedDay} after the add-on was signed`, when: fmtDate(addOn.startDay), tone: held ? 'done' as const : '' as const },
+    ] })() : []),
     a.churnDay !== null
       ? { label: 'Churned', detail: a.churnReason ?? '', when: fmtDate(a.churnDay), tone: 'bad' }
       : { label: 'Next renewal', detail: a.renewalDay !== null ? fmtRelDays(a.renewalDay) : '', when: fmtDate(a.renewalDay), tone: a.forecast === 'At risk' || a.forecast === 'Will churn' ? 'bad' : '' },
@@ -325,7 +332,7 @@ export function AccountPanel({ a }: { a: Account }) {
       </dl>
       </div>
 
-      <RecentChanges a={a} signals={signals} />
+      <RecentChanges a={a} signals={signals} addOn={addOn && addOn.signedDay >= -30 ? `Add-on signed: ${addOn.services.join(', ')}, +${fmtMoney(addOn.dealArr)} ARR (${fmtDate(addOn.signedDay)}). Onboarding it now.` : undefined} />
 
       <div className="section">
         <h3>

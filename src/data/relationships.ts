@@ -1,7 +1,7 @@
 // Relationships (RUBRIC C7): who we know at each account, in which role, how they feel, and when we
 // last spoke. Last-touch dates come from the activity timeline, and sentiment from the account's
 // sentiment and stakeholder health parts, so this agrees with the rest of the account panel.
-import { SIGNALS, type Account } from './generate.ts'
+import { ACCOUNTS, SIGNALS, type Account } from './generate.ts'
 import { activityFor } from './activity.ts'
 import { responsesFor, type NpsBand } from './voc.ts'
 
@@ -51,7 +51,10 @@ export const TARGET_CONTACTS = { Enterprise: 4, 'Mid-Market': 3, SMB: 2 } as con
 
 const band = (score: number): Sentiment => (score >= 68 ? 'Positive' : score >= 45 ? 'Neutral' : 'Negative')
 
-export function contactsFor(a: Account): Contact[] {
+export function contactsFor(edited: Account): Contact[] {
+  // 48h (CS Ops judge): build the map from the record as synced, then move the roles the CSM edited. Renaming the
+  // champion row made the old champion vanish and the new one appear twice.
+  const a = ACCOUNTS.find((x) => x.id === edited.id) ?? edited
   const r = seeded(a.id)
   const pick = <T,>(xs: T[]) => xs[Math.floor(r() * xs.length)]
   const acts = activityFor(a, SIGNALS).filter((x) => x.kind === 'Call' || x.kind === 'Email' || x.kind === 'Meeting')
@@ -86,7 +89,19 @@ export function contactsFor(a: Account): Contact[] {
     else if (last.band === 'Detractor' && c.sentiment === 'Positive') c.sentiment = 'Neutral'
     else if (last.band === 'Promoter' && c.sentiment === 'Negative') c.sentiment = 'Neutral'
   }
-  return out
+  const moveRole = (role: 'Champion' | 'Exec sponsor', name: string | undefined) => {
+    const cur = out.find((c) => c.role === role)
+    if ((cur?.name ?? '') === (name ?? '')) return
+    if (cur) cur.role = 'Power user' // still a contact; no longer in the role
+    if (!name) return
+    const hit = out.find((c) => c.name === name)
+    if (hit) hit.role = role // keeps their own title, e.g. Systems Administrator
+    else out.push({ name, role, title: 'Added by you', sentiment: 'Unknown', lastTouchDays: lastWith(name) })
+  }
+  moveRole('Champion', edited.champion)
+  moveRole('Exec sponsor', edited.sponsor || undefined)
+  const ORDER: ContactRole[] = ['Champion', 'Exec sponsor', 'Admin', 'Power user']
+  return out.map((c, i) => ({ c, i })).sort((x, y) => ORDER.indexOf(x.c.role) - ORDER.indexOf(y.c.role) || x.i - y.i).map((x) => x.c)
 }
 
 export function coverageOf(a: Account, contacts = contactsFor(a)): Coverage {

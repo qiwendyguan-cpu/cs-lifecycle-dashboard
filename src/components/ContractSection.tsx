@@ -4,9 +4,14 @@ import type { Account } from '../data/generate.ts'
 import { contractFor } from '../data/contract.ts'
 import { fmtDate, fmtMoney, fmtRelDays } from '../format.ts'
 import { Pill } from './ui.tsx'
+import { onboardingRecords } from '../data/onboarding.ts'
 
 export function ContractSection({ a }: { a: Account }) {
   const c = contractFor(a)
+  // 48h (front-line CSM): an add-on still in onboarding is bought, so it is listed, not left as "Not bought yet".
+  const r = onboardingRecords([a])[0]
+  const addOn = r && r.dealType === 'Expansion' ? r : undefined
+  const whitespace = addOn ? c.whitespace.filter((w) => !addOn.services.includes(w.name)) : c.whitespace
   const noticeSoon = c.noticeDay !== null && c.noticeDay >= 0 && c.noticeDay <= 60
   return (
     <div className="section" data-signal="contract">
@@ -26,6 +31,13 @@ export function ContractSection({ a }: { a: Account }) {
                 </td>
               </tr>
             ))}
+            {addOn?.services.map((s) => (
+              <tr key={s}>
+                <td>{s} <span className="small muted">(add-on, signed {fmtDate(addOn.signedDay)})</span></td>
+                <td className="right num">{fmtMoney(addOn.dealArr / addOn.services.length)}</td>
+                <td className="small"><Pill tone="neutral" dot={false}>Onboarding</Pill></td>
+              </tr>
+            ))}
           </tbody>
         </table>
       </div>
@@ -42,9 +54,9 @@ export function ContractSection({ a }: { a: Account }) {
         <div><dt>Billing</dt><dd className="small">{c.billing}</dd></div>
         <div><dt>Price increase</dt><dd className="small">{c.uplift}</dd></div>
       </dl>
-      {c.whitespace.length > 0 && (
+      {whitespace.length > 0 && (
         <div className="small" style={{ marginTop: 10 }}>
-          <strong>Not bought yet:</strong> {c.whitespace.map((w) => `${w.name} (about ${fmtMoney(w.listPrice)})`).join(', ')}.
+          <strong>Not bought yet:</strong> {whitespace.map((w) => `${w.name} (about ${fmtMoney(w.listPrice)})`).join(', ')}.
         </div>
       )}
     </div>
