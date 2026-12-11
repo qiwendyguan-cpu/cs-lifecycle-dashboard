@@ -129,16 +129,17 @@ function AccountHeader({ a }: { a: Account }) {
       <div className="card-sub">
         {a.segment} · {a.region} · {a.industry} · CSM {a.csm}
       </div>
+      <div className="card-sub drawer-owner">CSM {a.csm} · {a.segment}</div>
       <div className="drawer-facts">
         <span><strong className="num">{fmtMoney(a.arr)}</strong> ARR</span>
         {a.renewalDay !== null && a.stage !== 'Churned' && <span>Renews <strong>{fmtDate(a.renewalDay)}</strong> ({fmtRelDays(a.renewalDay)})</span>}
-        {notice !== null && notice >= 0 && <span className="drawer-notice">Notice deadline {fmtDate(notice)}</span>}
+        {/* Round 48 (Head of CS): one notice line, amber within 90 days, instead of a line and a pill. */}
+        {notice !== null && notice >= 0 && <span className={notice <= 90 ? 'warn-text' : undefined}>Notice deadline {fmtDate(notice)} ({fmtRelDays(notice)})</span>}
       </div>
       <div style={{ display: 'flex', gap: 6, marginTop: 8, flexWrap: 'wrap' }}>
         <StatusPill a={a} />
         <Pill tone="neutral">{a.stage}</Pill>
-        {a.forecast && <Pill tone="neutral" dot={false}>Renewal call: {a.forecast}{a.forecastReason ? ` (${a.forecastReason.toLowerCase()})` : ''}</Pill>}
-        {notice !== null && notice >= 0 && notice <= 90 && <Pill tone="warning">Notice deadline {fmtRelDays(notice)}</Pill>}
+        {a.forecast && <span title={a.forecastReason ? `Reason: ${a.forecastReason}` : undefined}><Pill tone="neutral" dot={false}>Call: {a.forecast}</Pill></span>}
         {a.partialData && <span title="Some product-usage data is missing for this account this week, so usage-based parts of the health score may be low."><Pill tone="warning">Partial data: usage missing this week</Pill></span>}
       </div>
       {a.renewsByContract && (
@@ -241,8 +242,7 @@ export function AccountPanel({ a }: { a: Account }) {
 
       {/* Round 48 (all judges): the account's facts in one fixed order, then the fields the CSM edits. */}
       <dl className="kv kv-facts">
-        <ReadOnlyField label="ARR" source="arr"><span className="num">{fmtMoney(a.arr)}</span></ReadOnlyField>
-        <ReadOnlyField label="Renewal" source="renewal">{fmtDate(a.renewalDay)}{a.renewalDay !== null && a.stage !== 'Churned' && <span className="muted"> ({fmtRelDays(a.renewalDay)})</span>}</ReadOnlyField>
+        {/* ARR and renewal are in the header (Head of CS, round 48: they showed twice). */}
         <ReadOnlyField label="Active seats" source="seats"><span className="num">{a.activeSeats} of {a.seats} ({fmtPct(utilization(a))})</span>{a.onboarding.status !== 'Live' && a.stage !== 'Churned' && <div className="small muted">Pilot group until go-live</div>}{a.activeSeats > a.seats && <div><Pill tone="warning" dot={false}>Over licence: true-up due</Pill></div>}</ReadOnlyField>
         <div><dt>Last touch</dt><dd>{touches[a.id] ? 'Today (you logged it)' : (() => { const t = lastTouchFor(a); return <>{t.days} days ago<div className="small muted">{a.csm}{t.via ? `, ${t.via}` : ''}</div></> })()}</dd></div>
         <div><dt>NPS</dt><dd>{a.nps ?? '—'}</dd></div>

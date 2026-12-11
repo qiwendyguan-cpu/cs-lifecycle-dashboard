@@ -841,7 +841,7 @@ td.nowrap { white-space: nowrap; }
 .kv .editable.editing .input { flex: 1 1 260px; min-width: 0; }
 .edit-value { justify-content: flex-start; gap: 4px; }
 .play.flash { outline: 2px solid var(--accent, var(--series-1)); outline-offset: 3px; border-radius: 8px; transition: outline-color 0.4s; }
-.drawer-full .drawer-body { max-width: 1120px; margin: 0 auto; width: 100%; }
+/* full screen: header and body share the centred column set by their padding (Head of CS: they did not line up) */
 .drawer-full .kv { grid-template-columns: repeat(auto-fill, minmax(180px, 1fr)); }
 @media (max-width: 600px) { .drawer-qbr { padding: 4px 8px; font-size: 12px; } .drawer-facts { font-size: 13px; } }
 
@@ -851,6 +851,14 @@ td.nowrap { white-space: nowrap; }
 /* Round 48: a shorter panel header on phones (it took 265px): the segment line and the notice date (its pill stays
    when it is within 90 days) give way to the content. */
 @media (max-width: 600px) {
-  .drawer-head .card-sub, .drawer-facts .drawer-notice { display: none; }
+  .drawer-head .card-sub { display: none; }
+  .drawer-head .card-sub.drawer-owner { display: block; }
   .drawer-facts { margin-top: 2px; }
 }
+
+.drawer-owner { display: none; }
+.drawer-body > .section:first-child, .drawer-body > .opened-from + .section { border-top: 0; padding-top: 0; margin-top: 0; }
+.changes .pill { white-space: nowrap; }
+.edit-value .edit-pencil { color: var(--text-2); margin-left: 4px; }
+.edit-value { display: inline-flex; align-items: baseline; text-align: left; }
+.drawer-head .icon-btn { width: 36px; height: 36px; font-size: 20px; }
