@@ -45,7 +45,8 @@ export function NextStepField({ a }: { a: Account }) {
     // Round 27 (front-line CSM judge): a new next step defaults to a week out, so it can't silently never come due.
     // Round 48d (front-line CSM): never later than the day before the notice deadline.
     const notice = contractFor(a).noticeDay
-    const week = notice !== null && notice >= 1 ? Math.min(7, notice - 1) : 7
+    const caps = [notice, a.renewalDay].filter((x): x is number => x !== null && x >= 1) // round 48f: renewal too
+    const week = Math.min(7, ...caps.map((x) => x - 1))
     setDue(task ? Math.max(0, Math.round(task.dueInDays - (Date.now() - task.createdAt) / DAY_MS)) : value ? -1 : week)
     setEditing(true)
   }

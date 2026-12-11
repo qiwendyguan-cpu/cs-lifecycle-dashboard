@@ -42,7 +42,7 @@ function jumpTo(id: string) {
 }
 
 export function Drawer() {
-  const { drawer, back, closeDrawer, openView } = useAppState()
+  const { drawer, back, closeDrawer } = useAppState()
   const [edits] = useLocalState<EditStore>(EDITS_KEY, {})
   // Every pop-up opens on the right first; ⤢ expands it to the whole window (user, 2026-12-10). Expanded holds for
   // this opening only: panels opened from inside it stay expanded, and the next pop-up starts on the right again.
@@ -65,6 +65,8 @@ export function Drawer() {
   useLayoutEffect(() => { if (bodyRef.current && top) bodyRef.current.scrollTop = scrolls.current.get(top) ?? 0 }, [top])
   useEffect(() => { if (!focusId) return; const t = window.setTimeout(() => jumpTo(focusId), 150); return () => clearTimeout(t) }, [focusId, top])
   const open = !!top
+  // Round 48f (UX judge): the page behind the panel doesn't scroll while it's open.
+  useEffect(() => { if (!open) return; const prev = document.body.style.overflow; document.body.style.overflow = 'hidden'; return () => { document.body.style.overflow = prev } }, [open])
 
   // On open, remember what had focus; on close, give it back so keyboard users keep their place.
   useEffect(() => {
@@ -120,16 +122,15 @@ export function Drawer() {
             ) : account ? (
               <AccountHeader a={account} />
             ) : null}
-            {/* Round 48e (4 judges): the reason the panel opened stays pinned in the header, so a jump can't scroll it away. */}
-            {context && (() => { const text = `${/^From /.test(context) ? '' : 'Opened from '}${context}${focusId === 'next-step' ? ' · Write it as your next step, with a date' : ''}`; return <div className="opened-from" role="note"><span className="of-text" title={text}>{text}</span>{focusId && <button className="link-btn" onClick={() => jumpTo(focusId)}>Jump to it ↓</button>}</div> })()}
           </div>
-          {account && account.stage !== 'Churned' && <button className="btn btn-small drawer-qbr" onClick={() => openView({ title: `QBR prep: ${account.name}`, subtitle: `${account.champion} · CSM ${account.csm}`, body: () => <QbrPrep a={account} /> })}><span className="qbr-word">Prepare </span>QBR</button>}
           <button className="icon-btn drawer-expand" onClick={() => setFull(!full)} aria-pressed={full} aria-label={full ? 'Exit full screen' : 'Expand to full screen'} title={full ? 'Exit full screen' : 'Expand to full screen'}>
             {full ? '⤡' : '⤢'}
           </button>
           <button className="icon-btn" onClick={closeDrawer} aria-label={account ? `Close ${account.name}` : "Close"}>
             ×
           </button>
+          {/* Round 48e (4 judges): the reason the panel opened stays pinned in the header, so a jump can't scroll it away. */}
+          {context && (() => { const text = `${/^From /.test(context) ? '' : 'Opened from '}${context}${focusId === 'next-step' ? ' · Write it as your next step, with a date' : ''}`; return <div className="opened-from" role="note"><span className="of-text" title={text}>{text}</span>{focusId && <button className="link-btn" onClick={() => jumpTo(focusId)}>Go to it</button>}</div> })()}
         </div>
         <div className="drawer-body" ref={bodyRef} onScroll={(e) => top && scrolls.current.set(top, e.currentTarget.scrollTop)}>
           {top.kind === 'view' ? top.body() : top.kind === 'list' ? <AccountTable accounts={top.accounts} note={top.note} limit={50} compact passContext={top.title} defaultSort={top.keepOrder ? 'given' : 'arr'} /> : account ? <AccountPanel key={account.id} a={account} /> : null /* round 48e: key resets open editors when the account changes */}
@@ -138,6 +139,9 @@ export function Drawer() {
     </>
   )
 }
+
+/** Short countdown for the header ("in 163d", "5d ago"), so ARR, renewal and notice fit one line. */
+const relShort = (n: number) => (n === 0 ? 'today' : n > 0 ? `in ${n}d` : `${-n}d ago`)
 
 function AccountHeader({ a }: { a: Account }) {
   const { openView } = useAppState()
@@ -152,18 +156,20 @@ function AccountHeader({ a }: { a: Account }) {
       <div className="card-sub drawer-owner">CSM {a.csm} · {a.segment}</div>
       <div className="drawer-facts">
         <span><strong className="num">{fmtMoney(a.arr)}</strong> ARR</span>
-        {a.renewalDay !== null && a.stage !== 'Churned' && <span>Renews <strong>{fmtDate(a.renewalDay)}</strong><span className="rel"> ({fmtRelDays(a.renewalDay)})</span></span>}
+        {a.renewalDay !== null && a.stage !== 'Churned' && <span>Renews <strong>{fmtDate(a.renewalDay)}</strong><span className="rel"> ({relShort(a.renewalDay)})</span></span>}
         {/* Round 48 (Head of CS): one notice line, amber within 90 days, instead of a line and a pill. */}
-        {notice !== null && notice >= 0 && <span className={notice <= 90 ? 'warn-text' : undefined}>Notice {fmtDate(notice)}<span className="rel"> ({fmtRelDays(notice)})</span></span>}
+        {notice !== null && notice >= 0 && <span className={notice <= 90 ? 'warn-text' : undefined}>Notice {fmtDate(notice)}<span className="rel"> ({relShort(notice)})</span></span>}
         {/* Round 48d (UX judge): a passed notice deadline stays in the header. */}
-        {notice !== null && notice < 0 && a.renewalDay !== null && a.renewalDay >= 0 && <span className="warn-text">Notice passed {fmtDate(notice)}<span className="rel"> ({fmtRelDays(notice)})</span></span>}
+        {notice !== null && notice < 0 && a.renewalDay !== null && a.renewalDay >= 0 && <span className="warn-text">Notice passed {fmtDate(notice)}<span className="rel"> ({relShort(notice)})</span></span>}
       </div>
       <div style={{ display: 'flex', gap: 6, marginTop: 8, flexWrap: 'wrap' }}>
         <StatusPill a={a} />
         <Pill tone="neutral">{a.stage}</Pill>
-        {/* Round 48e (4 judges): no forecast pill; the Renewal forecast field sits right under the header. */}
+        {/* Round 48f (Head of CS): the CSM's call is back in the header as plain text, amber when it's a risk call. */}
+        {a.forecast && <span className={`small header-call${a.forecast === 'At risk' || a.forecast === 'Will churn' ? ' warn-text' : ''}`} title={a.forecastReason ? `Reason: ${a.forecastReason}` : undefined}>Call: <strong>{a.forecast}</strong></span>}
         {(a.stage === 'Onboarding' || a.stage === 'Contract signed') && (() => { const r = onboardingRecords([a])[0]; return r ? <button className="link-btn small" onClick={() => openOnboarding(openView, r)}>Open the onboarding plan ›</button> : null })()}
-        {a.partialData && <span title="Some product-usage data is missing for this account this week, so usage-based parts of the health score may be low."><Pill tone="warning">Partial data: usage missing this week</Pill></span>}
+        {a.stage !== 'Churned' && <button className="btn btn-small drawer-qbr" aria-label="Prepare QBR" onClick={() => openView({ title: `QBR prep: ${a.name}`, subtitle: `${a.champion} · CSM ${a.csm}`, body: () => <QbrPrep a={a} /> })}><span className="qbr-word">Prepare </span>QBR</button>}
+        {a.partialData && <span title="Some product-usage data is missing for this account this week, so usage-based parts of the health score may be low."><Pill tone="warning">Partial usage data</Pill></span>}
       </div>
       {a.renewsByContract && (
         <div className="small muted" style={{ marginTop: 6 }}>

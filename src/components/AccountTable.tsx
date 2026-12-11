@@ -122,7 +122,7 @@ export function AccountTable({
                     {a.renewalDay !== null && a.termMonths > 12 && <div className="acct-sub">{a.termMonths / 12}-year term</div>}
                   </td>
                 )}
-                {contactCols && <td className="small">{info(a).contact}<div className={info(a).stale ? 'acct-sub danger' : 'acct-sub'}>{info(a).lastTouch}</div></td>}
+                {contactCols && <td className="small">{info(a).contact}<div className={info(a).stale ? 'acct-sub warn-text' : 'acct-sub'}>{info(a).lastTouch}</div></td>}
                 {contactCols && <td className="small">{info(a).nextStep || (
                   // Round 33 (front-line judge): nothing typed. The top work-list item is shown greyed as a suggestion, so a
                   // real gap still reads as a gap; at-risk accounts get the add action.

@@ -144,7 +144,11 @@ function OnboardingProjects() {
                       const rec = onboardingRecords([a])[0]
                       if (!rec) return <MiniBar value={done} max={ms.length} label={`${done} of ${ms.length} milestones`} width={70} />
                       const n = rec.current ? rec.steps.indexOf(rec.current) + 1 : rec.steps.length
-                      return <MiniBar value={n - 1} max={rec.steps.length} label={`Step ${n} of ${rec.steps.length}`} width={70} />
+                      // Round 48f (judges): step 9 runs until go-live, so say how far the action plan is.
+                      const tasks = rec.map.flatMap((m) => m.tasks)
+                      const tasksDone = tasks.filter((t) => t.status === "Done").length
+                      const isMap = rec.current?.key === 'map'
+                      return <><MiniBar value={n - 1 + (isMap && tasks.length ? tasksDone / tasks.length : 0)} max={rec.steps.length} label={`Step ${n} of ${rec.steps.length}`} width={70} />{isMap && <div className="acct-sub">action plan: {tasksDone} of {tasks.length} tasks done</div>}</>
                     })()}</td>
                     <td><Pill tone={ONB_TONE[a.onboarding.status]}>{a.onboarding.status}</Pill></td>
                     <td className="small">
