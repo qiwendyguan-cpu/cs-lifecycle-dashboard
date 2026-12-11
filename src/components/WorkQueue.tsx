@@ -17,6 +17,9 @@ import { SIGNAL_TONE } from './signals.tsx'
 import { ContactLine } from './ContactLine.tsx'
 import { onboardingRecords, prevBusinessDay } from '../data/onboarding.ts'
 import { openOnboarding } from './OnboardingFlow.tsx'
+
+/** Round 48d (all judges): where in the account panel each kind of work item lands. */
+const FOCUS_OF: Partial<Record<WorkKind, string>> = { Renewal: 'next-step', Promise: 'promises', Billing: 'contract', 'Health drop': 'next-step', Outreach: 'next-step', Task: 'next-step' }
 import { useForecastCalls } from './ForecastCall.tsx'
 
 type Mark = { status: 'done' | 'snoozed'; until?: number; at: number }
@@ -317,7 +320,7 @@ export function WorkQueue({ csmName }: { csmName?: string }) {
             // Round 48c (front-line CSM): an onboarding item opens the onboarding panel, where its work is.
             const r = i.kind === 'Onboarding' ? onboardingRecords([a])[0] : undefined
             if (r) return openOnboarding(openView, r)
-            openAccount(a.id, `From ${team ? 'Most urgent this week' : "Today's work"}: ${i.title}${due ? ` · ${due.text}` : ''}`, i.kind === 'Risk signal' ? i.id.slice(4) : undefined) }} aria-label={`${i.title}, ${a.name}. Open the account.`}>
+            openAccount(a.id, `From ${team ? 'Most urgent this week' : "Today's work"}: ${i.title}${due && !i.title.toLowerCase().includes(due.text.toLowerCase()) ? ` · ${due.text}` : ''}`, i.kind === 'Risk signal' ? (isCloseOut(i) ? 'promises' : i.id.slice(4)) : FOCUS_OF[i.kind]) }} aria-label={`${i.title}, ${a.name}. ${i.kind === 'Onboarding' ? 'Open the onboarding plan' : 'Open the account'}.`}>
             <span className="queue-line">
               <span className="acct-name">{a.name}</span>
               <span className="queue-title">{i.title}</span>

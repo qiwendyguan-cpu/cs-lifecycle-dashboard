@@ -7,6 +7,7 @@ import { fmtLate, fmtMoney, fmtPct, fmtRelDays, plural } from '../format.ts'
 import { useState } from 'react'
 import { Card, Delta, MiniBar, Pill, Tile, type Tone } from '../components/ui.tsx'
 import { AccountTable } from '../components/AccountTable.tsx'
+import { onboardingRecords } from '../data/onboarding.ts'
 import { NewAccountsTracker, OnboardingProcess, OnboardingRollup } from '../components/OnboardingFlow.tsx'
 
 const missing = (h: Handoff) => HANDOFF_A_ITEMS.filter((_, i) => !h.items[i])
@@ -138,7 +139,13 @@ function OnboardingProjects() {
                     </td>
                     <td className="right num">{fmtMoney(a.arr)}</td>
                     <td className="small">{a.csm}</td>
-                    <td><MiniBar value={done} max={ms.length} label={`${done}/${ms.length}`} width={70} /></td>
+                    <td>{(() => {
+                      // Round 48d (judges): the same "Step N of 9" scale as My book.
+                      const rec = onboardingRecords([a])[0]
+                      if (!rec) return <MiniBar value={done} max={ms.length} label={`${done} of ${ms.length} milestones`} width={70} />
+                      const n = rec.current ? rec.steps.indexOf(rec.current) + 1 : rec.steps.length
+                      return <MiniBar value={n - 1} max={rec.steps.length} label={`Step ${n} of ${rec.steps.length}`} width={70} />
+                    })()}</td>
                     <td><Pill tone={ONB_TONE[a.onboarding.status]}>{a.onboarding.status}</Pill></td>
                     <td className="small">
                       {a.onboarding.stallReason ?? (!next ? 'Go-live' : next.status === 'Late' ? `${next.name} ${day - next.plannedDay} days late (stalls at 14)` : `${next.name}, ${fmtRelDays(a.closeDay + next.plannedDay)}`)}

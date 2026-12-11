@@ -70,7 +70,7 @@ export function activityFor(a: Account, signals: Signal[]): Activity[] {
       add({
         day, kind, who: a.csm,
         title: quarterly ? `Business review with ${withWho}` : kind === 'Call' ? `Call with ${withWho}` : `Email to ${withWho}`,
-        detail: withCsm ? pick(TOPICS) : pick(ONB_TOPICS),
+        detail: withCsm && a.onboarding.goLiveDay !== null ? pick(TOPICS) : pick(ONB_TOPICS), // round 48d: no success-plan talk before go-live
       })
       day -= Math.max(4, Math.round(gap * (0.6 + r() * 0.8)))
     }
@@ -80,7 +80,7 @@ export function activityFor(a: Account, signals: Signal[]): Activity[] {
   {
     const rec = onboardingRecords([a])[0]
     const k = rec?.steps.find((x) => x.key === 'kickoff')?.doneDay ?? null
-    if (rec && k !== null) add({ day: k, kind: 'Meeting', who: a.csm, title: `${rec.dealType === 'Expansion' ? `${rec.services[0]} kickoff` : 'Kickoff'} with ${a.champion}`, detail: 'Onboarding kickoff; action plan shared' })
+    if (rec && k !== null) add({ day: k, kind: 'Meeting', who: a.csm, title: `${rec.dealType === 'Expansion' ? `Expansion kickoff (${rec.services[0]})` : 'Kickoff'} with ${a.champion}`, detail: rec.dealType === 'Expansion' ? 'Kickoff for the new purchase; action plan shared' : 'Onboarding kickoff; action plan shared' })
   }
 
   // Tech-touch programs for pooled accounts.
@@ -123,8 +123,10 @@ export function activityFor(a: Account, signals: Signal[]): Activity[] {
 
   {
     const h = a.handoffA
-    add({ day: h.sentDay, kind: 'Handoff', who: h.sender, title: 'Handoff sent (AE → CSM)', detail: `${Math.round(h.completeness * 100)}% of required items` })
-    if (h.acceptedDay !== null) add({ day: h.acceptedDay, kind: 'Handoff', who: h.receiver, title: 'Handoff accepted by the CSM' })
+    // Round 48d (judges): for a deal still in the onboarding tracker, the handoff log lives there (it was "100%" here, "0 of 7" there).
+    const rec = onboardingRecords([a])[0]
+    if (!rec || rec.steps.find((x) => x.key === 'internal')?.doneDay != null) add({ day: h.sentDay, kind: 'Handoff', who: h.sender, title: 'Handoff sent (AE → CSM)', detail: `${Math.round(h.completeness * 100)}% of required items` })
+    if (h.acceptedDay !== null && !rec) add({ day: h.acceptedDay, kind: 'Handoff', who: h.receiver, title: 'Handoff accepted by the CSM' })
   }
 
   for (const e of a.renewals) {

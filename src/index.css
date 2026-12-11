@@ -872,3 +872,15 @@ td.nowrap { white-space: nowrap; }
   .drawer-facts .rel { display: none; }
   .drawer-head h2 { font-size: 19px; }
 }
+
+/* ---- Round 48d ---- */
+.drawer .kv.kv-facts { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+.kv-fields .next-step-slot { grid-column: 1 / -1; }
+.drawer .section[data-signal], .drawer .play { scroll-margin-top: 12px; }
+.qbr-inline { display: none; }
+@media (max-width: 600px) {
+  .drawer .kv.kv-facts { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .drawer-facts .rel { display: inline; }
+  .qbr-inline { display: inline-flex; margin-left: auto; }
+  .qbr-phone { display: none; }
+}

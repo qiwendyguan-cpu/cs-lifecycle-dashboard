@@ -25,7 +25,7 @@ export function Relationships({ a }: { a: Account }) {
           // Round 48c (judges): "in place" only when the sponsor was reached in 90 days.
           const sp = contacts.find((c) => c.role === 'Exec sponsor')
           if (!cov.hasSponsor) return <Pill tone="warning">No exec sponsor</Pill>
-          if (sp && (sp.lastTouchDays === null || sp.lastTouchDays > 90)) return <Pill tone="warning">Exec sponsor named, no touch in {sp.lastTouchDays === null ? '180' : sp.lastTouchDays} days</Pill>
+          if (sp && (sp.lastTouchDays === null || sp.lastTouchDays > 90)) return <Pill tone="warning">Exec sponsor named, {sp.lastTouchDays === null ? (-a.closeDay < 180 ? 'no touch since signing' : 'no touch in 180 days') : `no touch in ${sp.lastTouchDays} days`}</Pill>
           return <Pill tone="good">Exec sponsor engaged</Pill>
         })()}
         {a.championLeftDay !== null && <Pill tone="warning">Champion changed {fmtRelDays(a.championLeftDay)}</Pill>}

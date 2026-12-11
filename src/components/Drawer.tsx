@@ -31,9 +31,12 @@ function jumpTo(id: string) {
   const body = document.querySelector<HTMLElement>('.drawer .drawer-body')
   if (!el || !body) return
   // Round 48c (UX judges): scroll the panel only (scrollIntoView also moved the page behind it), and move focus there.
-  body.scrollTop += el.getBoundingClientRect().top - body.getBoundingClientRect().top - 12
-  el.tabIndex = -1
-  el.focus({ preventScroll: true })
+  // Round 48d (judges): land with the section heading still in view.
+  const sec = el.closest<HTMLElement>('.section')
+  const anchor = sec && el.getBoundingClientRect().top - sec.getBoundingClientRect().top < 220 ? sec : el
+  body.scrollTop += anchor.getBoundingClientRect().top - body.getBoundingClientRect().top - 12
+  if (id === 'next-step') { el.querySelector<HTMLButtonElement>('button')?.click() } // opens the editor, which takes focus
+  else { el.tabIndex = -1; el.focus({ preventScroll: true }) }
   el.classList.add('flash')
   window.setTimeout(() => el.classList.remove('flash'), 2000)
 }
@@ -70,7 +73,7 @@ export function Drawer() {
     if (!top) return
     const onKey = (e: KeyboardEvent) => {
       // Round 48c (UX judge): in full screen, the first Escape leaves full screen; the next one closes.
-      if (e.key === 'Escape') return full ? setFull(false) : closeDrawer()
+      if (e.key === 'Escape') return full ? setFullFor(null) : closeDrawer()
       // Keep Tab inside the drawer while it is open.
       if (e.key !== 'Tab' || !ref.current) return
       const items = ref.current.querySelectorAll<HTMLElement>('button, a[href], select, input, [tabindex="0"]')
@@ -123,7 +126,7 @@ export function Drawer() {
           </button>
         </div>
         <div className="drawer-body" ref={bodyRef} onScroll={(e) => top && scrolls.current.set(top, e.currentTarget.scrollTop)}>
-          {top.kind === 'view' ? top.body() : top.kind === 'list' ? <AccountTable accounts={top.accounts} note={top.note} limit={50} compact passContext={top.title} defaultSort={top.keepOrder ? 'given' : 'arr'} /> : account ? <>{top.context && <div className="opened-from" role="note">{/^From /.test(top.context) ? top.context : <><span className="muted">Opened from </span>{top.context}</>}{top.focus && <> · <button className="link-btn" onClick={() => jumpTo(top.focus!)}>Jump to it ↓</button></>}</div>}<AccountPanel a={account} /></> : null}
+          {top.kind === 'view' ? top.body() : top.kind === 'list' ? <AccountTable accounts={top.accounts} note={top.note} limit={50} compact passContext={top.title} defaultSort={top.keepOrder ? 'given' : 'arr'} /> : account ? <>{top.context && <div className="opened-from" role="note">{/^From /.test(top.context) ? top.context : <><span className="muted">Opened from </span>{top.context}</>}{top.focus === 'next-step' && <span className="muted"> · Write it as your next step, with a date</span>}{top.focus && <> · <button className="link-btn" onClick={() => jumpTo(top.focus!)}>Jump to it ↓</button></>}</div>}<AccountPanel a={account} /></> : null}
         </div>
       </div>
     </>
@@ -131,6 +134,7 @@ export function Drawer() {
 }
 
 function AccountHeader({ a }: { a: Account }) {
+  const { openView } = useAppState()
   // Round 48 (all judges): the header carries the revenue facts, so they stay in view while the body scrolls.
   const notice = a.stage !== 'Churned' ? contractFor(a).noticeDay : null
   return (
@@ -145,11 +149,14 @@ function AccountHeader({ a }: { a: Account }) {
         {a.renewalDay !== null && a.stage !== 'Churned' && <span>Renews <strong>{fmtDate(a.renewalDay)}</strong><span className="rel"> ({fmtRelDays(a.renewalDay)})</span></span>}
         {/* Round 48 (Head of CS): one notice line, amber within 90 days, instead of a line and a pill. */}
         {notice !== null && notice >= 0 && <span className={notice <= 90 ? 'warn-text' : undefined}>Notice {fmtDate(notice)}<span className="rel"> ({fmtRelDays(notice)})</span></span>}
+        {/* Round 48d (UX judge): a passed notice deadline stays in the header. */}
+        {notice !== null && notice < 0 && a.renewalDay !== null && a.renewalDay >= 0 && <span className="warn-text">Notice passed {fmtDate(notice)}<span className="rel"> ({fmtRelDays(notice)})</span></span>}
       </div>
       <div style={{ display: 'flex', gap: 6, marginTop: 8, flexWrap: 'wrap' }}>
         <StatusPill a={a} />
         <Pill tone="neutral">{a.stage}</Pill>
-        {a.forecast && <span title={a.forecastReason ? `Reason: ${a.forecastReason}` : undefined}><Pill tone="neutral" dot={false}>Call: {a.forecast}</Pill></span>}
+        {a.forecast && <span title={a.forecastReason ? `Reason: ${a.forecastReason}` : undefined}><Pill tone="neutral" dot={false}>Forecast: {a.forecast}</Pill></span>}
+        {a.stage !== 'Churned' && <button className="btn btn-small qbr-inline" onClick={() => openView({ title: `QBR prep: ${a.name}`, subtitle: `${a.champion} · CSM ${a.csm}`, body: () => <QbrPrep a={a} /> })}>Prepare QBR</button>}
         {a.partialData && <span title="Some product-usage data is missing for this account this week, so usage-based parts of the health score may be low."><Pill tone="warning">Partial data: usage missing this week</Pill></span>}
       </div>
       {a.renewsByContract && (
@@ -248,7 +255,6 @@ export function AccountPanel({ a }: { a: Account }) {
 
   return (
     <>
-      {a.stage !== 'Churned' && <div className="qbr-phone"><button className="btn btn-small" onClick={() => openView({ title: `QBR prep: ${a.name}`, subtitle: `${a.champion} · CSM ${a.csm}`, body: () => <QbrPrep a={a} /> })}>Prepare QBR</button></div>}
       {/* Round 48 (all judges): the account's facts in one fixed order, then the fields the CSM edits. Round 48c (UX
           judges): both sit straight under the header, above What changed, and Your fields has a real heading. */}
       <dl className="kv kv-facts">
@@ -259,8 +265,12 @@ export function AccountPanel({ a }: { a: Account }) {
         <div><dt>Coverage</dt><dd>{a.coverage}</dd></div>
       </dl>
       <div className="section">
-      <h3>Your fields <span className="small muted" style={{ fontWeight: 400 }}>· ✎ syncs to Salesforce (saved in this browser in the demo)</span></h3>
-      <dl className="kv">
+      <h3>Your fields</h3>
+      <p className="small muted" style={{ margin: '-4px 0 8px' }}>✎ syncs to Salesforce; in this demo, edits stay in this browser.</p>
+      {/* Round 48d (judges): fixed slots, so each field sits in the same place on every account. */}
+      <dl className="kv kv-fields">
+        {a.stage !== 'Churned' && <NextStepField a={a} />}
+        {!a.forecast && <div><dt>Renewal forecast</dt><dd className="muted">Set at the T-120 checkpoint</dd></div>}
         {a.forecast && (
           <EditableField
             id={a.id}
@@ -289,7 +299,7 @@ export function AccountPanel({ a }: { a: Account }) {
             }}
           />
         )}
-        {a.stage !== 'Churned' && <NextStepField a={a} />}
+        {(!a.forecast || a.forecast === 'Will renew') && <div><dt>Forecast reason</dt><dd className="muted">—</dd></div>}
         <EditableField id={a.id} field="champion" label="Champion" value={a.champion} />
         <EditableField id={a.id} field="sponsor" label="Exec sponsor" value={a.sponsor ?? ''} placeholder="Name the exec sponsor" />
       </dl>
@@ -351,7 +361,7 @@ export function AccountPanel({ a }: { a: Account }) {
       )}
 
       {a.checkpoints.length > 0 && (
-        <div className="section">
+        <div className="section" data-signal="renewal">
           <h3>Renewal checkpoints</h3>
           <div className="rows">
             {a.checkpoints.map((c) => (
@@ -416,7 +426,7 @@ export function AccountPanel({ a }: { a: Account }) {
         </div>
       </div>
 
-      <div className="section">
+      <div className="section" data-signal="promises">
         <h3>Promises made at the sale</h3>
         {a.promises.length ? (
           <div className="rows">

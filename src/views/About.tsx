@@ -11,7 +11,7 @@ import { Card, SimpleTable } from '../components/ui.tsx'
 const STATS = [
   {
     value: '101% / 91%',
-    text: 'Median net and gross revenue retention for private B2B SaaS. The Renewals tab compares against these.',
+    text: 'Median net and gross revenue retention for private B2B SaaS. The Retention tab compares against these.',
     source: 'SaaS Capital, 2025 B2B SaaS Retention Benchmarks',
     kind: 'Benchmark survey',
     url: 'https://www.saas-capital.com/blog-posts/what-is-a-good-retention-rate-for-a-private-saas-company/',
@@ -48,7 +48,7 @@ const BUILD: { n: number; name: string; what: string; tab: TabId }[] = [
   { n: 2, name: 'Transparent health score', what: 'Six weighted parts, always shown, back-tested', tab: 'health' },
   { n: 3, name: 'Risk signals with owners and deadlines', what: '11 rules, each with an owner, deadline and action', tab: 'signals' },
   { n: 4, name: 'Champion-change detection', what: 'Champion or sponsor left raises a 24-hour signal', tab: 'signals' },
-  { n: 5, name: 'Structured handoffs', what: 'Required items for both handoffs, measured against outcomes', tab: 'handoff' },
+  { n: 5, name: 'Structured handoffs', what: 'Required items for the AE → CSM handoff, measured against outcomes', tab: 'handoff' },
   { n: 6, name: 'Onboarding milestone tracker', what: 'Milestones, stall rules and on-time go-live', tab: 'handoff' },
   { n: 7, name: 'Renewal timeline', what: 'T-120, T-90, T-60 and T-30 checkpoints with a risk-adjusted forecast', tab: 'renewals' },
 ]
@@ -128,7 +128,7 @@ export function AboutView() {
           way. CSMs spend their week on admin instead of protecting accounts, and leadership can’t see which accounts are at risk, why, or whether anyone is acting.
         </p>
         <p className="lead">
-          This is the internal tool a RevOps or CS Ops lead would build to fix that: one view of every customer from signed contract to renewal, with both handoffs measured
+          This is the internal tool a RevOps or CS Ops lead would build to fix that: one view of every customer from signed contract to renewal, with the AE → CSM handoff measured
           and every risk turned into an owned, time-boxed action.
         </p>
       </Card>
@@ -150,8 +150,8 @@ export function AboutView() {
 
       <Card title="How to read it in a minute">
         <ul className="plain">
-          <li><strong>Pick a view at the top right.</strong> CS manager is the Head of CS reviewing every CSM’s book: Overview opens with five headline numbers (NRR, GRR, ARR at risk, time to value, pipeline) and every other page with at most four, then who needs help, then the detail. My book is one CSM’s to-do list.</li>
-          <li><strong>Three tabs.</strong> Overview; Onboarding (who is waiting on a handoff, stuck projects, promises owed); and Accounts, whose sub-tabs follow the account: All accounts, Health &amp; risk (health score or risk signals), Adoption (seat-based or usage-based), Renewals, Expansion, Feedback and Billing. Find an account opens any account from anywhere; Back steps through tabs and panels.</li>
+          <li><strong>Pick a view at the top right.</strong> CS manager is the Head of CS reviewing every CSM’s book: Overview opens with six headline numbers (active ARR, NRR, GRR, ARR at risk, time to value, pipeline) and every other page with at most four, then who needs help, then the detail. My book is one CSM’s to-do list.</li>
+          <li><strong>Three tabs.</strong> Overview; Onboarding (who is waiting on a handoff, stuck projects, promises owed); and Accounts, whose sub-tabs follow the account: All accounts, Health &amp; risk (health score or risk signals), Adoption (seat-based or usage-based), Retention, Expansion, Feedback and Billing. Find an account opens any account from anywhere; Back steps through tabs and panels.</li>
           <li><strong>It is the CSM’s home base and meant to be edited.</strong> In an account, fields marked ✎ change in place and write back to the named Salesforce field; “Prepare QBR” builds the review brief; checklists and playbook steps tick off. In this demo, edits are saved in your browser only.</li>
           <li><strong>Every number opens the accounts behind it</strong>, every chart has a Table button, and any account name opens its full record.</li>
           <li><strong>Filters apply to everything.</strong> Period sets the comparison window for the headline numbers.</li>
@@ -171,7 +171,7 @@ export function AboutView() {
         </div>
         <div className="grid grid-2" style={{ marginTop: 16 }}>
           <Idea title="Handoffs are checkpoints, not emails">
-            Both handoffs are forms with required items, a sender and an acceptance time. Completeness is measured, and tied to whether the customer is at risk 90 days after go-live.
+            The AE → CSM handoff is a form with required items, a sender and an acceptance time. Completeness is measured, and tied to whether the customer is at risk 90 days after go-live.
           </Idea>
           <Idea title="Every signal has an owner and a deadline">
             Eleven rules raise signals. Each names who acts, how fast, and which action to run, so “someone should look at this” becomes a task that can be overdue.
@@ -259,7 +259,7 @@ const TAB_NAME: Partial<Record<TabId, string>> = {
   health: 'Accounts › Health & risk',
   signals: 'Accounts › Health & risk › Risk signals',
   handoff: 'Onboarding',
-  renewals: 'Accounts › Renewals',
+  renewals: 'Accounts › Retention',
 }
 
 function FlowCol({ title, items, accent }: { title: string; items: string[]; accent?: boolean }) {

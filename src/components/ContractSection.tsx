@@ -9,7 +9,7 @@ export function ContractSection({ a }: { a: Account }) {
   const c = contractFor(a)
   const noticeSoon = c.noticeDay !== null && c.noticeDay >= 0 && c.noticeDay <= 60
   return (
-    <div className="section">
+    <div className="section" data-signal="contract">
       <h3>What they bought</h3>
       <div className="table-wrap">
         <table className="data">
@@ -22,7 +22,7 @@ export function ContractSection({ a }: { a: Account }) {
                 <td>{x.name}</td>
                 <td className="right num">{fmtMoney(x.amount)}</td>
                 <td className="small">
-                  {x.used === null ? '—' : x.used ? 'Yes' : <Pill tone="warning" dot={false}>Paid for, not used</Pill>}
+                  {x.used === null ? (x.name.startsWith('Platform license') ? `${a.activeSeats} of ${a.seats} seats` : '—') : x.used ? 'Yes' : <Pill tone="warning" dot={false}>Paid for, not used</Pill>}
                 </td>
               </tr>
             ))}

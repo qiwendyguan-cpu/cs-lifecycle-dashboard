@@ -2,6 +2,7 @@
 // With a date it becomes a task in the CSM's Today's work (the same store as "+ Add a task"), and Done there
 // clears it like any task. Saved in this browser; in production the text writes to Opportunity.NextStep.
 import { useState, useEffect, useRef } from 'react'
+import { contractFor } from '../data/contract.ts'
 import type { Account } from '../data/generate.ts'
 import { EDITS_KEY, SF_FIELD, type EditStore } from '../data/edits.ts'
 import type { CustomTask } from '../data/workQueue.ts'
@@ -42,7 +43,10 @@ export function NextStepField({ a }: { a: Account }) {
   const start = () => {
     setDraft(value)
     // Round 27 (front-line CSM judge): a new next step defaults to a week out, so it can't silently never come due.
-    setDue(task ? Math.max(0, Math.round(task.dueInDays - (Date.now() - task.createdAt) / DAY_MS)) : value ? -1 : 7)
+    // Round 48d (front-line CSM): never later than the day before the notice deadline.
+    const notice = contractFor(a).noticeDay
+    const week = notice !== null && notice >= 1 ? Math.min(7, notice - 1) : 7
+    setDue(task ? Math.max(0, Math.round(task.dueInDays - (Date.now() - task.createdAt) / DAY_MS)) : value ? -1 : week)
     setEditing(true)
   }
   const save = (e: React.FormEvent) => {
@@ -68,7 +72,7 @@ export function NextStepField({ a }: { a: Account }) {
   const dueDay = task ? Math.round(task.dueInDays - (Date.now() - task.createdAt) / DAY_MS) : null
 
   return (
-    <div className={`editable${editing ? ' editing' : ''}`}>
+    <div className={`editable next-step-slot${editing ? ' editing' : ''}`} data-signal="next-step">
       <dt><label htmlFor={inputId}>Next step</label></dt>
       <dd>
         {editing ? (
