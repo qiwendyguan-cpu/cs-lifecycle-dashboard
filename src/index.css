@@ -914,3 +914,4 @@ td.nowrap { white-space: nowrap; }
 .drawer-head > .opened-from { flex-basis: 100%; margin-top: 4px; }
 .drawer-head .drawer-qbr { order: 99; margin-left: auto; display: inline-flex; }
 .drawer .drawer-facts { font-size: 13px; gap: 2px 10px; }
+.drawer-head .drawer-qbr { gap: 0.3em; } /* 48g bug fix: "PrepareQBR" */

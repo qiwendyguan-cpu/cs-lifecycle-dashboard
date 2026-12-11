@@ -77,7 +77,7 @@ export function NextStepField({ a }: { a: Account }) {
       <dt><label htmlFor={inputId}>Next step</label></dt>
       <dd>
         {editing ? (
-          <form className="edit-form" onSubmit={save}>
+          <form className="edit-form" onSubmit={save} onKeyDown={(e) => { if (e.key === 'Escape') { e.stopPropagation(); setEditing(false) } }}>
             <input id={inputId} className="input" value={draft} placeholder="e.g. Send the renewal quote to the sponsor" onChange={(e) => setDraft(e.target.value)} onKeyDown={(e) => e.key === 'Escape' && (e.stopPropagation(), setEditing(false))} autoFocus />
             <select className="select" aria-label="Due" value={due} onChange={(e) => setDue(Number(e.target.value))}>
               {DUE.map((o) => <option key={o.days} value={o.days}>{o.label}</option>)}

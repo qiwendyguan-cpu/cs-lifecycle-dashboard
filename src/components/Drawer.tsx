@@ -35,7 +35,9 @@ function jumpTo(id: string) {
   const sec = el.closest<HTMLElement>('.section')
   const anchor = sec && el.getBoundingClientRect().top - sec.getBoundingClientRect().top < 220 ? sec : el
   body.scrollTop += anchor.getBoundingClientRect().top - body.getBoundingClientRect().top - 12
-  if (id === 'next-step') { el.querySelector<HTMLButtonElement>('button')?.click() } // opens the editor, which takes focus
+  // 48g bug fix: the first button in an open editor is Save, so clicking it saved an empty next step.
+  // Open the editor only if it is closed; if it is open, just focus its input.
+  if (id === 'next-step') { const input = el.querySelector<HTMLInputElement>('.edit-form input'); if (input) input.focus(); else el.querySelector<HTMLButtonElement>('button.edit-value')?.click() }
   else { el.tabIndex = -1; el.focus({ preventScroll: true }) }
   el.classList.add('flash')
   window.setTimeout(() => el.classList.remove('flash'), 2000)

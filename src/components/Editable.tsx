@@ -37,7 +37,7 @@ export function EditableField({ id, field, label, value, options, placeholder, b
       <dt><label htmlFor={inputId}>{label}</label></dt>
       <dd>
         {editing ? (
-          <form className="edit-form" onSubmit={(e) => { e.preventDefault(); save(draft.trim(), Date.now()) }}>
+          <form className="edit-form" onSubmit={(e) => { e.preventDefault(); save(draft.trim(), Date.now()) }} onKeyDown={(e) => { if (e.key === 'Escape') { e.stopPropagation(); setEditing(false) } }}>
             {options ? (
               <select id={inputId} className="select" value={draft} onChange={(e) => setDraft(e.target.value)} autoFocus>
                 {options.map((o) => <option key={o}>{o}</option>)}
