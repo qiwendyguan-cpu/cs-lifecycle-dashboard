@@ -145,20 +145,32 @@ export function StateProvider({ children }: { children: ReactNode }) {
   const depth = useRef(0)
   const pending = useRef<(() => void) | null>(null)
   const filtersRef = useRef(filters)
+  const tabRef = useRef(tab)
+  // Forward needs the panels that Back closed (2026-12-10, user: Forward did nothing after Back). Each panel
+  // entry carries a key (history.state.k) to the stack of panels it showed, kept here for the session.
+  const chains = useRef(new Map<string, DrawerView[]>())
+  const drawerRef = useRef<DrawerView[]>([])
+  const show = (next: DrawerView[]) => {
+    drawerRef.current = next
+    setDrawer(next)
+  }
   const openFromLink = (h: ReturnType<typeof readHash>) => {
     linkEntries(h)
     depth.current = 1
-    setDrawer([{ kind: 'account', id: h.account! }])
+    show([{ kind: 'account', id: h.account! }])
   }
   useEffect(() => {
     filtersRef.current = filters
   }, [filters])
   useEffect(() => {
+    tabRef.current = tab
+  }, [tab])
+  useEffect(() => {
     const d = window.history.state?.d as number | undefined
     if (initial.account && d && d > 0) {
       // Reload with an account panel open: show it again at the same history step.
       depth.current = d
-      setDrawer([{ kind: 'account', id: initial.account }])
+      show([{ kind: 'account', id: initial.account }])
     } else if (initial.account) openFromLink(initial)
     else if (d === undefined) window.history.replaceState({ d: 0 }, '', window.location.hash || '#/overview')
   }, [initial])
@@ -172,12 +184,21 @@ export function StateProvider({ children }: { children: ReactNode }) {
       // A typed or pasted address fires popstate (state null) and then hashchange. Handle it fully here: between
       // the two events the old page would otherwise rewrite the address back (the round 22 "bounce").
       if (e.state === null) return onHash()
-      const d = (e.state as { d?: number } | null)?.d ?? 0
+      const st = e.state as { d?: number; k?: string }
+      const d = st.d ?? 0
       depth.current = d
-      setDrawer((v) => v.slice(0, d))
-      const next = pending.current
+      // Back and Forward both land here: show the panels that entry showed. After a reload the stored stacks
+      // are gone; an account panel comes back from the address, anything else shows the page.
+      let next: DrawerView[] = []
+      if (d > 0) {
+        const chain = st.k ? chains.current.get(st.k) : undefined
+        const acct = new URLSearchParams(window.location.hash.split('?')[1] ?? '').get('account')
+        next = chain ?? (acct && ACCOUNT_BY_ID.has(acct) ? [{ kind: 'account', id: acct }] : [])
+      }
+      show(next)
+      const after = pending.current
       pending.current = null
-      next?.()
+      after?.()
     }
     const onHash = () => {
       const h = readHash()
@@ -192,7 +213,7 @@ export function StateProvider({ children }: { children: ReactNode }) {
         // history.back(), which would undo the navigation (UX and CS Ops judges, round 22).
         depth.current = 0
         pending.current = null
-        setDrawer([])
+        show([])
         window.history.replaceState({ d: 0 }, '', window.location.hash)
       }
     }
@@ -209,27 +230,38 @@ export function StateProvider({ children }: { children: ReactNode }) {
     if (n > 0) {
       pending.current = fn ?? null
       depth.current = 0
-      setDrawer([])
+      show([])
       window.history.go(-n)
     } else fn?.()
   }, [])
   const pushPanel = (v: DrawerView) => {
-    depth.current += 1
-    window.history.pushState({ d: depth.current }, '', window.location.hash)
-    setDrawer((d) => [...d, v])
+    const chain = [...drawerRef.current.slice(0, depth.current), v]
+    depth.current = chain.length
+    const k = `${Date.now().toString(36)}${Math.random().toString(36).slice(2, 7)}`
+    chains.current.set(k, chain)
+    window.history.pushState({ d: depth.current, k }, '', window.location.hash)
+    show(chain)
   }
 
   const setFilters = useCallback((patch: Partial<Filters>) => {
-    const apply = () =>
-      setFiltersState((f) => {
-        const next = { ...f, ...patch }
-        // My book shows only the Trends filter: it is always the signed-in CSM's whole book.
-        if (patch.persona === 'csm' && f.persona !== 'csm') Object.assign(next, { csm: patch.csm ?? DEFAULT_CSM, segment: 'All', region: 'All' })
-        if (next.persona === 'manager') next.csm = 'All'
-        if (next.persona === 'csm' && next.csm === 'All') next.csm = DEFAULT_CSM
-        if (patch.persona && patch.persona !== 'csm' && f.persona === 'csm') next.csm = 'All'
-        return next
-      })
+    const apply = () => {
+      const f = filtersRef.current
+      const next = { ...f, ...patch }
+      // My book shows only the Trends filter: it is always the signed-in CSM's whole book.
+      if (patch.persona === 'csm' && f.persona !== 'csm') Object.assign(next, { csm: patch.csm ?? DEFAULT_CSM, segment: 'All', region: 'All' })
+      if (next.persona === 'manager') next.csm = 'All'
+      if (next.persona === 'csm' && next.csm === 'All') next.csm = DEFAULT_CSM
+      if (patch.persona && patch.persona !== 'csm' && f.persona === 'csm') next.csm = 'All'
+      // Switching CS manager ↔ My book is a page change: its own Back step (2026-12-10, user). Other filters
+      // rewrite the current entry.
+      if (next.persona !== f.persona) {
+        const h = hashFor(tabRef.current, next)
+        if (window.location.hash !== h) window.history.pushState({ d: 0 }, '', h)
+        window.scrollTo({ top: 0 })
+      }
+      filtersRef.current = next
+      setFiltersState(next)
+    }
     if (patch.persona) closeThen(apply) // the open panel belonged to the old view
     else apply()
   }, [closeThen])
@@ -237,6 +269,7 @@ export function StateProvider({ children }: { children: ReactNode }) {
     closeThen(() => {
       const next = hashFor(t, filtersRef.current)
       if (window.location.hash !== next) window.history.pushState({ d: 0 }, '', next)
+      tabRef.current = t
       setTabState(t)
       setNotFound(null)
       window.scrollTo({ top: 0 })
@@ -274,7 +307,7 @@ export function StateProvider({ children }: { children: ReactNode }) {
     openList: (v) => pushPanel({ kind: 'list', ...v }),
     openAccount: (id, context) => pushPanel({ kind: 'account', id, context }),
     openView: (v) => pushPanel({ kind: 'view', ...v }),
-    back: () => (depth.current > 0 ? window.history.back() : setDrawer([])),
+    back: () => (depth.current > 0 ? window.history.back() : show([])),
     closeDrawer: () => closeThen(),
     notFound,
   }
