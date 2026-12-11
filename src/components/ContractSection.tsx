@@ -41,6 +41,8 @@ export function ContractSection({ a }: { a: Account }) {
               </tr>
             ))}
           </tbody>
+          {/* 48j (CS Ops): lines are rounded, so the total is stated, and it is the header ARR. */}
+          <tfoot><tr><th scope="row">Total ARR</th><td className="right num"><strong>{fmtMoney(a.arr)}</strong></td><td /></tr></tfoot>
         </table>
       </div>
       <dl className="kv" style={{ marginTop: 10 }}>

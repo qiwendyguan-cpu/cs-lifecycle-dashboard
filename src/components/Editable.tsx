@@ -15,6 +15,9 @@ export function EditableField({ id, field, label, value, options, placeholder, b
   const editBtn = useRef<HTMLButtonElement>(null)
   const wasEditing = useRef(false)
   useEffect(() => { if (wasEditing.current && !editing) editBtn.current?.focus(); wasEditing.current = editing }, [editing])
+  // 48j (CS Ops): the name is selected on open, so typing replaces it instead of appending.
+  const textInput = useRef<HTMLInputElement>(null)
+  useEffect(() => { if (editing) textInput.current?.select() }, [editing])
   const [draft, setDraft] = useState(value)
   const edited = binding ? binding.edited : store[id]?.[field] !== undefined
   const save = (v: string, now: number) => {
@@ -43,7 +46,7 @@ export function EditableField({ id, field, label, value, options, placeholder, b
                 {options.map((o) => <option key={o}>{o}</option>)}
               </select>
             ) : (
-              <input id={inputId} className="input" value={draft} placeholder={placeholder} onChange={(e) => setDraft(e.target.value)} onKeyDown={(e) => e.key === 'Escape' && (e.stopPropagation(), setEditing(false))} autoFocus />
+              <input id={inputId} className="input" value={draft} placeholder={placeholder} onChange={(e) => setDraft(e.target.value)} onKeyDown={(e) => e.key === 'Escape' && (e.stopPropagation(), setEditing(false))} ref={textInput} autoFocus />
             )}
             <button className="btn btn-primary" type="submit">Save</button>
             <button className="btn" type="button" onClick={() => setEditing(false)}>Cancel</button>

@@ -14,8 +14,10 @@ export const TOUCHES_KEY = 'touches'
 export type Touches = Record<string, number>
 type Filter = 'All' | ActivityGroup
 
-export function RecentChanges({ a, signals, addOn }: { a: Account; signals: Signal[]; addOn?: string }) {
-  const changes = [...(addOn ? [{ text: addOn, tone: 'neutral' as const }] : []), ...recentChanges(a, signals)]
+export function RecentChanges({ a, signals, notes = [] }: { a: Account; signals: Signal[]; notes?: string[] }) {
+  // 48j (Head of CS): most urgent first; notes after the changes that need action.
+  const rank = (t: string) => (t === 'critical' ? 0 : t === 'warning' ? 1 : t === 'good' ? 3 : 2)
+  const changes = [...recentChanges(a, signals), ...notes.map((text) => ({ text, tone: 'neutral' as const }))].sort((x, y) => rank(x.tone) - rank(y.tone))
   return (
     <div className="section">
       <h3>What changed in the last 30 days</h3>

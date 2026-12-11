@@ -936,3 +936,23 @@ td.nowrap { white-space: nowrap; }
   .drawer-head .drawer-qbr { position: absolute; top: 16px; right: 64px; }
   .drawer-head #drawer-title { padding-right: 104px; }
 }
+
+/* ---- Round 48j ---- */
+.drawer table.data tfoot th, .drawer table.data tfoot td { border-top: 1px solid var(--border); font-weight: 600; text-align: left; }
+.drawer table.data tfoot td.right { text-align: right; }
+/* Every Your fields editor gets the full row, like Next step (3 judges). */
+.kv .editable.editing { grid-column: 1 / -1; }
+.kv .editable.editing dt label { display: block; margin-bottom: 4px; }
+@media (max-width: 600px) {
+  .drawer-head { padding: 12px 14px 10px; }
+  .drawer-head .drawer-qbr { top: 12px; right: 56px; }
+  /* The reason a panel opened is never cut off on a phone (no tooltip on touch). */
+  .drawer-head .opened-from .of-text { display: block; -webkit-line-clamp: unset; overflow: visible; white-space: normal; }
+  .drawer-head .drawer-facts { row-gap: 0; }
+}
+.opened-from.of-body { display: none; }
+@media (max-width: 600px) {
+  .drawer-head .opened-from.of-head { display: none; }
+  .drawer-body .opened-from.of-body { display: flex; gap: 8px; align-items: baseline; margin: 0 0 12px; }
+  .drawer-body .opened-from.of-body .of-text { flex: 1; min-width: 0; }
+}

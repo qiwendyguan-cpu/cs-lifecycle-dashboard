@@ -7,7 +7,7 @@ import { responsesFor, type NpsBand } from './voc.ts'
 
 const NPS_SENTIMENT: Record<NpsBand, Sentiment> = { Promoter: 'Positive', Passive: 'Neutral', Detractor: 'Negative' }
 
-export type ContactRole = 'Champion' | 'Exec sponsor' | 'Admin' | 'Power user'
+export type ContactRole = 'Champion' | 'Exec sponsor' | 'Admin' | 'Power user' | 'Contact'
 export type Sentiment = 'Positive' | 'Neutral' | 'Negative' | 'Unknown'
 
 export interface Contact {
@@ -49,6 +49,7 @@ const TITLES: Record<ContactRole, string[]> = {
   'Exec sponsor': ['VP Operations', 'Chief Operating Officer', 'VP Revenue', 'CFO'],
   Admin: ['Systems Administrator', 'Business Systems Manager', 'IT Lead'],
   'Power user': ['Team Lead', 'Operations Analyst', 'Program Manager', 'Senior Analyst'],
+  Contact: ['Contact'],
 }
 export const TARGET_CONTACTS = { Enterprise: 4, 'Mid-Market': 3, SMB: 2 } as const
 
@@ -98,7 +99,7 @@ export function contactsFor(edited: Account): Contact[] {
     if (cur) {
       // Still a contact; the role they left is named, and a second role they hold stays.
       const left = [cur.role, ...(cur.also ?? [])].filter((x) => x !== role)
-      cur.role = left[0] ?? 'Power user'
+      cur.role = left[0] ?? 'Contact' // 48j (CS Ops): no invented role for someone who left one
       cur.also = left.length > 1 ? left.slice(1) : undefined
       cur.former = role === 'Champion' ? 'champion' : 'exec sponsor'
     }
@@ -116,7 +117,7 @@ export function contactsFor(edited: Account): Contact[] {
   }
   moveRole('Champion', edited.champion)
   moveRole('Exec sponsor', edited.sponsor || undefined)
-  const ORDER: ContactRole[] = ['Champion', 'Exec sponsor', 'Admin', 'Power user']
+  const ORDER: ContactRole[] = ['Champion', 'Exec sponsor', 'Admin', 'Power user', 'Contact']
   return out.map((c, i) => ({ c, i })).sort((x, y) => ORDER.indexOf(x.c.role) - ORDER.indexOf(y.c.role) || x.i - y.i).map((x) => x.c)
 }
 
