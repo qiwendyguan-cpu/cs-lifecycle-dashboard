@@ -22,8 +22,8 @@ export function Relationships({ a }: { a: Account }) {
           {cov.engaged} {cov.engaged === 1 ? 'contact' : 'contacts'} engaged in 90 days (target {cov.target})
         </Pill>
         <Pill tone={cov.hasSponsor ? 'good' : 'warning'}>{cov.hasSponsor ? 'Exec sponsor in place' : 'No exec sponsor'}</Pill>
-        {a.championLeftDay !== null && <Pill tone="critical">Champion changed {fmtRelDays(a.championLeftDay)}</Pill>}
-        {cov.gaps.includes('Champion unhappy') && <Pill tone="critical">Champion unhappy</Pill>}
+        {a.championLeftDay !== null && <Pill tone="warning">Champion changed {fmtRelDays(a.championLeftDay)}</Pill>}
+        {cov.gaps.includes('Champion unhappy') && <Pill tone="warning">Champion unhappy</Pill>}
       </div>
 
       <div className="table-wrap">
@@ -49,7 +49,7 @@ export function Relationships({ a }: { a: Account }) {
 
       <p className="small muted" style={{ marginTop: 8 }}>
         {trend.length === 1 ? <>Sentiment score: {trend[0]} (first quarter as a customer)</> : <>Sentiment score by quarter: {trend.join(' → ')}
-        {Math.abs(change) >= 5 ? <> ({change < 0 ? <span className="danger-text">down {-change}</span> : `up ${change}`} {span})</> : ' (steady)'}</>}
+        {Math.abs(change) >= 5 ? <> ({change < 0 ? <span className="warn-text">down {-change}</span> : `up ${change}`} {span})</> : ' (steady)'}</>}
       </p>
     </div>
   )

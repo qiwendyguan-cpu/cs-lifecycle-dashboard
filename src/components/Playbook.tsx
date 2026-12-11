@@ -96,13 +96,18 @@ export function SignalPlaybook({ s, a }: { s: Signal; a: Account }) {
     })
 
   return (
-    <div className="play">
+    <div className="play" data-signal={s.id}>
       <div className="row">
         <div className="row-main">
           <div className="row-title">{s.type}</div>
           <div className="row-meta">Playbook: {s.action.toLowerCase()} · {done} of {total} steps done</div>
         </div>
-        {outcome ? <Pill tone={outcome === 'Lost' ? 'critical' : 'good'}>{outcome}</Pill> : <Pill tone={d.tone}>{d.text}</Pill>}
+        {outcome ? <Pill tone={outcome === 'Lost' ? 'warning' : 'good'}>{outcome}</Pill> : (() => {
+          // Round 48 (UX judge): "2d left" sat over a step marked late. A late step speaks first.
+          const lateStep = PLAYBOOKS[s.type].map((p, i) => ({ i, due: plays[s.id]?.due?.[i] ?? s.createdDay + p.hours / 24 })).find((x) => !steps[x.i] && x.due < 0)
+          if (lateStep && d.tone !== 'warning') { const n = Math.max(1, Math.round(-lateStep.due)); return <Pill tone="warning">Step {lateStep.i + 1} overdue {n} {n === 1 ? 'day' : 'days'}</Pill> }
+          return <Pill tone={d.tone}>{d.text}</Pill>
+        })()}
       </div>
       {s.type === 'Detractor' && <DetractorComment a={a} />}
       <button className="link-btn" onClick={() => setOpen((o) => !o)} aria-expanded={open}>

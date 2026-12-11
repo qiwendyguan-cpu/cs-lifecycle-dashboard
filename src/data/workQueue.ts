@@ -44,7 +44,7 @@ export function buildWorkQueue(book: Account[], signals: Signal[], csmName: stri
     // Onboarding and Overview.
     const closeOut = s.type === 'Promise overdue' && acct.promises.some((p) => p.status === 'Overdue') && acct.promises.every((p) => p.status !== 'Overdue' || p.dueDay < -365)
     // Round 39 (front-line CSM judge): a year-old close-out ranks below live risk signals.
-    items.push({ id: `sig:${s.id}`, accountId: s.accountId, kind: 'Risk signal', title: closeOut ? 'Promise over a year late: close it out' : s.type, why, dueDay: s.dueDay, urgency: closeOut ? Math.min(urgency, 55) : urgency })
+    items.push({ id: `sig:${s.id}`, accountId: s.accountId, kind: 'Risk signal', title: closeOut ? 'Close out: a promise over a year late' : s.type, why, dueDay: s.dueDay, urgency: closeOut ? Math.min(urgency, 55) : urgency })
   }
 
   // 2026-12-10: onboarding work comes from the nine-step flow (src/data/onboarding.ts), one item per open step.
@@ -147,7 +147,7 @@ export function buildWorkQueue(book: Account[], signals: Signal[], csmName: stri
         id: `promise:${a.id}`, accountId: a.id, kind: 'Promise',
         title: live.length
           ? (live.length === 1 ? `Deliver or close out: ${oldest.text}` : `Deliver or close out ${live.length} promises from the sale`)
-          : `Close out with the customer: ${late.length === 1 ? oldest.text : `${late.length} promises`} (over a year old)`,
+          : `Close out: ${late.length === 1 ? oldest.text : `${late.length} promises`} (over a year late)`,
         why: live.length
           ? `Promised at the sale, due ${-oldest.dueDay} days ago${renewsSoon ? ` · renews in ${plural(a.renewalDay!, 'day')}` : ''}`
           : `Due ${fmtYear(oldest.dueDay)}; confirm it is no longer wanted, or deliver it${renewsSoon ? ` before the renewal in ${plural(a.renewalDay!, 'day')}` : ''}`,

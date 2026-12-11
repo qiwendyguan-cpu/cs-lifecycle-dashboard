@@ -486,6 +486,7 @@ Each step:
 | 37 | U2–U5, C11 | Round 25: focus ring, overdue split, empty states, notice reason inline, clamped cells, page error boundary | Round 24 judges (§3x) | 95 (usability 81 vs control 83, within noise) | Kept |
 | 38 | C3, U3, U6 | Round 26: save plans visible, NPS on detractor rows, labelled counts, 90% bands, weighted drop label; split pill reverted in 26b | Round 25 judges (§3y) | 91.5 (usability 77 vs control 83) | Kept with fixes in round 27 (user) |
 | 39 | C3, C11 | Round 27: queue ranked by shown item, inline reasons, cleanup of bugs and data realism | User request (§3z) | Not judged | Kept |
+| 40 | C1, C11, U2–U5 | Round 48 (user request: focus on the account panel): ARR, renewal and notice deadline in the panel header; Prepare QBR in the header; key facts in a fixed order, then the CSM's editable fields; call-prep section order (what changed, risk signals, health, checkpoints, activity, relationships, success plan, contract, journey); opened from a work item it says why and scrolls to the signal; red only for At risk; inline editors span the row and return focus; 17px section headings; onboarding "behind plan" wording; one close-out wording | Judges before the fixes: CS Ops 84.25, usability 70.8 and 79.2 (average 75), front-line CSM not yet (4/5) | not re-judged | Kept |
 
 ## Sources
 

@@ -1,7 +1,7 @@
 // Next step with an optional due date (round 22, front-line CSM judge: "free text, no date, creates no task").
 // With a date it becomes a task in the CSM's Today's work (the same store as "+ Add a task"), and Done there
 // clears it like any task. Saved in this browser; in production the text writes to Opportunity.NextStep.
-import { useState } from 'react'
+import { useState, useEffect, useRef } from 'react'
 import type { Account } from '../data/generate.ts'
 import { EDITS_KEY, SF_FIELD, type EditStore } from '../data/edits.ts'
 import type { CustomTask } from '../data/workQueue.ts'
@@ -31,6 +31,10 @@ export function NextStepField({ a }: { a: Account }) {
   const edited = store[a.id]?.nextStep !== undefined
   const at = store[a.id]?.at?.nextStep
   const [editing, setEditing] = useState(false)
+  // Round 48 (judges): after Save, Cancel or Escape, focus returns to the field, not the page.
+  const editBtn = useRef<HTMLButtonElement>(null)
+  const wasEditing = useRef(false)
+  useEffect(() => { if (wasEditing.current && !editing) editBtn.current?.focus(); wasEditing.current = editing }, [editing])
   const [draft, setDraft] = useState(value)
   const [due, setDue] = useState(-1)
   const inputId = `edit-${a.id}-nextStep`
@@ -64,7 +68,7 @@ export function NextStepField({ a }: { a: Account }) {
   const dueDay = task ? Math.round(task.dueInDays - (Date.now() - task.createdAt) / DAY_MS) : null
 
   return (
-    <div className="editable">
+    <div className={`editable${editing ? ' editing' : ''}`}>
       <dt><label htmlFor={inputId}>Next step</label></dt>
       <dd>
         {editing ? (
@@ -73,11 +77,11 @@ export function NextStepField({ a }: { a: Account }) {
             <select className="select" aria-label="Due" value={due} onChange={(e) => setDue(Number(e.target.value))}>
               {DUE.map((o) => <option key={o.days} value={o.days}>{o.label}</option>)}
             </select>
-            <button className="btn" type="submit">Save</button>
-            <button className="link-btn" type="button" onClick={() => setEditing(false)}>Cancel</button>
+            <button className="btn btn-primary" type="submit">Save</button>
+            <button className="btn" type="button" onClick={() => setEditing(false)}>Cancel</button>
           </form>
         ) : (
-          <button className="edit-value" title={`Edit · saved in this browser; in production it writes back to Salesforce ${SF_FIELD.nextStep}`} onClick={start} aria-label={`Edit next step: ${value || (edited ? 'cleared' : 'empty')}`}>
+          <button ref={editBtn} className="edit-value" title={`Edit · saved in this browser; in production it writes back to Salesforce ${SF_FIELD.nextStep}`} onClick={start} aria-label={`Edit next step: ${value || (edited ? 'cleared' : 'empty')}`}>
             <span>{value || <span className="muted">{edited ? 'Cleared' : 'Add a next step and a due date'}</span>}</span>
             <span className="edit-pencil" aria-hidden="true">✎</span>
           </button>

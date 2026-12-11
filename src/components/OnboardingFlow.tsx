@@ -83,11 +83,12 @@ function currentText(r: OnboardingRecord) {
   const c = r.current
   if (!c) return 'All steps done'
   const n = r.steps.indexOf(c) + 1
-  const late = c.status === 'Late' || c.status === 'Behind'
+  const late = c.status === 'Late' || (c.status === 'Behind' && r.overdueTasks.length > 0)
+  const behind = c.status === 'Behind' && !late
   if (c.key === 'map') {
     // Usability judge, round 46: "Step 9 of 9" read as finished. Step 9 runs until go-live: say how far it is.
     const tasks = r.map.flatMap((m) => m.tasks)
-    return `Step 9 of 9: action plan, ${tasks.filter((t) => t.status === 'Done').length} of ${plural(tasks.length, 'customer task')} done${late ? ', late' : ''}`
+    return `Step 9 of 9: action plan, ${tasks.filter((t) => t.status === 'Done').length} of ${plural(tasks.length, 'customer task')} done${late ? ', late' : behind ? ', behind plan' : ''}`
   }
   return `Step ${n} of 9: ${STEP_LABEL[c.key]}${late ? ', late' : ''}`
 }
@@ -477,7 +478,7 @@ function ActionPlan({ r, mine }: { r: OnboardingRecord; mine: Mine }) {
   const at = (d: number) => (shift ? businessDay(d + shift) : d)
   const aside = r.mapOnTrack === null
     ? <Pill tone="neutral">{start !== undefined ? `Starts at kickoff, ${shortDate(start)}` : 'Starts at kickoff (not booked yet)'}</Pill>
-    : r.mapOnTrack ? <Pill tone="good">On track</Pill> : <Pill tone="warning">{r.overdueTasks.length ? `${plural(r.overdueTasks.length, 'task')} late` : (r.slip ? `Late: ${r.slip.text}` : 'Late: go-live trending past plan')}</Pill>
+    : r.mapOnTrack ? <Pill tone="good">On track</Pill> : <Pill tone="warning">{r.overdueTasks.length ? `${plural(r.overdueTasks.length, 'task')} late` : (r.slip ? r.slip.text : 'Behind plan: go-live trending late')}</Pill>
   return (
     <Section title="Mutual action plan" aside={aside}>
       <div className="small muted">

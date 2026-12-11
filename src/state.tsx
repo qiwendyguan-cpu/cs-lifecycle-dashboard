@@ -103,7 +103,7 @@ function replaceHash(tab: TabId, f: Filters, account: string | null) {
 
 export type DrawerView =
   | { kind: 'list'; title: string; subtitle?: string; accounts: Account[]; note?: (a: Account) => ReactNode; keepOrder?: boolean /* show in the order given, not by ARR */ }
-  | { kind: 'account'; id: string; context?: string /* why it was opened, e.g. the invoice row it came from */ }
+  | { kind: 'account'; id: string; context?: string /* why it was opened, e.g. the invoice row it came from */; focus?: string /* a signal id to scroll to */ }
   /** Any other panel (a handoff, QBR prep, a feature request): its own step in Back history. */
   | { kind: 'view'; title: string; subtitle?: string; wide?: boolean; body: () => ReactNode }
 
@@ -118,7 +118,7 @@ interface Ctx {
   signals: Signal[]
   drawer: DrawerView[]
   openList: (v: Omit<Extract<DrawerView, { kind: 'list' }>, 'kind'>) => void
-  openAccount: (id: string, context?: string) => void
+  openAccount: (id: string, context?: string, focus?: string) => void
   openView: (v: Omit<Extract<DrawerView, { kind: 'view' }>, 'kind'>) => void
   back: () => void
   closeDrawer: () => void
@@ -305,7 +305,7 @@ export function StateProvider({ children }: { children: ReactNode }) {
     signals,
     drawer,
     openList: (v) => pushPanel({ kind: 'list', ...v }),
-    openAccount: (id, context) => pushPanel({ kind: 'account', id, context }),
+    openAccount: (id, context, focus) => pushPanel({ kind: 'account', id, context, focus }),
     openView: (v) => pushPanel({ kind: 'view', ...v }),
     back: () => (depth.current > 0 ? window.history.back() : show([])),
     closeDrawer: () => closeThen(),

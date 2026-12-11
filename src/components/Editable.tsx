@@ -1,6 +1,6 @@
 // Edit a field in place. Each editable field names the Salesforce field it writes back to;
 // read-only fields name their source instead. Saved in this browser in the demo.
-import { useState } from 'react'
+import { useState, useEffect, useRef } from 'react'
 import { SF_FIELD, EDITS_KEY, READ_ONLY_SOURCE, type EditKey, type EditStore } from '../data/edits.ts'
 import { useLocalState } from '../localState.ts'
 
@@ -11,6 +11,10 @@ export function EditableField({ id, field, label, value, options, placeholder, b
 }) {
   const [store, setStore] = useLocalState<EditStore>(EDITS_KEY, {})
   const [editing, setEditing] = useState(false)
+  // Round 48 (judges): after Save, Cancel or Escape, focus returns to the field, not the page.
+  const editBtn = useRef<HTMLButtonElement>(null)
+  const wasEditing = useRef(false)
+  useEffect(() => { if (wasEditing.current && !editing) editBtn.current?.focus(); wasEditing.current = editing }, [editing])
   const [draft, setDraft] = useState(value)
   const edited = binding ? binding.edited : store[id]?.[field] !== undefined
   const save = (v: string, now: number) => {
@@ -29,7 +33,7 @@ export function EditableField({ id, field, label, value, options, placeholder, b
         })
   const inputId = `edit-${id}-${field}`
   return (
-    <div className="editable">
+    <div className={`editable${editing ? ' editing' : ''}`}>
       <dt><label htmlFor={inputId}>{label}</label></dt>
       <dd>
         {editing ? (
@@ -41,11 +45,11 @@ export function EditableField({ id, field, label, value, options, placeholder, b
             ) : (
               <input id={inputId} className="input" value={draft} placeholder={placeholder} onChange={(e) => setDraft(e.target.value)} onKeyDown={(e) => e.key === 'Escape' && (e.stopPropagation(), setEditing(false))} autoFocus />
             )}
-            <button className="btn" type="submit">Save</button>
-            <button className="link-btn" type="button" onClick={() => setEditing(false)}>Cancel</button>
+            <button className="btn btn-primary" type="submit">Save</button>
+            <button className="btn" type="button" onClick={() => setEditing(false)}>Cancel</button>
           </form>
         ) : (
-          <button className="edit-value" title={`Edit · saved in this browser; in production it writes back to Salesforce ${SF_FIELD[field]}`} onClick={() => { setDraft(value); setEditing(true) }} aria-label={`Edit ${label}: ${value || 'empty'}`}>
+          <button ref={editBtn} className="edit-value" title={`Edit · saved in this browser; in production it writes back to Salesforce ${SF_FIELD[field]}`} onClick={() => { setDraft(value); setEditing(true) }} aria-label={`Edit ${label}: ${value || 'empty'}`}>
             <span>{value || <span className="muted">{placeholder ?? 'Add'}</span>}</span>
             <span className="edit-pencil" aria-hidden="true">✎</span>
           </button>

@@ -465,7 +465,8 @@ function recordFor(a: Account, all: Account[], expansion: boolean): OnboardingRe
   // Round 47 (both judges): say why it is late, with the milestone the manager's projects table names.
   const slipMs = slipping ? a.onboarding.milestones.find((m) => m.status !== 'Done') : undefined
   const slipDue = slipMs ? a.closeDay + slipMs.plannedDay : null
-  const slipText = slipMs ? `${slipMs.name} behind plan (due ${shortDate(slipDue!)})` : null
+  // Round 48 (UX judge): not "late" before the date; the manager table's word for this is Slipping.
+  const slipText = slipMs ? `Behind plan: ${slipMs.name.toLowerCase()} (due ${shortDate(slipDue!)})` : null
   if (slipping && kickoff !== null) lateReasons.push(slipText ?? 'Go-live trending past the planned date')
   if (overdueTasks.length) lateReasons.push(`${overdueTasks.length} customer ${overdueTasks.length === 1 ? 'task' : 'tasks'} late`)
   const plannedGoLive = a.closeDay + a.onboarding.plannedGoLiveDay

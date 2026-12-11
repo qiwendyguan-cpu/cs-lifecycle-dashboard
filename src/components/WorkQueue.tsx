@@ -66,7 +66,7 @@ function AddTask({ csmName, onAdd }: { csmName?: string; onAdd: (t: CustomTask) 
 }
 
 /** A promise over a year late: the job is to close it out (the Close-out pill), so no red overdue age (round 45). */
-const isCloseOut = (i: TeamItem) => i.title.startsWith('Close out with') || i.title.startsWith('Promise over a year late')
+const isCloseOut = (i: TeamItem) => i.title.startsWith('Close out')
 function dueText(i: TeamItem): { text: string; overdue: boolean } | null {
   if (i.dueDay === null) return null
   if (isCloseOut(i)) return { text: 'Over a year late', overdue: false }
@@ -132,11 +132,11 @@ export function useWorkItems(csmName?: string) {
     .map((i) => {
       const s = i.kind === 'Risk signal' ? signalById.get(i.id.slice(4)) : undefined
       // Round 41 (usability judge): one kind label for close-outs, signal or promise.
-      if (!s) return i.title.startsWith('Close out with') ? { ...i, pill: 'Close-out', tone: 'neutral' as const } : { ...i, pill: i.kind, tone: KIND_TONE[i.kind] }
+      if (!s) return i.title.startsWith('Close out') ? { ...i, pill: 'Close-out', tone: 'neutral' as const } : { ...i, pill: i.kind, tone: KIND_TONE[i.kind] }
       const p = playProgress(s, plays)
       const owner = s.owner === ACCOUNT_BY_ID.get(s.accountId)?.csm ? '' : ` · owner ${s.owner}, you follow up`
       // Round 38: a promise signal that is only a close-out keeps the close-out wording built in the queue.
-      const closeOut = i.title.startsWith('Promise over a year late')
+      const closeOut = i.title.startsWith('Close out: a promise')
       return { ...i, pill: closeOut ? 'Close-out' : s.type, tone: closeOut ? 'neutral' as const : SIGNAL_TONE[s.type], title: closeOut ? i.title : s.action, why: `Playbook ${p.done} of ${p.total} steps done${owner}`, stepsDone: p.done, stepsTotal: p.total }
     })
   const isCleared = (i: TeamItem) => {
@@ -312,7 +312,7 @@ export function WorkQueue({ csmName }: { csmName?: string }) {
             reason, with the detail (NPS comment, playbook progress, priority maths) behind "Why here?". Due and
             actions sit on the right. */}
         <div className="queue-body">
-          <button className="queue-main" onClick={() => openAccount(a.id)} aria-label={`${i.title}, ${a.name}. Open the account.`}>
+          <button className="queue-main" onClick={() => openAccount(a.id, `From ${team ? 'Most urgent this week' : "Today's work"}: ${i.title}${due ? ` · ${due.text}` : ''}`, i.kind === 'Risk signal' ? i.id.slice(4) : undefined)} aria-label={`${i.title}, ${a.name}. Open the account.`}>
             <span className="queue-line">
               <span className="acct-name">{a.name}</span>
               <span className="queue-title">{i.title}</span>

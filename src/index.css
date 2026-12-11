@@ -827,3 +827,30 @@ td.nowrap { white-space: nowrap; }
 
 /* round 47 (usability judge): in a column the tiles' flex-basis 0 collapsed them to 20px on phones */
 @media (max-width: 600px) { .onb-rollup-tiles .tile { flex: none; } }
+
+/* ---- Round 48: account panel (all judges) ---- */
+.drawer-facts { display: flex; flex-wrap: wrap; gap: 4px 14px; margin-top: 6px; font-size: 14px; color: var(--text-2); }
+.drawer-facts strong { color: var(--text); font-weight: 600; }
+.drawer-qbr { align-self: flex-start; white-space: nowrap; }
+.drawer .section h3, .drawer .section > h3 { font-size: 17px; font-weight: 600; color: var(--text); }
+.drawer .drawer-body > .section { border-top: 1px solid var(--border); padding-top: 18px; margin-top: 6px; }
+.kv-facts dd { font-size: 15px; font-weight: 600; }
+.kv-facts dd .edit-meta, .kv-facts dd .small { font-weight: 400; }
+.kv-group-label { font-size: 12px; color: var(--text-2); margin: 4px 0 -4px; }
+.kv .editable.editing { grid-column: 1 / -1; }
+.kv .editable.editing .input { flex: 1 1 260px; min-width: 0; }
+.edit-value { justify-content: flex-start; gap: 4px; }
+.play.flash { outline: 2px solid var(--accent, var(--series-1)); outline-offset: 3px; border-radius: 8px; transition: outline-color 0.4s; }
+.drawer-full .drawer-body { max-width: 1120px; margin: 0 auto; width: 100%; }
+.drawer-full .kv { grid-template-columns: repeat(auto-fill, minmax(180px, 1fr)); }
+@media (max-width: 600px) { .drawer-qbr { padding: 4px 8px; font-size: 12px; } .drawer-facts { font-size: 13px; } }
+
+/* Round 48 (UX judge): no other tab uses all-caps sub-labels */
+.flow-title { text-transform: none; letter-spacing: 0; font-size: 14px; font-weight: 600; color: var(--text); }
+.btn-small { padding: 4px 10px; font-size: 13px; }
+/* Round 48: a shorter panel header on phones (it took 265px): the segment line and the notice date (its pill stays
+   when it is within 90 days) give way to the content. */
+@media (max-width: 600px) {
+  .drawer-head .card-sub, .drawer-facts .drawer-notice { display: none; }
+  .drawer-facts { margin-top: 2px; }
+}
