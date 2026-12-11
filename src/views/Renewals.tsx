@@ -55,7 +55,7 @@ export function RenewalsView() {
     const start = calDate(i)
     const month = start.toLocaleString('en-US', { month: 'short', year: 'numeric' })
     // Round 31 (front-line judge): calendar months read as "Dec", not "Dec 1".
-    return { month, xs, accounts: xs.length, label: `${start.toLocaleString('en-US', { month: 'short' })} · ${plural(xs.length, 'acct')}`, 'At risk': sumBand('At risk'), Watch: sumBand('Watch'), Healthy: sumBand('Healthy') }
+    return { month, xs, accounts: xs.length, label: start.toLocaleString('en-US', { month: 'short' }), riskAdj: xs.reduce((s, a) => s + a.arr * (a.forecast ? M.FORECAST_WEIGHT[a.forecast] : 1), 0), largest: [...xs].sort((p, q) => q.arr - p.arr)[0], notices: xs.filter((a) => { const n = M.noticeDayOf(a); return n !== null && n >= 0 }).length, 'At risk': sumBand('At risk'), Watch: sumBand('Watch'), Healthy: sumBand('Healthy') }
   })
   const [band, setBand] = useState<Band | null>(null)
   const shownBands = band ? BANDS.filter((b) => b.key === band) : BANDS
@@ -64,7 +64,6 @@ export function RenewalsView() {
       title: `Renewing in ${r.month}${b ? `: ${b}` : ''}`,
       subtitle: 'Largest ARR first',
       accounts: r.xs.filter((a) => !b || bandHere(a) === b).sort((x, y) => y.arr - x.arr),
-      note: (a) => `${bandHere(a)}${a.forecast ? ` · call: ${forecastLabel(a)}` : ''} · ${fmtRelDays(a.renewalDay!)}`,
     })
   const toWork = M.activeAccounts(accounts).filter((a) => M.renewalToWork(a))
   // Round 33 (front-line judge: $853K vs $714K): in My book the risk-adjusted base is the same renewals-to-work list.
@@ -88,7 +87,7 @@ export function RenewalsView() {
       <Card
         title="Renewals by month"
         sub={`ARR up for renewal in the next 120 days by calendar month and health: At risk (under 50), Watch (50–69), Healthy (70+). Click a colour in a bar to see just those accounts; use the chips to show one band.${laterToWork.length ? ` ${plural(laterToWork.length, 'renewal')} to work (${fmtMoney(M.totalArr(laterToWork))}) renew later and are here for the notice deadline only, so they are not in the chart.` : ''}`}
-        table={{ head: ['Month', 'Accounts', ...BANDS.map((b) => b.key)], rows: byMonth.map((r) => [r.month, r.accounts, ...BANDS.map((b) => fmtMoney(r[b.key]))]) }}
+        table={{ head: ['Month', 'Total', 'Accounts', ...BANDS.map((b) => b.key), 'Risk-adjusted', 'Largest renewal'], rows: byMonth.map((r) => [r.month, fmtMoney(r['At risk'] + r.Watch + r.Healthy), r.accounts, ...BANDS.map((b) => fmtMoney(r[b.key])), fmtMoney(r.riskAdj), r.largest ? `${r.largest.name} (${fmtMoney(r.largest.arr)})` : '—']) }}
       >
         <div role="group" aria-label="Show one health band" style={{ display: 'flex', flexWrap: 'wrap', gap: 8, marginBottom: 8 }}>
           <button type="button" className="chip" aria-pressed={band === null} onClick={() => setBand(null)}>All bands</button>
@@ -104,8 +103,10 @@ export function RenewalsView() {
           legend={false}
           series={shownBands.map((b) => ({ key: b.key, label: b.key, color: b.color }))}
           format={fmtMoney}
+          totals
           onBarClick={(row, key) => listBand(byMonth.find((r) => r.label === row.label)!, (key as Band | undefined) ?? band)}
         />
+        {/* 2026-12-11 (user): no tiles under the chart; the per-month detail is in the Table view. */}
       </Card>
   )
   return (
@@ -175,7 +176,8 @@ export function RenewalsView() {
         {filters.persona === 'csm' && <CheckpointCard />}
       </div>
 
-      <ForecastCallCard />
+      {/* 2026-12-11 (user): "Your renewal forecast" removed from My book; the manager keeps Renewal forecast by CSM. */}
+      {!mine && <ForecastCallCard />}
 
       {filters.persona === 'csm' && monthCard}
 

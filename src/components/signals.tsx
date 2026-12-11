@@ -11,7 +11,7 @@ export const SIGNAL_TONE: Record<SignalType, Tone> = {
   'Late payment': 'serious',
   'Usage drop': 'serious',
   'Seat reduction': 'serious',
-  'Promise overdue': 'serious',
+  'CTA': 'serious',
   Detractor: 'warning',
   'Handoff incomplete': 'warning',
   'Renewal checkpoint missed': 'warning',

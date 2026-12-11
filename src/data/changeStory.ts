@@ -155,3 +155,48 @@ export function ttvStory(accounts: Account[], periodDays: number): string[] {
   }
   return out
 }
+
+/** Average health score (Risk summary, 2026-12-11, user: "follow the tile on Overview"). Each active account's part of
+ *  the change in the average from week `wk` to now; the parts add up to the change. */
+function healthParts(live: Account[], wk: number): Part[] {
+  const n = live.length || 1
+  return live.map((a) => ({ a, pts: (a.health - a.healthWeekly[wk]) / n })).filter((p) => p.pts !== 0)
+}
+
+/** The tile's pop-up list: accounts by their share of the change, biggest in its direction first. */
+export function healthMovers(live: Account[], wk: number, sinceText: string) {
+  const parts = healthParts(live, wk)
+  const total = parts.reduce((s, p) => s + p.pts, 0)
+  const sorted = parts.filter((p) => Math.abs(p.pts) >= 0.005).sort((x, y) => (total < 0 ? x.pts - y.pts : y.pts - x.pts))
+  return {
+    accounts: sorted.map((p) => p.a),
+    subtitle: `${sorted.length} accounts whose score moved ${sinceText}, biggest share of the ${total < 0 ? 'drop' : 'rise'} first`,
+    note: (a: Account) => { const d = a.health - a.healthWeekly[wk]; return `${d > 0 ? '+' : '−'}${Math.abs(d)} (${a.healthWeekly[wk]} → ${a.health})` },
+  }
+}
+
+/** Numbers first: the change, one account or broad, how many moved and crossed under 50, what drove it, where it sits. */
+export function healthStory(live: Account[], wk: number, sinceText: string, drivers: { label: string; pts: number }[]): string[] {
+  const parts = healthParts(live, wk)
+  const total = parts.reduce((s, p) => s + p.pts, 0)
+  const n = live.length || 1
+  const then = live.reduce((s, a) => s + a.healthWeekly[wk], 0) / n, now = live.reduce((s, a) => s + a.health, 0) / n
+  const down = total < 0
+  if (Math.abs(total) < 0.05) return [`Average health held at ${Math.round(now)} ${sinceText}.`]
+  const out = [`Average health ${down ? 'fell' : 'rose'} ${pts(total)} ${sinceText} (${then.toFixed(1)} → ${now.toFixed(1)}).`]
+  const same = parts.filter((p) => Math.sign(p.pts) === Math.sign(total)).sort((x, y) => Math.abs(y.pts) - Math.abs(x.pts))
+  const top10 = same.slice(0, 10).reduce((s, p) => s + p.pts, 0)
+  const share = Math.abs(same[0].pts / total)
+  out.push(share >= 0.5
+    ? `It is mostly one account: ${same[0].a.name} explains ${Math.round(share * 100)}%.`
+    : `It's a broad trend, not one account: the top account (${shortName(same[0].a)}) explains ${Math.round(share * 100)}%, the top 10 ${Math.round(Math.min(1, Math.abs(top10 / total)) * 100)}%.`)
+  const fell = live.filter((a) => a.health - a.healthWeekly[wk] <= -5).length, rose = live.filter((a) => a.health - a.healthWeekly[wk] >= 5).length
+  const crossed = live.filter((a) => a.health < 50 && a.healthWeekly[wk] >= 50).length, recovered = live.filter((a) => a.health >= 50 && a.healthWeekly[wk] < 50).length
+  out.push(`${fell} accounts fell 5+ points and ${rose} rose 5+; ${plural(crossed, 'account')} crossed under 50${recovered ? ` and ${recovered} climbed back over` : ''}.`)
+  const d = drivers.filter((x) => Math.sign(x.pts) === Math.sign(total)).sort((x, y) => Math.abs(y.pts) - Math.abs(x.pts))
+  const dTot = d.reduce((s, x) => s + x.pts, 0)
+  if (d.length && Math.abs(dTot) >= 0.05) out.push(`In the last 4 weeks, most of the ${down ? 'drop' : 'rise'} came from ${d[0].label.toLowerCase()} (${Math.round(Math.abs(d[0].pts / dTot) * 100)}%)${d[1] ? ` and ${d[1].label.toLowerCase()} (${Math.round(Math.abs(d[1].pts / dTot) * 100)}%)` : ''}.`)
+  const where = whereItSits(parts, total, down ? { change: 'drop', holding: 'holding' } : { change: 'rise', holding: 'flat' })
+  if (where) out.push(where)
+  return out
+}

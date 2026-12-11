@@ -3,14 +3,17 @@
 import { HEALTH_PART_LABELS, SEGMENT_WEIGHTS, healthBand, type Account, type HealthParts } from '../data/generate.ts'
 import * as M from '../data/metrics.ts'
 import * as D from '../data/drill.ts'
+import { useState } from 'react'
 import { useAppState } from '../state.tsx'
 import { fmtMoney, fmtPct, plural } from '../format.ts'
-import { Card, Delta, MiniBar, Pill, Tile } from '../components/ui.tsx'
+import { Card, Delta, MiniBar, Pill, Segmented, Tile } from '../components/ui.tsx'
 import { HealthTrendChart, Legend, TrendLine } from '../components/charts.tsx'
 import { AccountTable } from '../components/AccountTable.tsx'
 import { npsByQuarter, responsesFor } from '../data/voc.ts'
 import { PlanCoverageCard } from '../components/SuccessPlan.tsx'
 import { whyHealthMoved } from '../data/healthWhy.ts'
+import { healthMovers, healthStory } from '../data/changeStory.ts'
+import { WEEK_LABELS } from '../data/generate.ts'
 
 const SEGMENTS = ['Enterprise', 'Mid-Market', 'Commercial'] as const
 
@@ -29,13 +32,34 @@ const moveNote = (a: Account) => {
   return `${d > 0 ? '+' : '−'}${Math.abs(d)} (${a.healthWeekly[8]}→${a.health})${top ? `, most from ${HEALTH_PART_LABELS[top.part].toLowerCase()} (${top.effect > 0 ? '+' : '−'}${pts} pts)` : ''}`
 }
 
-export function HealthView() {
+/** `manager`: the Health part of the manager's Risk summary (2026-12-11, user, after the CS Ops and Head of CS
+ *  review): tiles, the trend, the top 5 drops. Gains and success plans stay in My book; NPS is on Feedback; the model
+ *  cards sit in the page's one More analysis fold (RiskSummary). */
+export function HealthView({ manager = false }: { manager?: boolean }) {
   const { accounts, openList, filters } = useAppState()
   const live = M.activeAccounts(accounts)
-  const trend = M.healthTrend(accounts)
+  const fullTrend = M.healthTrend(accounts)
+  // Manager (2026-12-11, user): 1, 3, 6 or 12 months. The weekly score goes back 12 weeks for now, so 6 and 12 months
+  // show all of it and say so (the user will add the longer history later).
+  type Span = '1' | '3' | '6' | '12'
+  const [span, setSpan] = useState<Span>('3')
+  const spanWeeks = { '1': 4, '3': 12, '6': 26, '12': 52 }[span]
+  const trend = manager ? fullTrend.slice(-(Math.min(spanWeeks, fullTrend.length - 1) + 1)) : fullTrend
+  const short = spanWeeks > fullTrend.length - 1
+  const spanText = span === '1' ? 'Last month' : `Last ${span} months`
+  const [t0, t1] = [trend[0], trend[trend.length - 1]]
   const avg = Math.round(M.ratio(M.sum(live.map((a) => a.health)), live.length))
   const wk = 12 - M.weeksBack(filters.period) // the weekly reading the Period control points back to
   const avgThen = Math.round(M.ratio(M.sum(live.map((a) => a.healthWeekly[wk])), live.length))
+  const exactNow = M.ratio(M.sum(live.map((a) => a.health)), live.length)
+  const exactThen = M.ratio(M.sum(live.map((a) => a.healthWeekly[wk])), live.length)
+  const sinceText = M.weeksBack(filters.period) * 7 >= filters.period - 7 ? `over ${filters.period} days` : `since ${WEEK_LABELS[wk]} (12 weeks, the earliest weekly score)`
+  // The parts behind the last 4 weeks' change, in points of the average (whyHealthMoved splits each account's change).
+  const drivers = () => {
+    const by = new Map<string, number>()
+    for (const a of live) for (const m of whyHealthMoved(a)) by.set(HEALTH_PART_LABELS[m.part], (by.get(HEALTH_PART_LABELS[m.part]) ?? 0) + m.effect / (live.length || 1))
+    return [...by].map(([label, pts]) => ({ label, pts }))
+  }
   const healthy = live.filter((a) => healthBand(a.health) === 'Healthy')
   const atRisk = live.filter((a) => healthBand(a.health) === 'Poor')
   const newlyRed = live.filter((a) => healthBand(a.health) === 'Poor' && healthBand(a.healthWeekly[8]) !== 'Poor')
@@ -47,11 +71,13 @@ export function HealthView() {
   const trendCard = (
     <Card
       title="Health over time"
-      sub="Active accounts in each health band, weekly"
+      sub={manager ? `${short ? `Since ${t0.week}` : spanText}: At risk ${t0.Poor} → ${t1.Poor}, Watch ${t0.Watch} → ${t1.Watch}, Healthy ${t0.Healthy} → ${t1.Healthy} accounts. ${short ? `The weekly score only goes back to ${t0.week} so far, so ${spanText.toLowerCase()} shows from then. ` : ''}Active accounts in each health band, weekly.` : 'Active accounts in each health band, weekly'}
+      actions={manager ? <Segmented<Span> label="Time span" value={span} onChange={setSpan} options={[{ value: '1', label: '1 month' }, { value: '3', label: '3 months' }, { value: '6', label: '6 months' }, { value: '12', label: '12 months' }]} /> : undefined}
       table={{ head: ['Week', 'Healthy', 'Watch', 'At risk'], rows: trend.map((t) => [t.week, t.Healthy, t.Watch, t.Poor]) }}
     >
       <HealthTrendChart data={trend} />
-      <ScoreCheck />
+      {/* The one-line back-test repeats the Back-test card's first row (both judges): manager view drops it. */}
+      {!manager && <ScoreCheck />}
       {partial.length > 0 && (
         <div className="small muted">
           {plural(partial.length, 'account')} scored with a missing data source:{' '}
@@ -68,10 +94,15 @@ export function HealthView() {
     </Card>
   )
 
-  return (
-    <div className="stack">
+  const tiles = (
       <div className="tiles">
-        <Tile label="Average health" value={avg} foot={<Delta value={avg - avgThen} suffix={M.weeklyTrendSuffix(filters.period)} />} onClick={() => openList(D.healthList(accounts))} />
+        {manager ? (
+          // 2026-12-11 (user): like the Overview tiles, the pop-up opens with what moved the number, then the accounts
+          // behind it, biggest share first. The change is unrounded so the tile and the story agree.
+          <Tile label="Average health score" value={avg} foot={<Delta value={exactNow - exactThen} suffix={M.weeklyTrendSuffix(filters.period)} />} onClick={() => openList({ title: 'Average health score', ...healthMovers(live, wk, sinceText), keepOrder: true, story: { title: `What moved average health, ${sinceText}`, lines: healthStory(live, wk, sinceText, drivers()) } })} />
+        ) : (
+          <Tile label="Average health" value={avg} foot={<Delta value={avg - avgThen} suffix={M.weeklyTrendSuffix(filters.period)} />} onClick={() => openList(D.healthList(accounts))} />
+        )}
         <Tile
           label="Healthy (70+), share of ARR"
           value={fmtPct(M.ratio(M.totalArr(healthy), M.totalArr(live)))}
@@ -91,6 +122,21 @@ export function HealthView() {
           onClick={() => openList({ title: 'Newly at risk (health under 50)', subtitle: 'Were 50 or above 4 weeks ago, under 50 now', accounts: newlyRed, note: moveNote })}
         />
       </div>
+  )
+
+  if (manager) return (
+    <div className="stack">
+      {tiles}
+      {trendCard}
+      <Card title="Biggest drops" sub={`${plural(drops.length, 'account')} down ${M.HEALTH_DROP}+ points in 4 weeks, largest ARR first. The same rule as Health drops in the work list.`}>
+        <AccountTable accounts={drops} defaultSort="arr" limit={5} compact showRenewal={false} noteLabel="4-week change" note={moveNote} />
+      </Card>
+    </div>
+  )
+
+  return (
+    <div className="stack">
+      {tiles}
 
       {/* Accounts to act on first, then the trend (round 2 panel). */}
       {/* Round 28 (UX judges): side by side, names wrapped onto 2–3 lines; drops and gains now stack full width. */}
@@ -123,7 +169,7 @@ export function HealthView() {
   )
 }
 
-function PartsCard() {
+export function PartsCard() {
   const { accounts, openList } = useAppState()
   const parts = M.healthPartSummary(accounts)
   const live = M.activeAccounts(accounts)
@@ -168,7 +214,7 @@ function PartsCard() {
   }
 }
 
-function BacktestCard() {
+export function BacktestCard() {
   const { accounts } = useAppState()
   const bt = M.healthBacktest(accounts)
   const bands = M.healthBandBacktest(accounts)

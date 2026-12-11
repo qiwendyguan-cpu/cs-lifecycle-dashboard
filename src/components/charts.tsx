@@ -114,14 +114,15 @@ export function RetentionChart({ data, benchmarks, height = 240 }: { data: { mon
 /** Stacked bars over categories; series carry their own colors and labels. */
 type Row = Record<string, string | number>
 export function StackedBars({
-  data, x, series, format, height = 240, onBarClick, legend = true,
-}: { data: Row[]; x: string; series: { key: string; label: string; color: string }[]; format: (v: number) => string; height?: number; onBarClick?: (row: Row, seriesKey?: string) => void; legend?: boolean }) {
+  data, x, series, format, height = 240, onBarClick, legend = true, totals = false,
+}: { data: Row[]; x: string; series: { key: string; label: string; color: string }[]; format: (v: number) => string; height?: number; onBarClick?: (row: Row, seriesKey?: string) => void; legend?: boolean; totals?: boolean /* the stack's total above each bar */ }) {
+  const total = (r: Row) => series.reduce((t, s) => t + Number(r[s.key] ?? 0), 0)
   return (
     <>
       {legend && <Legend items={series.map((s) => ({ label: s.label, color: s.color }))} />}
       <div style={{ height }} role="img" aria-label={stackedLabel(data, x, series, format)}>
         <ResponsiveContainer width="100%" height="100%">
-          <BarChart accessibilityLayer={false} data={data} margin={{ top: 4, right: 4, bottom: 0, left: 0 }} barCategoryGap="28%">
+          <BarChart accessibilityLayer={false} data={totals ? data.map((r) => ({ ...r, __total: total(r) })) : data} margin={{ top: totals ? 22 : 4, right: 4, bottom: 0, left: 0 }} barCategoryGap="28%">
             <CartesianGrid vertical={false} stroke="var(--grid)" />
             <XAxis dataKey={x} {...axisProps} />
             <YAxis {...axisProps} axisLine={false} tickFormatter={(v) => format(Number(v))} width={56} />
@@ -139,7 +140,9 @@ export function StackedBars({
                 isAnimationActive={false}
                 cursor={onBarClick ? 'pointer' : undefined}
                 onClick={onBarClick ? (d: { payload?: Row }) => d.payload && onBarClick(d.payload, s.key) : undefined}
-              />
+              >
+                {totals && i === series.length - 1 && <LabelList dataKey="__total" position="top" formatter={(v: unknown) => (Number(v) > 0 ? format(Number(v)) : '')} style={{ fill: 'var(--text-1)', fontSize: 13, fontWeight: 600 }} />}
+              </Bar>
             ))}
           </BarChart>
         </ResponsiveContainer>
