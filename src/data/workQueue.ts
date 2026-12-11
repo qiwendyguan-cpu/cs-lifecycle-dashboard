@@ -250,7 +250,7 @@ export function rankReason(_dueDay: number | null, a: Account, medArr: number): 
 }
 
 /** Days without CSM contact before a check-in is due, by coverage model. */
-export const touchLimitFor = (coverage: Csm['coverage']) => (coverage === 'Pooled' ? 60 : 30)
+export const touchLimitFor = (coverage: Csm['coverage']) => (coverage === 'Scaled' ? 60 : 30)
 
 export type TeamItem = WorkItem & { owner: string; assignedFrom: string | null }
 

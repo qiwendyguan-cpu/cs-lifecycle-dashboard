@@ -296,7 +296,7 @@ export function expansionPipeline(accts: Account[]) {
 }
 
 // ---------- team ----------
-export const BOOK_BENCHMARK = { 'High-touch': 22, 'Mid-touch': 49, Pooled: 144 } as const
+export const BOOK_BENCHMARK = { 'High-touch': 22, 'Mid-touch': 49, Scaled: 144 } as const
 export function csmBooks(accts: Account[], signals: Signal[]) {
   return CSMS.map((c) => {
     const book = activeAccounts(accts).filter((a) => a.csm === c.name)

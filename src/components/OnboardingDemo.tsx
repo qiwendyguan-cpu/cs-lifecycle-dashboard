@@ -132,7 +132,7 @@ type Done = Partial<Record<StepKey | 'review', { at: Date; day: number }>>
 function segmentFor(arr: number, employees: number): Segment {
   if (arr >= 100_000 || employees >= 1000) return 'Enterprise'
   if (arr >= 25_000 || employees >= 200) return 'Mid-Market'
-  return 'SMB'
+  return 'Commercial'
 }
 
 function built(d: Deal) {

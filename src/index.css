@@ -956,3 +956,24 @@ td.nowrap { white-space: nowrap; }
   .drawer-body .opened-from.of-body { display: flex; gap: 8px; align-items: baseline; margin: 0 0 12px; }
   .drawer-body .opened-from.of-body .of-text { flex: 1; min-width: 0; }
 }
+
+/* Round 49 (user): every tile says what is behind its number. The conclusion leads in the text colour, the support
+   follows in grey, then the few accounts that make up most of it. Tiles in a row stay the same height. */
+.tiles { grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); align-items: stretch; }
+.tile { gap: 4px; }
+.tile-foot { margin-top: 0; }
+.tile-takeaway { font-size: 13px; line-height: 1.45; color: var(--text-2); margin-top: 6px; }
+.tile-lead { color: var(--text); font-weight: 600; }
+.tile-drivers { display: flex; flex-direction: column; gap: 2px; margin-top: 8px; padding-top: 8px; border-top: 1px solid var(--border); font-size: 12px; color: var(--text-2); }
+.tile-drivers-head { font-size: 11px; text-transform: uppercase; letter-spacing: 0.04em; color: var(--text-3, var(--text-2)); }
+.tile-driver { display: flex; justify-content: space-between; gap: 8px; }
+.tile-driver-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
+.tile-driver .num { flex: none; color: var(--text); }
+.tile-more { margin-top: auto; padding-top: 8px; }
+@media (max-width: 600px) {
+  .tiles { grid-template-columns: 1fr; }
+  .tiles > .tile:last-child:nth-child(odd) { grid-column: auto; }
+  .tile-takeaway { font-size: 13px; }
+}
+.tile-driver { align-items: baseline; }
+.tile-driver-name { white-space: normal; overflow: visible; }

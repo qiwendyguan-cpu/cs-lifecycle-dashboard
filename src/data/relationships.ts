@@ -51,7 +51,7 @@ const TITLES: Record<ContactRole, string[]> = {
   'Power user': ['Team Lead', 'Operations Analyst', 'Program Manager', 'Senior Analyst'],
   Contact: ['Contact'],
 }
-export const TARGET_CONTACTS = { Enterprise: 4, 'Mid-Market': 3, SMB: 2 } as const
+export const TARGET_CONTACTS = { Enterprise: 4, 'Mid-Market': 3, Commercial: 2 } as const
 
 const band = (score: number): Sentiment => (score >= 68 ? 'Positive' : score >= 45 ? 'Neutral' : 'Negative')
 

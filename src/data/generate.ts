@@ -6,9 +6,9 @@ import { readLocal } from '../localState.ts'
 // day offsets from AS_OF (negative = past), and AS_OF rolls to the first of the current
 // month, so the data never looks stale (SPEC §3).
 
-export type Segment = 'Enterprise' | 'Mid-Market' | 'SMB'
+export type Segment = 'Enterprise' | 'Mid-Market' | 'Commercial'
 export type Region = 'North America' | 'EMEA' | 'APAC'
-export type Coverage = 'High-touch' | 'Mid-touch' | 'Pooled'
+export type Coverage = 'High-touch' | 'Mid-touch' | 'Scaled'
 export type Stage = 'Contract signed' | 'Onboarding' | 'Adopting' | 'Mature' | 'Renewal window' | 'Churned'
 export type HealthBand = 'Healthy' | 'Watch' | 'Poor'
 // 2026-12-10 (user): one renewal forecast, the CSM's call, in three categories. The at-risk band is health only.
@@ -35,7 +35,7 @@ export const CSMS: Csm[] = [
   { name: 'Tom Becker', segment: 'Mid-Market', coverage: 'Mid-touch', responsiveness: 0.74 },
   { name: 'Aisha Okafor', segment: 'Mid-Market', coverage: 'Mid-touch', responsiveness: 0.88 },
   { name: 'Daniel Kim', segment: 'Mid-Market', coverage: 'Mid-touch', responsiveness: 0.8 },
-  { name: 'Sofia Rossi', segment: 'SMB', coverage: 'Pooled', responsiveness: 0.66 },
+  { name: 'Sofia Rossi', segment: 'Commercial', coverage: 'Scaled', responsiveness: 0.66 },
 ]
 
 export interface Sender {
@@ -125,8 +125,8 @@ export const SEGMENT_WEIGHTS: Record<Segment, Record<keyof HealthParts, number>>
   // Enterprise renewals are decided by people: a lost champion or no sponsor matters more than a usage dip.
   Enterprise: { usage: 0.25, stakeholders: 0.25, support: 0.15, commercial: 0.15, sentiment: 0.1, promises: 0.1 },
   'Mid-Market': HEALTH_WEIGHTS,
-  // Pooled SMB accounts have little human contact, so usage is the best early signal.
-  SMB: { usage: 0.4, stakeholders: 0.1, support: 0.15, commercial: 0.15, sentiment: 0.1, promises: 0.1 },
+  // Scaled Commercial accounts have little human contact, so usage is the best early signal.
+  Commercial: { usage: 0.4, stakeholders: 0.1, support: 0.15, commercial: 0.15, sentiment: 0.1, promises: 0.1 },
 }
 /** Before go-live, usage is still ramping and says little; whether onboarding keeps its promises says more. */
 export const ONBOARDING_SHIFT = 0.1
@@ -355,7 +355,7 @@ interface SegmentConfig {
 const SEGMENTS: Record<Segment, SegmentConfig> = {
   Enterprise: { n: 32, arr: [100_000, 290_000], pricePerSeat: 540, planDays: [80, 105], integrationStallDay: 30, terms: [12, 24, 36], baseChurn: 0.025 },
   'Mid-Market': { n: 108, arr: [26_000, 95_000], pricePerSeat: 480, planDays: [50, 70], integrationStallDay: 14, terms: [12], baseChurn: 0.05 },
-  SMB: { n: 162, arr: [7_000, 24_000], pricePerSeat: 420, planDays: [25, 35], integrationStallDay: 14, terms: [12], baseChurn: 0.09 },
+  Commercial: { n: 162, arr: [7_000, 24_000], pricePerSeat: 420, planDays: [25, 35], integrationStallDay: 14, terms: [12], baseChurn: 0.09 },
 }
 
 // ---------- Builders ----------
@@ -609,7 +609,7 @@ function generate(): { accounts: Account[]; signals: Signal[] } {
         weekly[w] = Math.max(0, Math.round(weekly[w + 1] * step))
       }
       const features = FEATURES.map((_, fi) => {
-        const base = [0.97, 0.84, 0.7, 0.62, 0.45, 0.32, segment === 'SMB' ? 0.18 : 0.66, segment === 'Enterprise' ? 0.58 : 0.24][fi]
+        const base = [0.97, 0.84, 0.7, 0.62, 0.45, 0.32, segment === 'Commercial' ? 0.18 : 0.66, segment === 'Enterprise' ? 0.58 : 0.24][fi]
         return live && !churned && chance(clamp(base + 0.14 * qEff, 0.03, 0.99))
       })
 
@@ -710,7 +710,7 @@ function generate(): { accounts: Account[]; signals: Signal[] } {
 
       const touchDraw = churned
         ? int(40, 200)
-        : clamp(Math.round((csm.coverage === 'Pooled' ? 24 : csm.coverage === 'Mid-touch' ? 12 : 7) - 5 * qEff + Math.abs(gauss()) * 10), 1, 120)
+        : clamp(Math.round((csm.coverage === 'Scaled' ? 24 : csm.coverage === 'Mid-touch' ? 12 : 7) - 5 * qEff + Math.abs(gauss()) * 10), 1, 120)
 
       // A customer can't have been contacted before signing.
       const lastTouchDays = churned ? touchDraw : Math.min(touchDraw, Math.max(1, elapsed))

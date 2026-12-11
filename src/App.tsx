@@ -159,7 +159,7 @@ function Shell() {
               { value: 'All', label: 'All segments' },
               { value: 'Enterprise', label: 'Enterprise' },
               { value: 'Mid-Market', label: 'Mid-Market' },
-              { value: 'SMB', label: 'SMB' },
+              { value: 'Commercial', label: 'Commercial' },
             ]}
           />
           <Select

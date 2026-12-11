@@ -1,5 +1,5 @@
 // Global view state: persona, filters and tab live in the URL hash, so any view can be
-// shared as a link (e.g. #/handoff?persona=manager&segment=SMB). An open account panel adds
+// shared as a link (e.g. #/handoff?persona=manager&segment=Commercial). An open account panel adds
 // &account=<id> (UX judge, round 20), so a link opens on that account; lists and other panels stay in memory.
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { applyEdits, EDITS_KEY, type EditStore } from './data/edits.ts'
@@ -77,7 +77,8 @@ function readHash(): { tab: TabId; filters: Filters; missing: string | null; acc
     filters: {
       persona,
       // My book has no segment or region filter (user, round 21): the whole book is shown.
-      segment: (persona === 'manager' && ['Enterprise', 'Mid-Market', 'SMB'].includes(p.get('segment') ?? '') ? p.get('segment') : 'All') as Filters['segment'],
+      // Round 49: SMB is now Commercial; an old shared link still opens on the right segment.
+      segment: ((seg: string) => (persona === 'manager' && ['Enterprise', 'Mid-Market', 'Commercial'].includes(seg) ? seg : 'All'))(p.get('segment') === 'SMB' ? 'Commercial' : p.get('segment') ?? '') as Filters['segment'],
       region: (persona === 'manager' && ['North America', 'EMEA', 'APAC'].includes(p.get('region') ?? '') ? p.get('region') : 'All') as Filters['region'],
       csm,
       period: (PERIODS as readonly number[]).includes(period) ? (period as Period) : DEFAULTS.period,

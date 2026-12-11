@@ -1,5 +1,5 @@
 // Coverage model and scaled CS (RUBRIC C10, and retention by segment for C9): how each coverage tier is
-// staffed and how it retains, and the reach and outcome of the digital programs that serve pooled accounts.
+// staffed and how it retains, and the reach and outcome of the digital programs that serve scaled accounts.
 import { useState } from 'react'
 import { CSMS, dateOf, type Account, type Coverage } from '../data/generate.ts'
 import { activityFor } from '../data/activity.ts'
@@ -8,7 +8,7 @@ import { useAppState } from '../state.tsx'
 import { fmtMoney, fmtPct, plural } from '../format.ts'
 import { Card, Segmented } from './ui.tsx'
 
-const TIERS: Coverage[] = ['High-touch', 'Mid-touch', 'Pooled']
+const TIERS: Coverage[] = ['High-touch', 'Mid-touch', 'Scaled']
 
 export function CoverageModelCard() {
   const { accounts, openList } = useAppState()
@@ -63,32 +63,32 @@ export function CoverageModelCard() {
   )
 }
 
-/** Digital programs for pooled accounts: sends and opens in the last 90 days, and whether engaged accounts do better. */
+/** Digital programs for scaled accounts: sends and opens in the last 90 days, and whether engaged accounts do better. */
 export function DigitalProgramsCard() {
   const { accounts, signals, openList } = useAppState()
-  const allPooled = M.activeAccounts(accounts).filter((a) => a.coverage === 'Pooled')
-  const pooled = allPooled.filter((a) => a.stage !== 'Contract signed') // programs start at kickoff
-  const sends = pooled.flatMap((a) => activityFor(a, signals).filter((x) => x.kind === 'Automated email' && x.day >= -90).map((x) => ({ a, x })))
+  const allScaled = M.activeAccounts(accounts).filter((a) => a.coverage === 'Scaled')
+  const scaled = allScaled.filter((a) => a.stage !== 'Contract signed') // programs start at kickoff
+  const sends = scaled.flatMap((a) => activityFor(a, signals).filter((x) => x.kind === 'Automated email' && x.day >= -90).map((x) => ({ a, x })))
   const programs = [...new Set(sends.map((s) => s.x.title))].sort().map((title) => {
     const xs = sends.filter((s) => s.x.title === title)
     return { title, sent: xs.length, reached: new Set(xs.map((s) => s.a.id)).size, opened: M.ratio(xs.filter((s) => s.x.detail === 'Opened').length, xs.length) }
   })
   const engagedIds = new Set(sends.filter((s) => s.x.detail === 'Opened').map((s) => s.a.id))
-  const engaged = pooled.filter((a) => engagedIds.has(a.id))
-  const quiet = pooled.filter((a) => !engagedIds.has(a.id))
+  const engaged = scaled.filter((a) => engagedIds.has(a.id))
+  const quiet = scaled.filter((a) => !engagedIds.has(a.id))
   const avg = (xs: Account[], f: (a: Account) => number) => M.ratio(M.sum(xs.map(f)), xs.length)
   const reached = new Set(sends.map((s) => s.a.id)).size
   return (
     <Card
-      title="Digital programs (pooled accounts)"
-      sub={`Last 90 days: ${plural(sends.length, 'email')} reached ${reached} of ${plural(pooled.length, 'pooled account')} past kickoff (${fmtPct(M.ratio(reached, pooled.length))})${allPooled.length > pooled.length ? `; ${allPooled.length - pooled.length} more signed, not yet kicked off` : ''}. Below: accounts that opened at least one, against those that opened none.`}
+      title="Digital programs (scaled accounts)"
+      sub={`Last 90 days: ${plural(sends.length, 'email')} reached ${reached} of ${plural(scaled.length, 'scaled account')} past kickoff (${fmtPct(M.ratio(reached, scaled.length))})${allScaled.length > scaled.length ? `; ${allScaled.length - scaled.length} more signed, not yet kicked off` : ''}. Below: accounts that opened at least one, against those that opened none.`}
       table={{ head: ['Program', 'Sent', 'Accounts reached', 'Open rate'], rows: programs.map((p) => [p.title, p.sent, p.reached, fmtPct(p.opened)]) }}
     >
       <div className="table-wrap">
         <table className="data">
           <thead>
             <tr>
-              <th>Pooled accounts</th>
+              <th>Scaled accounts</th>
               <th className="right">Accounts</th>
               <th className="right">Avg health</th>
               <th className="right">License utilization</th>
@@ -103,8 +103,8 @@ export function DigitalProgramsCard() {
                 key={r.label}
                 className="clickable"
                 tabIndex={0}
-                onClick={() => openList({ title: `Pooled accounts: ${r.label.toLowerCase()}`, subtitle: 'Last 90 days', accounts: r.xs })}
-                onKeyDown={(e) => (e.key === 'Enter' || e.key === ' ') && (e.preventDefault(), openList({ title: `Pooled accounts: ${r.label.toLowerCase()}`, subtitle: 'Last 90 days', accounts: r.xs }))}
+                onClick={() => openList({ title: `Scaled accounts: ${r.label.toLowerCase()}`, subtitle: 'Last 90 days', accounts: r.xs })}
+                onKeyDown={(e) => (e.key === 'Enter' || e.key === ' ') && (e.preventDefault(), openList({ title: `Scaled accounts: ${r.label.toLowerCase()}`, subtitle: 'Last 90 days', accounts: r.xs }))}
               >
                 <td>{r.label}</td>
                 <td className="right num">{r.xs.length}</td>

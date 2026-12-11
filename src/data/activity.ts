@@ -59,12 +59,12 @@ export function activityFor(a: Account, signals: Signal[]): Activity[] {
   // The CSM runs every conversation from the handoff on (round 35, user: one handoff, AE → CSM); during
   // onboarding the cadence is weekly and the topics are onboarding ones.
   {
-    const onboarding = a.onboarding.goLiveDay === null && a.coverage !== 'Pooled'
+    const onboarding = a.onboarding.goLiveDay === null && a.coverage !== 'Scaled'
     const withCsm = !onboarding
     const gap = onboarding ? 7 : a.coverage === 'High-touch' ? 14 : a.coverage === 'Mid-touch' ? 26 : 55
     let day = -a.lastTouchDays
     for (let i = 0; day >= start && day <= end && i < 30; i++) {
-      const quarterly = withCsm && i % 6 === 2 && a.coverage !== 'Pooled'
+      const quarterly = withCsm && i % 6 === 2 && a.coverage !== 'Scaled'
       const kind: ActivityKind = quarterly ? 'Meeting' : r() < 0.55 ? 'Call' : 'Email'
       const withWho = quarterly ? (a.sponsor ?? a.champion) : r() < 0.75 ? a.champion : a.admin
       add({
@@ -83,8 +83,8 @@ export function activityFor(a: Account, signals: Signal[]): Activity[] {
     if (rec && k !== null) add({ day: k, kind: 'Meeting', who: a.csm, title: `${rec.dealType === 'Expansion' ? `Add-on kickoff (${rec.services[0]})` : 'Kickoff'} with ${a.champion}`, detail: rec.dealType === 'Expansion' ? 'Kickoff for the new purchase; action plan shared' : 'Onboarding kickoff; action plan shared' })
   }
 
-  // Tech-touch programs for pooled accounts.
-  if (a.coverage === 'Pooled') {
+  // Tech-touch programs for scaled accounts.
+  if (a.coverage === 'Scaled') {
     for (let day = -3 - Math.floor(r() * 10); day >= start; day -= 14) {
       add({ day, kind: 'Automated email', who: 'Digital program', title: pick(PROGRAMS), detail: r() < 0.15 + 0.35 * (a.health / 100) ? 'Opened' : 'Not opened' }) // healthier accounts open more
     }

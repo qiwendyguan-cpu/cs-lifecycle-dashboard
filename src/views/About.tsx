@@ -108,7 +108,7 @@ const GLOSSARY: [string, string][] = [
   ['Go-live', 'The customer’s first workflow running in production: the point of first value.'],
   ['Champion', 'The day-to-day advocate at the customer. An exec sponsor is the senior budget owner.'],
   ['Multi-threading', 'Building relationships with several people at an account, so one departure doesn’t put it at risk.'],
-  ['Coverage model', 'High-touch (about 10 Enterprise accounts per CSM), mid-touch (about 30) or pooled (one CSM and automated outreach for 100+ small accounts).'],
+  ['Coverage model', 'High-touch (about 10 Enterprise accounts per CSM), mid-touch (about 30) or scaled (one CSM and automated outreach for 100+ small accounts).'],
   ['Health band', 'Healthy 70+, Watch 50–69, At risk under 50. The renewal forecast is separate.'],
   ['T-120 … T-30', 'Renewal checkpoints, counted in days before the renewal date.'],
   ['Detractor', 'A customer who answered 0–6 on the 0–10 NPS question.'],
@@ -216,11 +216,11 @@ export function AboutView() {
           </Ref>
           <Ref title="Health score">
             <SimpleTable
-              head={['Part', 'Enterprise', 'Mid-Market', 'SMB', 'Based on']}
-              rows={(Object.keys(HEALTH_WEIGHTS) as (keyof HealthParts)[]).map((k) => [HEALTH_PART_LABELS[k], ...(['Enterprise', 'Mid-Market', 'SMB'] as const).map((s) => `${Math.round(SEGMENT_WEIGHTS[s][k] * 100)}%`), PART_SIGNALS[k]])}
+              head={['Part', 'Enterprise', 'Mid-Market', 'Commercial', 'Based on']}
+              rows={(Object.keys(HEALTH_WEIGHTS) as (keyof HealthParts)[]).map((k) => [HEALTH_PART_LABELS[k], ...(['Enterprise', 'Mid-Market', 'Commercial'] as const).map((s) => `${Math.round(SEGMENT_WEIGHTS[s][k] * 100)}%`), PART_SIGNALS[k]])}
             />
             <p className="small muted" style={{ marginTop: 8 }}>
-              Weights differ by segment: Enterprise renewals turn on people, so stakeholders weigh more; pooled SMB accounts have little contact, so usage weighs more. Before go-live, {Math.round(ONBOARDING_SHIFT * 100)} points move from usage to promises kept. Older events fade: a champion who left {HALF_LIFE_DAYS} days ago counts half as much as one who left this week.
+              Weights differ by segment: Enterprise renewals turn on people, so stakeholders weigh more; scaled Commercial accounts have little contact, so usage weighs more. Before go-live, {Math.round(ONBOARDING_SHIFT * 100)} points move from usage to promises kept. Older events fade: a champion who left {HALF_LIFE_DAYS} days ago counts half as much as one who left this week.
             </p>
             <p className="small muted" style={{ marginTop: 8 }}>Bands: Healthy 70+, Watch 50–69, At risk under 50. The renewal forecast is separate. Weights would be revisited each quarter using the back-test on the Health tab.</p>
           </Ref>

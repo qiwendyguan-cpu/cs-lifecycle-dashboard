@@ -8,7 +8,12 @@ import { useState } from 'react'
 import { Card, Delta, MiniBar, Pill, Tile, type Tone } from '../components/ui.tsx'
 import { AccountTable } from '../components/AccountTable.tsx'
 import { onboardingRecords } from '../data/onboarding.ts'
+import * as I from '../data/insight.ts'
+import { TtvTile } from './Overview.tsx'
 import { NewAccountsTracker, OnboardingProcess, OnboardingRollup } from '../components/OnboardingFlow.tsx'
+
+/** Counts per name, most first. */
+const count = (xs: string[]) => { const m = new Map<string, number>(); for (const x of xs) m.set(x, (m.get(x) ?? 0) + 1); return [...m.entries()].sort((a, b) => b[1] - a[1]) }
 
 const missing = (h: Handoff) => HANDOFF_A_ITEMS.filter((_, i) => !h.items[i])
 
@@ -17,7 +22,6 @@ export function HandoffView() {
   const p = filters.period
   const now = M.completeHandoffRateBetween(accounts, -p, 1)
   const ttv = M.medianTtvBetween(accounts, -p, 1)
-  const ttvPrev = M.medianTtvBetween(accounts, -2 * p, -p)
   const acceptA = M.medianTimeToAcceptByKind(accounts, 'A', p)
   const onTime = M.onTimeGoLive(accounts, p)
   // Round 28 (UX judges): these two tiles were the only ones with no trend. Same measure, the window before.
@@ -48,37 +52,70 @@ export function HandoffView() {
       {mine && <NewAccountsTracker />}
       {promisesFirst && <PromisesCard />}
       {[now.n, ttv.n, goLives.length, accepted.length].some(show) && <div className="tiles">
-        {show(now.n) && <Tile
-          label="Complete handoffs"
-          value={Number.isNaN(rateA) ? '—' : fmtPct(rateA)}
-          foot={<>{!Number.isNaN(rateAPrev) && <Delta value={(rateA - rateAPrev) * 100} suffix={`vs prior ${p} days`} />}<div>AE → CSM, every required item filled</div></>}
-          onClick={() =>
-            openList({
-              title: 'Incomplete handoffs',
-              subtitle: `Handoffs accepted in the last ${p} days with at least one required item missing`,
-              accounts: [...new Set(recentIncomplete.map((x) => x.account))],
-              note: (a) => `Missing: ${missing(a.handoffA).join(', ').toLowerCase()}`,
-            })
-          }
-        />}
-        {show(ttv.n) && <Tile
-          label="Time to value"
-          value={ttv.n ? `${Math.round(ttv.days)} days` : '—'}
-          foot={ttvPrev.n && ttv.n ? <Delta value={ttv.days - ttvPrev.days} unit="days" goodWhen="down" suffix={`vs prior ${p} days`} /> : 'Signature → go-live, median'}
-          onClick={() => openList({ title: 'Time to value', subtitle: `Went live in the last ${p} days, slowest first`, keepOrder: true, accounts: [...goLives].sort((a, b) => b.onboarding.goLiveDay! - a.onboarding.goLiveDay!), note: (a) => `${a.onboarding.goLiveDay} days from signature to go-live` })}
-        />}
-        {show(goLives.length) && <Tile
-          label="On-time go-live"
-          value={fmtPct(onTime)}
-          foot={Number.isFinite(onTimePrev) && livePrev.length >= 5 ? <Delta value={(onTime - onTimePrev) * 100} suffix={`vs prior ${p} days`} /> : `Go-lives in the last ${p} days; too few before that for a trend`}
-          onClick={() => openList({ title: 'Late go-lives', subtitle: `Went live in the last ${p} days, after the planned date`, accounts: goLives.filter((a) => a.onboarding.goLiveDay! > a.onboarding.plannedGoLiveDay), note: (a) => `${a.onboarding.goLiveDay! - a.onboarding.plannedGoLiveDay} days late` })}
-        />}
-        {show(accepted.length) && <Tile
-          label="Draft review time"
-          value={Number.isFinite(acceptA) ? `${acceptA.toFixed(1)} days` : '—'}
-          foot={Number.isFinite(acceptA) && Number.isFinite(acceptAPrev) && acceptAPrev > 0 ? <Delta value={acceptA - acceptAPrev} unit="days" goodWhen="down" suffix={`vs ${acceptAPrev.toFixed(1)} in the prior ${p} days`} /> : 'Draft ready → CSM reviews it, median'}
-          onClick={() => openList({ title: 'Slowest draft reviews', subtitle: `Drafts sent in the last ${p} days, slowest first`, keepOrder: true, accounts: [...new Set(accepted.sort((x, y) => y.days - x.days).map((x) => x.account))], note: (a) => accepted.filter((x) => x.account === a).map((x) => `CSM reviewed it in ${x.days} days`).join(' · ') })}
-        />}
+        {show(now.n) && (() => {
+          const winA = inWin.filter((x) => x.handoff.kind === 'A')
+          const inc = winA.filter((x) => x.handoff.completeness < 1)
+          const items = HANDOFF_A_ITEMS.map((item, i) => ({ item, n: inc.filter((x) => !x.handoff.items[i]).length })).filter((x) => x.n).sort((a, b) => b.n - a.n)
+          const bySender = count(inc.map((x) => x.handoff.sender))
+          const lead = !inc.length ? `Every handoff in the last ${p} days was complete.`
+            : bySender[0] && bySender.length > 1 && bySender[0][1] >= inc.length * 0.5 ? `${inc.length} of ${winA.length} incomplete. ${I.ownerShare(bySender[0][0], bySender[0][1], inc.length, winA.filter((x) => x.handoff.sender === bySender[0][0]).length, winA.length, 'all handoffs sent')}.`
+            : items[0] && items[0].n >= inc.length * 0.5 ? `${inc.length} of ${winA.length} incomplete, most often missing ${items[0].item.toLowerCase()} (${items[0].n}).`
+            : `${inc.length} of ${winA.length} incomplete, spread across ${plural(bySender.length, 'AE')}.`
+          return (
+            <Tile
+              label="Complete handoffs"
+              value={Number.isNaN(rateA) ? '—' : fmtPct(rateA)}
+              foot={<>{!Number.isNaN(rateAPrev) && <Delta value={(rateA - rateAPrev) * 100} suffix={`vs prior ${p} days`} />}<div>AE → CSM, every required item filled</div></>}
+              takeaway={{ lead, detail: items.length ? `Most often missing: ${items.slice(0, 2).map((x) => `${x.item.toLowerCase()} (${x.n})`).join(', ')}.` : undefined }}
+              drivers={bySender.slice(0, 3).map(([s, k]) => ({ name: s, value: `${k} of ${winA.filter((x) => x.handoff.sender === s).length}` }))} driversLabel="Incomplete, by AE"
+              onClick={() =>
+                openList({
+                  title: 'Incomplete handoffs',
+                  subtitle: `Handoffs accepted in the last ${p} days with at least one required item missing`,
+                  accounts: [...new Set(recentIncomplete.map((x) => x.account))],
+                  note: (a) => `Missing: ${missing(a.handoffA).join(', ').toLowerCase()}`,
+                })
+              }
+            />
+          )
+        })()}
+        {show(ttv.n) && <TtvTile accounts={accounts} />}
+        {show(goLives.length) && (() => {
+          const late = goLives.filter((a) => a.onboarding.goLiveDay! > a.onboarding.plannedGoLiveDay)
+          const by = (a: Account) => a.onboarding.goLiveDay! - a.onboarding.plannedGoLiveDay
+          const csms = count(late.map((a) => a.csm))
+          return (
+            <Tile
+              label="On-time go-live"
+              value={fmtPct(onTime)}
+              foot={Number.isFinite(onTimePrev) && livePrev.length >= 5 ? <Delta value={(onTime - onTimePrev) * 100} suffix={`vs prior ${p} days`} /> : `Go-lives in the last ${p} days; too few before that for a trend`}
+              takeaway={late.length ? {
+                lead: `${late.length} of ${goLives.length} went live late, median ${Math.round(M.median(late.map(by)))} days late.`,
+                detail: `${(() => { const k = late.filter((a) => by(a) > 14).length; return k ? `${k} more than 2 weeks late.` : 'None more than 2 weeks late.' })()}${!mine && csms[0] && csms.length > 1 && csms[0][1] >= late.length * 0.5 ? ` ${I.ownerShare(csms[0][0], csms[0][1], late.length, goLives.filter((a) => a.csm === csms[0][0]).length, goLives.length, 'go-lives')}.` : ''}`,
+              } : { lead: `Every go-live in the last ${p} days was on plan.` }}
+              drivers={[...late].sort((a, b) => by(b) - by(a)).slice(0, 3).map((a) => ({ name: a.name, value: `${by(a)} days late` }))} driversLabel="Latest"
+              onClick={() => openList({ title: 'Late go-lives', subtitle: `Went live in the last ${p} days, after the planned date`, accounts: late, note: (a) => `${by(a)} days late` })}
+            />
+          )
+        })()}
+        {show(accepted.length) && (() => {
+          const slow = accepted.filter((x) => x.days > 2)
+          const csms = count(slow.map((x) => x.account.csm))
+          return (
+            <Tile
+              label="Draft review time"
+              value={Number.isFinite(acceptA) ? `${acceptA.toFixed(1)} days` : '—'}
+              foot={Number.isFinite(acceptA) && Number.isFinite(acceptAPrev) && acceptAPrev > 0 ? <Delta value={acceptA - acceptAPrev} unit="days" goodWhen="down" suffix={`vs ${acceptAPrev.toFixed(1)} in the prior ${p} days`} /> : 'Draft ready → CSM reviews it, median'}
+              takeaway={slow.length ? {
+                lead: `${slow.length} of ${accepted.length} drafts took over 2 days${mine ? '' : csms[0] && csms.length > 1 && csms[0][1] >= slow.length * 0.5 ? '' : `, spread across ${plural(csms.length, 'CSM')}`}.`,
+                detail: `${!mine && csms[0] && csms.length > 1 && csms[0][1] >= slow.length * 0.5 ? `${I.ownerShare(csms[0][0], csms[0][1], slow.length, accepted.filter((x) => x.account.csm === csms[0][0]).length, accepted.length, 'all drafts')}. ` : ''}The target is 2 business days from draft to review.`,
+              } : { lead: 'Every draft was reviewed within 2 days.' }}
+              drivers={mine ? [...slow].sort((a, b) => b.days - a.days).slice(0, 3).map((x) => ({ name: x.account.name, value: `${x.days} days` })) : csms.slice(0, 3).map(([c, k]) => ({ name: c, value: `${k} of ${accepted.filter((x) => x.account.csm === c).length}` }))}
+              driversLabel={mine ? 'Slowest' : 'Slow reviews, by CSM'}
+              onClick={() => openList({ title: 'Slowest draft reviews', subtitle: `Drafts sent in the last ${p} days, slowest first`, keepOrder: true, accounts: [...new Set(accepted.sort((x, y) => y.days - x.days).map((x) => x.account))], note: (a) => accepted.filter((x) => x.account === a).map((x) => `CSM reviewed it in ${x.days} days`).join(' · ') })}
+            />
+          )
+        })()}
       </div>}
 
       {/* 2026-12-08: the manager's view is headline, who is waiting, what is stuck, what we owe. The analysis

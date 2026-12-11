@@ -42,12 +42,12 @@ function seeded(id: string) {
 
 const cache = new Map<string, SuccessPlan | null>()
 
-/** null: no plan agreed (common for pooled accounts, and for accounts not yet live). */
+/** null: no plan agreed (common for scaled accounts, and for accounts not yet live). */
 export function successPlanFor(a: Account): SuccessPlan | null {
   if (cache.has(a.id)) return cache.get(a.id)!
   const r = seeded(a.id)
   const goLive = a.onboarding.goLiveDay === null ? null : a.closeDay + a.onboarding.goLiveDay
-  const noPlanChance = a.coverage === 'Pooled' ? 0.55 : a.coverage === 'Mid-touch' ? 0.15 : 0.04
+  const noPlanChance = a.coverage === 'Scaled' ? 0.55 : a.coverage === 'Mid-touch' ? 0.15 : 0.04
   let plan: SuccessPlan | null = null
   if (a.stage !== 'Churned' && a.stage !== 'Contract signed' && r() >= noPlanChance) {
     const agreedDay = Math.min(-5, a.closeDay + a.onboarding.kickoffDay)

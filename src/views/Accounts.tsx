@@ -5,11 +5,14 @@ import { healthBand, type Account, type HealthBand, type Stage } from '../data/g
 import * as M from '../data/metrics.ts'
 import * as D from '../data/drill.ts'
 import { useAppState } from '../state.tsx'
-import { fmtMoney, fmtPct, plural } from '../format.ts'
+import { fmtMoney, plural } from '../format.ts'
 import { Card, Segmented, Select, Tile } from '../components/ui.tsx'
 import { AccountTable } from '../components/AccountTable.tsx'
 import { useWorkItems } from '../components/WorkQueue.tsx'
 import { useForecastLabel } from '../components/ForecastCall.tsx'
+import * as I from '../data/insight.ts'
+import { callMix } from '../components/InsightTiles.tsx'
+import { AtRiskTile } from './Overview.tsx'
 
 type Band = HealthBand | 'All' | 'Churned' | 'Flagged'
 const BAND_LABEL: Record<Band, string> = { All: 'All', Healthy: 'Healthy 70+', Watch: 'Watch 50–69', Poor: 'Poor health (under 50)', Flagged: 'At risk, under 50', Churned: 'Churned' }
@@ -64,14 +67,22 @@ export function AccountsView() {
   // (customers 12 months ago who have since left, at their ARR then).
   const lostArr = (a: Account) => a.arrHistory[12]
   const churned12 = accounts.filter((a) => a.arrHistory[12] > 0 && a.arrHistory[24] === 0)
+  // Round 49 (user): what is behind each tile.
+  const renIns = I.setInsight(renewing)
+  const churnIns = I.setInsight(churned12, lostArr)
+  const reasons = [...churned12.reduce((m, a) => m.set(a.churnReason ?? 'No reason logged', (m.get(a.churnReason ?? 'No reason logged') ?? 0) + 1), new Map<string, number>()).entries()].sort((a, b) => b[1] - a[1])
+  const acc = {
+    ren: renewing.length ? { lead: `${I.cap(renIns.clause)}.`, detail: `Calls: ${callMix(renewing)}.` } : { lead: 'Nothing renews in 120 days.' },
+    churn: churned12.length ? { lead: `${I.cap(churnIns.clause)}.`, detail: reasons[0] ? `Most common reason: ${reasons[0][0].toLowerCase()} (${reasons[0][1]} of ${churned12.length})${reasons[1] ? `, then ${reasons[1][0].toLowerCase()} (${reasons[1][1]})` : ''}. ${churnIns.segLine}.` : undefined } : { lead: 'No customer churned in 12 months.' },
+  }
   return (
     <div className="stack">
       {/* The same headline numbers, with the same names and drill-downs, as elsewhere. */}
       <div className="tiles">
         {/* Round 29 (user): Active ARR moved to Overview. */}
-        <Tile label="ARR at risk" value={fmtMoney(M.totalArr(atRisk))} foot={`${plural(atRisk.length, 'account')} · ${fmtPct(M.ratio(M.totalArr(atRisk), M.totalArr(live)))} of ARR`} hint="Health score under 50" onClick={() => openList(D.atRiskList(accounts))} />
-        <Tile label={mine ? 'Renewals to work, 120 days' : 'Renewing in 120 days'} value={fmtMoney(M.totalArr(renewing))} foot={`${plural(renewing.length, 'account')}${mine && renewing.some((a) => a.renewalDay! > M.RENEWAL_WINDOW) ? ` · ${renewing.filter((a) => a.renewalDay! > M.RENEWAL_WINDOW).length} by notice deadline` : ''}`} onClick={() => openList(mine ? { title: 'Renewals to work, next 120 days', subtitle: 'Renewing, or with a notice deadline, in 120 days; soonest renewal first', keepOrder: true, accounts: [...renewing].sort((a, b) => a.renewalDay! - b.renewalDay!) } : D.renewingList(accounts))} />
-        <Tile label="Churned, 12 months" value={fmtMoney(churned12.reduce((s, a) => s + lostArr(a), 0))} foot={`${plural(churned12.length, 'account')} · ${accounts.filter((a) => a.stage === 'Churned').length} churned in all`} hint="ARR these customers had 12 months ago; matches Churn in the ARR bridge" onClick={() => openList({ ...D.churnedList(accounts), title: 'Churned in the last 12 months', accounts: churned12 })} />
+        <AtRiskTile accounts={accounts} />
+        <Tile label={mine ? 'Renewals to work, 120 days' : 'Renewing in 120 days'} takeaway={acc.ren} drivers={renIns.drivers} value={fmtMoney(M.totalArr(renewing))} foot={`${plural(renewing.length, 'account')}${mine && renewing.some((a) => a.renewalDay! > M.RENEWAL_WINDOW) ? ` · ${renewing.filter((a) => a.renewalDay! > M.RENEWAL_WINDOW).length} by notice deadline` : ''}`} onClick={() => openList(mine ? { title: 'Renewals to work, next 120 days', subtitle: 'Renewing, or with a notice deadline, in 120 days; soonest renewal first', keepOrder: true, accounts: [...renewing].sort((a, b) => a.renewalDay! - b.renewalDay!) } : D.renewingList(accounts))} />
+        <Tile label="Churned, 12 months" takeaway={acc.churn} drivers={churnIns.drivers} driversLabel="Largest losses" value={fmtMoney(churned12.reduce((s, a) => s + lostArr(a), 0))} foot={`${plural(churned12.length, 'account')} · ${accounts.filter((a) => a.stage === 'Churned').length} churned in all`} hint="ARR these customers had 12 months ago; matches Churn in the ARR bridge" onClick={() => openList({ ...D.churnedList(accounts), title: 'Churned in the last 12 months', accounts: churned12 })} />
       </div>
     {/* Round 33 (Head of CS judge: the page jumped from tiles to 300 rows): for the manager, the at-risk accounts
         with nothing under way come first, largest first. */}

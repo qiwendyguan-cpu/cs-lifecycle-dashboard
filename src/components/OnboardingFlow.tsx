@@ -10,6 +10,7 @@ import {
 import { CSMS, AES, dateOf, type Account, type Segment } from '../data/generate.ts'
 import * as M from '../data/metrics.ts'
 import { useAppState } from '../state.tsx'
+import * as I from '../data/insight.ts'
 import { useLocalState } from '../localState.ts'
 import { fmtMoney, fmtPct, plural } from '../format.ts'
 import { BarList, Card, MiniBar, Pill, type Tone } from './ui.tsx'
@@ -533,12 +534,17 @@ export function OnboardingRollup() {
   // Assignment balance: active accounts per CSM, grouped by segment.
   const active = M.activeAccounts(accounts)
   const books = CSMS.map((c) => ({ csm: c.name, segment: c.segment, n: active.filter((a) => a.csm === c.name).length, onb: active.filter((a) => a.csm === c.name && (a.stage === 'Onboarding' || a.stage === 'Contract signed')).length })).filter((b) => b.n > 0)
-  const segments = (['Enterprise', 'Mid-Market', 'SMB'] as Segment[]).filter((s) => books.some((b) => b.segment === s))
+  const segments = (['Enterprise', 'Mid-Market', 'Commercial'] as Segment[]).filter((s) => books.some((b) => b.segment === s))
   // Action plans on track: kicked-off onboarding records.
   const records = onboardingRecords(active)
   const started = records.filter((r) => r.mapOnTrack !== null)
   const onTrack = started.filter((r) => r.mapOnTrack)
   const behind = started.filter((r) => !r.mapOnTrack)
+  // Round 49 (user): is a slow kickoff or a late plan one CSM, or everyone?
+  const tally = (xs: string[]) => [...xs.reduce((m, x) => m.set(x, (m.get(x) ?? 0) + 1), new Map<string, number>()).entries()].sort((a, b) => b[1] - a[1])
+  const slowBy = tally(overTarget.map((a) => a.csm))
+  const lateBy = tally(behind.map((r) => r.account.csm))
+  const who = (t: [string, number][], n: number, base: Account[], baseNoun: string) => !n ? '' : t.length === 1 ? `all with ${t[0][0]}` : t[0][1] >= n * 0.5 ? I.ownerShare(t[0][0], t[0][1], n, base.filter((a) => a.csm === t[0][0]).length, base.length, baseNoun) : `spread across ${plural(t.length, 'CSM')}; the most with one CSM is ${t[0][1]}`
   const ITEM_NAMES = ['goals', 'success criteria', 'stakeholders', 'promises', 'risks', 'technical requirements']
   return (
     <Card
@@ -550,13 +556,15 @@ export function OnboardingRollup() {
           <button className="tile" aria-label={`Signature to kickoff: ${kicked.length ? `${Math.round(medKick)} days median` : 'no kickoffs yet'}. Show the kickoffs that took longer than ${TARGETS.kickoffDays} days`} onClick={() => openList({ title: 'Kickoff later than 10 days', subtitle: `Kickoffs in the last ${p} days, slowest first`, keepOrder: true, accounts: [...overTarget].sort((x, y) => kickDays(y) - kickDays(x)), note: (a) => `Kickoff ${kickDays(a)} days after signature` })}>
             <span className="tile-label">Signature to kickoff</span>
             <span className="tile-value num">{kicked.length ? `${Math.round(medKick)} days` : '—'}</span>
-            <span className="tile-foot">Median of {plural(kicked.length, 'kickoff')}; target {TARGETS.kickoffDays} days. {plural(overTarget.length, 'kickoff')} took longer.</span>
+            <span className="tile-foot">Median of {plural(kicked.length, 'kickoff')}; target {TARGETS.kickoffDays} days.</span>
+            <span className="tile-takeaway"><span className="tile-lead">{overTarget.length ? `${overTarget.length} of ${kicked.length} took longer than ${TARGETS.kickoffDays} days; ${who(slowBy, overTarget.length, kicked, 'kickoffs')}.` : `Every kickoff was within ${TARGETS.kickoffDays} days.`}</span>{overTarget.length > 0 && <span className="tile-detail"> Slowest: {[...overTarget].sort((a, b) => kickDays(b) - kickDays(a)).slice(0, 2).map((a) => `${a.name} (${kickDays(a)} days)`).join(', ')}.</span>}</span>
             <span className="tile-more" aria-hidden="true">Details ›</span>
           </button>
           <button className="tile" aria-label={`Action plans on track: ${started.length ? fmtPct(onTrack.length / started.length) : 'none kicked off'}. Show the late plans`} onClick={() => openView({ title: 'Action plans that are late', subtitle: 'Kicked off, with a customer task late or go-live trending past plan', body: () => <BehindList records={behind} /> })}>
             <span className="tile-label">Action plans on track</span>
             <span className="tile-value num">{started.length ? fmtPct(onTrack.length / started.length) : '—'}</span>
-            <span className="tile-foot">{onTrack.length} of {plural(started.length, 'plan')} kicked off; {behind.length} late.</span>
+            <span className="tile-foot">{onTrack.length} of {plural(started.length, 'plan')} kicked off are on track.</span>
+            <span className="tile-takeaway"><span className="tile-lead">{behind.length ? `${behind.length} late; ${who(lateBy, behind.length, started.map((r) => r.account), 'plans')}.` : 'Every plan is on track.'}</span>{behind.length > 0 && <span className="tile-detail"> Largest late: {[...behind].sort((a, b) => b.account.arr - a.account.arr).slice(0, 2).map((r) => `${r.account.name} (${fmtMoney(r.account.arr)})`).join(', ')}.</span>}</span>
             <span className="tile-more" aria-hidden="true">Details ›</span>
           </button>
         </div>

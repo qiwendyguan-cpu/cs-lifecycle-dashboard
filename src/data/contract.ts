@@ -81,7 +81,7 @@ export function contractFor(a: Account): Contract {
     items,
     startDay: Math.max(a.closeDay, startDay),
     endDay,
-    autoRenew: r() < (a.segment === 'SMB' ? 0.85 : 0.45),
+    autoRenew: r() < (a.segment === 'Commercial' ? 0.85 : 0.45),
     billing: r() < 0.7 ? 'Annual, upfront' : 'Quarterly',
     uplift: (() => {
       const lock = a.promises.find((p) => p.text.startsWith('Pricing locked'))

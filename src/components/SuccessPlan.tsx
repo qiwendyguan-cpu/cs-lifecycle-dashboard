@@ -17,7 +17,7 @@ export function SuccessPlanSection({ a }: { a: Account }) {
       <h3>Success plan</h3>
       {!p ? (
         <div className="small muted">
-          No success plan agreed{a.coverage === 'Pooled' ? ' (pooled accounts get one when they ask for a review)' : ''}. {a.champion ? <>Agree goals with {a.champion} at the next call.</> : <>Name a champion, then agree goals with them.</>}
+          No success plan agreed{a.coverage === 'Scaled' ? ' (scaled accounts get one when they ask for a review)' : ''}. {a.champion ? <>Agree goals with {a.champion} at the next call.</> : <>Name a champion, then agree goals with them.</>}
         </div>
       ) : (
         <>

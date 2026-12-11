@@ -16,18 +16,160 @@ import { contractFor } from '../data/contract.ts'
 import { lastTouchFor } from '../data/onboarding.ts'
 import { RetentionChart, useNarrow } from '../components/charts.tsx'
 import { RETENTION_BENCHMARK } from '../data/metrics.ts'
+import * as I from '../data/insight.ts'
+import { HealthAvgTile, SetTile, callMix, signalInsight } from '../components/InsightTiles.tsx'
 import { useForecastLabel } from '../components/ForecastCall.tsx'
 
-/** Round 29 (user): the Active ARR tile moved here from All accounts, for both views (My book shows the CSM's book). */
+/** Round 29 (user): the Active ARR tile moved here from All accounts, for both views (My book shows the CSM's book).
+ *  Round 49 (user): what moved it in the period (new customers, expansion, losses) and where the ARR sits. */
 function ActiveArrTile({ accounts }: { accounts: Account[] }) {
-  const { openList } = useAppState()
+  const { openList, filters } = useAppState()
   const live = M.activeAccounts(accounts)
+  const from = 24 - M.periodMonths(filters.period)
+  const total = M.totalArr(live)
+  const was = M.sum(accounts.map((a) => a.arrHistory[from]))
+  const fresh = accounts.filter((a) => a.arrHistory[from] === 0 && a.arrHistory[24] > 0)
+  const freshArr = M.sum(fresh.map((a) => a.arrHistory[24]))
+  const mv = I.arrMoves(accounts, from)
+  const gain = freshArr + mv.up
+  const loss = mv.churned + mv.down
+  const ins = I.setInsight(live)
+  const top10 = M.ratio(M.sum(ins.split.movers.slice(0, 10).map((m) => m.value)), total)
+  const delta = total - was
   return (
     <Tile
       label="Active ARR"
-      value={fmtMoney(M.totalArr(live))}
+      value={fmtMoney(total)}
       foot={`${plural(live.length, 'account')}: ${M.liveAccounts(accounts).length} live, ${live.filter((a) => a.stage === 'Onboarding').length} onboarding, ${live.filter((a) => a.stage === 'Contract signed').length} signed`}
+      takeaway={{
+        lead: `${delta >= 0 ? 'Up' : 'Down'} ${fmtMoney(Math.abs(delta))} in ${filters.period} days: ${gain >= loss ? 'new customers and expansion outran losses' : 'losses outran new customers and expansion'}.`,
+        detail: `${[fresh.length ? `+${fmtMoney(freshArr)} from ${plural(fresh.length, 'new customer')}` : '', mv.upN ? `+${fmtMoney(mv.up)} expansion (${mv.upN})` : '', mv.churnedN ? `−${fmtMoney(mv.churned)} churn (${mv.churnedN})` : '', mv.downN ? `−${fmtMoney(mv.down)} downsizing (${mv.downN})` : ''].filter(Boolean).join(', ') || 'No ARR moved'}.${live.length >= 20 ? ` The largest 10 accounts are ${fmtPct(top10)} of ARR.` : ''}`,
+      }}
+      drivers={ins.segs.length > 1 ? ins.segs.map((g) => ({ name: `${g.segment}, ${g.n}`, value: `${fmtMoney(g.value)} · ${fmtPct(g.share)}` })) : ins.drivers}
+      driversLabel={ins.segs.length > 1 ? 'By segment (accounts)' : 'Largest'}
       onClick={() => openList(D.activeList(accounts))}
+    />
+  )
+}
+
+const KIND_WORD: Record<string, string> = { churned: 'churned', downsized: 'downsized', grew: 'grew', unchanged: 'no change in the period' }
+/** For an account with no change in the period, its term moved only because a change from over 12 months ago left the window. */
+const kindOf = (m: { kind: string; delta: number }) => (m.kind === 'unchanged' ? (m.delta < 0 ? 'earlier growth left the 12-month window' : 'earlier loss left the 12-month window') : KIND_WORD[m.kind])
+
+/** NRR or GRR: the 12-month number, and its change in the period split exactly by account (round 49, user). */
+function RetentionTile({ kind }: { kind: 'NRR' | 'GRR' }) {
+  const { accounts, filters, openList } = useAppState()
+  const back = M.periodMonths(filters.period)
+  const now = M.retentionAt(accounts, 24)
+  const before = M.retentionAt(accounts, 24 - back)
+  const gross = kind === 'GRR'
+  const rc = I.retentionChange(accounts, back, gross)
+  const ns = I.netSplit(rc.rows.map((r) => ({ name: r.a.name, segment: r.a.segment, delta: r.pts, kind: r.kind })))
+  const top = ns.movers[0]
+  const dir = rc.net < 0 ? 'down' : 'up'
+  const lead = ns.shape === 'flat'
+    ? `${kind} about flat over ${filters.period} days.`
+    : ns.shape === 'led' && top
+      ? `${kind} ${dir} ${Math.abs(rc.net).toFixed(1)} pts, mostly one ${top.segment} account: ${top.name} (${kindOf(top)}).`
+      : `${kind} ${dir} ${Math.abs(rc.net).toFixed(1)} pts, ${I.netClause(ns)}.`
+  const parts = [
+    rc.churned.n ? `${plural(rc.churned.n, 'churn')} ${I.fmtPts(rc.churned.pts)}` : '',
+    rc.downsized.n ? `${plural(rc.downsized.n, 'downsize')} ${I.fmtPts(rc.downsized.pts)}` : '',
+    !gross && rc.grew.n ? `growth at ${plural(rc.grew.n, 'account')} ${I.fmtPts(rc.grew.pts)}` : '',
+    Math.abs(rc.unchanged.pts) >= 0.05 ? `${gross ? 'losses' : 'changes'} from over 12 months ago dropping out ${I.fmtPts(rc.unchanged.pts)}` : '',
+  ].filter(Boolean)
+  return (
+    <Tile
+      label={`${kind}, 12 months`}
+      value={fmtPct(gross ? now.grr : now.nrr, 1)}
+      foot={<Delta value={(gross ? now.grr - before.grr : now.nrr - before.nrr) * 100} suffix={M.trendSuffix(filters.period)} />}
+      takeaway={{ lead, detail: parts.length ? `In ${filters.period} days: ${parts.join('; ')}.` : undefined }}
+      drivers={ns.shape === 'flat' ? undefined : ns.movers.slice(0, 3).map((m) => ({ name: `${m.name}: ${kindOf(m)}`, value: I.fmtPts(m.delta) }))}
+      driversLabel={`Moved ${kind} most`}
+      hint={`Always the last 12 months. The change and its parts follow the Trends filter (vs ${filters.period} days ago), and the parts add up to the change. Click for the accounts behind ${kind}.`}
+      onClick={() => openList(gross ? D.grrList(accounts) : D.nrrList(accounts))}
+    />
+  )
+}
+
+/** ARR at risk (health under 50): one account, a few or many, and how much crossed under 50 in 4 weeks. */
+export function AtRiskTile({ accounts, label = 'ARR at risk', onClick }: { accounts: Account[]; label?: string; onClick?: () => void }) {
+  const { openList } = useAppState()
+  const active = M.activeAccounts(accounts)
+  const atRisk = active.filter(M.isAtRisk)
+  const ins = I.setInsight(atRisk)
+  const fresh = atRisk.filter((a) => a.healthWeekly[8] >= 50)
+  return (
+    <Tile
+      label={label}
+      value={fmtMoney(M.totalArr(atRisk))}
+      foot={`${plural(atRisk.length, 'account')} · ${fmtPct(M.ratio(M.totalArr(atRisk), M.totalArr(active)))} of ARR`}
+      takeaway={atRisk.length ? {
+        lead: `${I.cap(ins.clause)}.`,
+        detail: `${fresh.length ? `${plural(fresh.length, 'account')} (${fmtMoney(M.totalArr(fresh))}) crossed under 50 in the last 4 weeks; the rest were already there.` : 'None crossed under 50 in the last 4 weeks: all were already at risk.'} ${ins.segLine}.`,
+      } : { lead: 'No account has a health score under 50.' }}
+      drivers={ins.drivers}
+      hint="Health score under 50"
+      onClick={onClick ?? (() => openList(D.atRiskList(accounts)))}
+    />
+  )
+}
+
+/** Time to value: the median, how many went live late, and whether the slow ones share a segment. */
+export function TtvTile({ accounts }: { accounts: Account[] }) {
+  const { filters, openList } = useAppState()
+  const p = filters.period
+  const ttv = M.medianTtvBetween(accounts, -p, 1)
+  const ttvPrev = M.medianTtvBetween(accounts, -2 * p, -p)
+  const goLives = accounts.filter((a) => a.onboarding.goLiveDay !== null && a.closeDay + a.onboarding.goLiveDay >= -p)
+  const late = goLives.filter((a) => a.onboarding.goLiveDay! > a.onboarding.plannedGoLiveDay)
+  const lateSegs = I.segmentSplit(late, () => 1)
+  // "Mostly X" only when X is 60%+ of the late ones and clearly more than its share of all go-lives (not just the mix).
+  const baseShare = (s: string) => M.ratio(goLives.filter((a) => a.segment === s).length, goLives.length)
+  const lateLead = lateSegs[0] && late.length >= 3 && lateSegs[0].share >= 0.6 && lateSegs[0].share - baseShare(lateSegs[0].segment) >= 0.15 ? `, mostly ${lateSegs[0].segment}` : late.length >= 3 ? ', across segments' : ''
+  const slow = [...goLives].sort((a, b) => b.onboarding.goLiveDay! - a.onboarding.goLiveDay!)
+  const bySeg = (['Enterprise', 'Mid-Market', 'Commercial'] as const).map((s) => ({ s, xs: goLives.filter((a) => a.segment === s) })).filter((g) => g.xs.length)
+  const diff = ttv.n && ttvPrev.n ? Math.round(ttv.days - ttvPrev.days) : null
+  return (
+    <Tile
+      label="Time to value"
+      value={ttv.n ? `${Math.round(ttv.days)} days` : '—'}
+      foot={diff !== null ? <Delta value={ttv.days - ttvPrev.days} unit="days" goodWhen="down" suffix={`vs prior ${p} days`} /> : 'Signature to go-live, median'}
+      takeaway={goLives.length ? {
+        lead: `${late.length === 0 ? 'Every go-live was on plan' : `${late.length} of ${goLives.length} go-lives were late${lateLead}`}${diff ? `; the median is ${Math.abs(diff)} days ${diff < 0 ? 'faster' : 'slower'} than the prior ${p} days` : ''}.`,
+        detail: `Median by segment: ${bySeg.map((g) => `${g.s} ${Math.round(M.median(g.xs.map((a) => a.onboarding.goLiveDay!)))} days (${g.xs.length})`).join(' · ')}.`,
+      } : { lead: `No go-lives in the last ${p} days.` }}
+      drivers={slow.slice(0, 3).map((a) => ({ name: a.name, value: `${a.segment} · ${a.onboarding.goLiveDay} days` }))}
+      driversLabel="Slowest go-lives"
+      hint="Median days from signature to go-live, for customers who went live in the period"
+      onClick={() => openList({ title: 'Time to value', subtitle: `Went live in the last ${p} days, slowest first`, keepOrder: true, accounts: slow, note: (a) => `${a.onboarding.goLiveDay} days from signature to go-live` })}
+    />
+  )
+}
+
+/** Open expansion pipeline: how concentrated it is and how much closes soon. */
+export function PipelineTile({ accounts, label = 'Expansion pipeline' }: { accounts: Account[]; label?: string }) {
+  const { openList } = useAppState()
+  const active = M.activeAccounts(accounts)
+  const pipe = M.expansionPipeline(accounts)
+  const withOpps = active.filter((a) => a.opportunities.length)
+  const amt = (a: Account) => M.sum(a.opportunities.map((o) => o.amount))
+  const ins = I.setInsight(withOpps, amt)
+  const opps = withOpps.flatMap((a) => a.opportunities)
+  const soon = M.sum(opps.filter((o) => o.closeDay >= 0 && o.closeDay <= 90).map((o) => o.amount))
+  const csm = M.sum(opps.filter((o) => o.source === 'CSM-sourced').map((o) => o.amount))
+  return (
+    <Tile
+      label={label}
+      hint="Open expansion pipeline"
+      value={fmtMoney(pipe.total)}
+      foot={`${plural(pipe.count, 'open deal')} on ${plural(withOpps.length, 'account')}`}
+      takeaway={withOpps.length ? {
+        lead: `${I.cap(ins.clause)}.`,
+        detail: `${fmtMoney(soon)} (${fmtPct(M.ratio(soon, pipe.total))}) closes in 90 days; CSMs found ${fmtPct(M.ratio(csm, pipe.total))} of it. ${ins.segLine}.`,
+      } : { lead: 'No open expansion deals.' }}
+      drivers={ins.drivers}
+      onClick={() => openList({ title: 'Accounts with open expansion deals', subtitle: 'Open opportunities, largest account first', accounts: withOpps, note: (a) => a.opportunities.map((o) => `${o.type}, ${fmtMoney(o.amount)} (${o.stage.toLowerCase()})`).join('; ') })}
     />
   )
 }
@@ -52,59 +194,15 @@ export function Overview() {
 // Manager: four headline numbers first (the Head of CS read), then who needs help, then detail
 
 function HeadlineTiles() {
-  const { accounts, filters, openList } = useAppState()
-  const active = M.activeAccounts(accounts)
-
-  const now = M.retentionAt(accounts, 24)
-  const back = M.periodMonths(filters.period) // the Period control sets how far back the comparison looks
-  const before = M.retentionAt(accounts, 24 - back)
-  const atRisk = active.filter(M.isAtRisk)
-  const p = filters.period
-  const ttv = M.medianTtvBetween(accounts, -p, 1)
-  const ttvPrev = M.medianTtvBetween(accounts, -2 * p, -p)
-  const goLives = accounts.filter((a) => a.onboarding.goLiveDay !== null && a.closeDay + a.onboarding.goLiveDay >= -p)
-  const pipe = M.expansionPipeline(accounts)
-  const withOpps = active.filter((a) => a.opportunities.length)
-
-
+  const { accounts } = useAppState()
   return (
     <div className="tiles">
       <ActiveArrTile accounts={accounts} />
-      <Tile
-        label="NRR, 12 months"
-        value={fmtPct(now.nrr, 1)}
-        foot={<Delta value={(now.nrr - before.nrr) * 100} suffix={M.trendSuffix(filters.period)} />}
-        hint={`Always the last 12 months. Only the change below follows the Trends filter (vs ${filters.period} days ago). Click for the accounts behind NRR.`}
-        onClick={() => openList(D.nrrList(accounts))}
-      />
-      <Tile
-        label="GRR, 12 months"
-        value={fmtPct(now.grr, 1)}
-        foot={<Delta value={(now.grr - before.grr) * 100} suffix={M.trendSuffix(filters.period)} />}
-        hint={`Always the last 12 months. Only the change below follows the Trends filter (vs ${filters.period} days ago). Click for the accounts behind GRR.`}
-        onClick={() => openList(D.grrList(accounts))}
-      />
-      <Tile
-        label="ARR at risk"
-        value={fmtMoney(M.totalArr(atRisk))}
-        foot={`${plural(atRisk.length, 'account')} · ${fmtPct(M.totalArr(atRisk) / Math.max(1, M.totalArr(active)))} of ARR`}
-        hint="Health score under 50"
-        onClick={() => openList(D.atRiskList(accounts))}
-      />
-      <Tile
-        label="Time to value"
-        value={ttv.n ? `${Math.round(ttv.days)} days` : '—'}
-        foot={ttvPrev.n && ttv.n ? <Delta value={ttv.days - ttvPrev.days} unit="days" goodWhen="down" suffix={`vs prior ${p} days`} /> : 'Signature to go-live, median'}
-        hint="Median days from signature to go-live, for customers who went live in the period"
-        onClick={() => openList({ title: 'Time to value', subtitle: `Went live in the last ${p} days, slowest first`, keepOrder: true, accounts: [...goLives].sort((a, b) => b.onboarding.goLiveDay! - a.onboarding.goLiveDay!), note: (a) => `${a.onboarding.goLiveDay} days from signature to go-live` })}
-      />
-      <Tile
-        label="Expansion pipeline"
-        hint="Open expansion pipeline"
-        value={fmtMoney(pipe.total)}
-        foot={`${plural(pipe.count, 'open deal')} · ${fmtMoney(M.sum(withOpps.flatMap((a) => a.opportunities).filter((o) => o.closeDay >= 0 && o.closeDay <= 90).map((o) => o.amount)))} closing in 90 days`}
-        onClick={() => openList({ title: 'Accounts with open expansion deals', subtitle: 'Open opportunities, largest account first', accounts: withOpps, note: (a) => a.opportunities.map((o) => `${o.type}, ${fmtMoney(o.amount)} (${o.stage.toLowerCase()})`).join('; ') })}
-      />
+      <RetentionTile kind="NRR" />
+      <RetentionTile kind="GRR" />
+      <AtRiskTile accounts={accounts} />
+      <TtvTile accounts={accounts} />
+      <PipelineTile accounts={accounts} />
     </div>
   )
 }
@@ -392,7 +490,7 @@ function BookOfBusiness() {
         </button>
       )}
       <div className="small muted" style={{ marginTop: 8 }}>
-        Accounts bar: accounts against the industry benchmark for the CSM's coverage (about 22 high-touch, 49 mid-touch, 144 pooled); amber means above 90%. NRR and GRR cover the last 12 months. ▼ amber = below target (NRR 100%, GRR 90%, checkpoints on time 70%).
+        Accounts bar: accounts against the industry benchmark for the CSM's coverage (about 22 high-touch, 49 mid-touch, 144 scaled); amber means above 90%. NRR and GRR cover the last 12 months. ▼ amber = below target (NRR 100%, GRR 90%, checkpoints on time 70%).
       </div>
     </Card>
   )
@@ -415,15 +513,33 @@ function MyBook() {
   // Round 31: one definition (renewing, or a notice deadline, within 120 days) for this tile and the My renewals card.
   const renewingSoon = book.filter((a) => M.renewalToWork(a))
   const byNotice = renewingSoon.filter((a) => a.renewalDay! > M.RENEWAL_WINDOW).length
-  const avgHealth = book.length ? Math.round(M.sum(book.map((a) => a.health)) / book.length) : 0
 
   return (
     <>
       <div className="tiles">
         <ActiveArrTile accounts={accounts} />
-        <Tile label="Average health" value={avgHealth} foot={`${book.filter((a) => a.health < 50).length} at risk (under 50)`} onClick={() => openList({ title: 'Lowest health in my book', subtitle: 'Lowest score first', keepOrder: true, accounts: [...book].sort((x, y) => x.health - y.health) })} />
-        <Tile label="Unanswered signals" value={open.length} danger={overdue.length > 0} foot={overdue.length ? `${overdue.length} past deadline · oldest ${Math.round(-Math.min(...overdue.map((s) => s.dueDay)))} days` : 'None past deadline'} onClick={() => openList({ title: 'Open signals in my book', subtitle: 'Accounts with an open risk signal, largest first', accounts: book.filter((a) => open.some((s) => s.accountId === a.id)), note: (a) => open.filter((s) => s.accountId === a.id).map((s) => `${s.type}: ${s.dueDay < 0 ? `overdue ${-Math.round(s.dueDay)} days` : 'open'}`).join(' · ') })} />
-        <Tile label="Renewals to work, 120 days" value={fmtMoney(M.totalArr(renewingSoon))} foot={`${plural(renewingSoon.length, 'account')}${byNotice ? ` · ${byNotice} by notice deadline` : ''}`} hint="Renewing in the next 120 days, or with a notice deadline inside them: the same accounts as My renewals below" onClick={() => openList({ title: 'Renewals to work, next 120 days', subtitle: 'Renewing, or with a notice deadline, in 120 days; soonest renewal first', keepOrder: true, accounts: [...renewingSoon].sort((x, y) => x.renewalDay! - y.renewalDay!) })} />
+        <HealthAvgTile accounts={accounts} onClick={() => openList({ title: 'Lowest health in my book', subtitle: 'Lowest score first', keepOrder: true, accounts: [...book].sort((x, y) => x.health - y.health) })} />
+        {(() => {
+          const si = signalInsight(open)
+          const oldest = overdue.length ? Math.round(-Math.min(...overdue.map((s) => s.dueDay))) : 0
+          return (
+            <Tile
+              label="Unanswered signals" value={open.length} danger={overdue.length > 0}
+              foot={overdue.length ? `${overdue.length} past deadline · oldest ${oldest} days` : 'None past deadline'}
+              takeaway={open.length ? { lead: `${I.cap(si.lead)}.`, detail: overdue.length ? `Start with the ${overdue.length} past deadline; ${fmtMoney(M.totalArr(book.filter((a) => overdue.some((s) => s.accountId === a.id))))} ARR sits on those accounts.` : 'All are inside their deadline.' } : { lead: 'Nothing open: every signal is answered.' }}
+              drivers={si.typeLine} driversLabel="By signal type"
+              onClick={() => openList({ title: 'Open signals in my book', subtitle: 'Accounts with an open risk signal, largest first', accounts: book.filter((a) => open.some((s) => s.accountId === a.id)), note: (a) => open.filter((s) => s.accountId === a.id).map((s) => `${s.type}: ${s.dueDay < 0 ? `overdue ${-Math.round(s.dueDay)} days` : 'open'}`).join(' · ') })}
+            />
+          )
+        })()}
+        <SetTile
+          label="Renewals to work, 120 days" value={fmtMoney(M.totalArr(renewingSoon))} accounts={renewingSoon}
+          foot={`${plural(renewingSoon.length, 'account')}${byNotice ? ` · ${byNotice} by notice deadline` : ''}`}
+          detail={`Your calls: ${callMix(renewingSoon)}.`}
+          empty="Nothing renews or hits a notice deadline in 120 days."
+          hint="Renewing in the next 120 days, or with a notice deadline inside them: the same accounts as My renewals below"
+          onClick={() => openList({ title: 'Renewals to work, next 120 days', subtitle: 'Renewing, or with a notice deadline, in 120 days; soonest renewal first', keepOrder: true, accounts: [...renewingSoon].sort((x, y) => x.renewalDay! - y.renewalDay!) })}
+        />
       </div>
 
       <MyOpenItems />

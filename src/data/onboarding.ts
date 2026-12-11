@@ -198,7 +198,7 @@ export const TITLES: Record<PersonRole, string[]> = {
 export const SEGMENT_RULE: Record<Segment, { rule: string; employees: [number, number] }> = {
   Enterprise: { rule: 'Enterprise: $100K+ ARR or 1,000+ employees', employees: [1000, 6000] },
   'Mid-Market': { rule: 'Mid-Market: $25K–$100K ARR or 200–999 employees', employees: [200, 999] },
-  SMB: { rule: 'SMB: under $25K ARR and under 200 employees', employees: [20, 199] },
+  Commercial: { rule: 'Commercial: under $25K ARR and under 200 employees', employees: [20, 199] },
 }
 
 function assignmentFor(a: Account, all: Account[], signedDay: number, expansion: boolean): Assignment {
@@ -217,7 +217,7 @@ function assignmentFor(a: Account, all: Account[], signedDay: number, expansion:
   const why = expansion
     ? `Existing customer: stays with ${a.csm}, who already owns the account`
     : peers.length === 1
-      ? `${a.csm} is the only CSM for ${a.segment} (pooled coverage)`
+      ? `${a.csm} is the only CSM for ${a.segment} (scaled coverage)`
       : `${a.csm} had the smallest ${a.segment} book when the deal signed: ${books.map((b) => `${b.csm.split(' ')[0]} ${b.accounts}`).join(', ')}`
   return { segment: a.segment, rule: r.rule, employees, books, why }
 }

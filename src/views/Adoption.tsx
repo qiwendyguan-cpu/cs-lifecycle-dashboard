@@ -10,6 +10,7 @@ import { TrendLine } from '../components/charts.tsx'
 import { AccountTable } from '../components/AccountTable.tsx'
 import { AdoptionDefinition, MODEL_KEY, ModelSwitch, UsageAdoption, type Model } from '../components/AdoptionModels.tsx'
 import { useLocalState } from '../localState.ts'
+import { SetTile } from '../components/InsightTiles.tsx'
 
 const BUCKETS: [string, number, number][] = [['Under 40%', 0, 0.4], ['40–60%', 0.4, 0.6], ['60–80%', 0.6, 0.8], ['80–90%', 0.8, 0.9], ['90%+ (near cap)', 0.9, 9]] // round 26: one 90% line, matching Near license cap
 /** Change in active seats over the last 4 weeks, in points of seats bought (utilization points, not a % change). */
@@ -73,30 +74,62 @@ function SeatAdoption({ definition }: { definition: ReactNode }) {
   return (
     <>
       <div className="tiles">
-        <Tile
-          label="License utilization"
-          value={fmtPct(M.median(utils))}
-          foot={<Delta value={(trend[12].utilization - trend[12 - M.weeksBack(filters.period)].utilization) * 100} suffix={M.weeklyTrendSuffix(filters.period)} />}
-          onClick={() => openList(D.utilizationList(accounts))}
-        />
-        <Tile
-          label="ARR under 40% utilization"
-          value={fmtMoney(M.totalArr(under40))}
-          foot={`${plural(under40.length, 'account')}, ${fmtPct(M.ratio(M.totalArr(under40), M.totalArr(live)))} of live ARR`}
-          onClick={() => openList({ title: 'Under 40% license utilization', subtitle: 'Paying for seats they do not use: the strongest early churn signal', accounts: under40, note: adoptionNote })}
-        />
-        <Tile
-          label="Seats falling fast"
-          value={falling.length}
+        {(() => {
+          const wk = 12 - M.weeksBack(filters.period)
+          const ch = (a: Account) => (Math.min(1, a.activeSeatsWeekly[12] / a.seats) - Math.min(1, a.activeSeatsWeekly[wk] / a.seats)) * 100
+          const d = (trend[12].utilization - trend[wk].utilization) * 100
+          const down = live.filter((a) => ch(a) <= -10), up = live.filter((a) => ch(a) >= 10)
+          const since = M.weeklyTrendSuffix(filters.period)
+          const broad = down.length + up.length
+          return (
+            <Tile
+              label="License utilization"
+              value={fmtPct(M.median(utils))}
+              foot={<Delta value={d} suffix={M.weeklyTrendSuffix(filters.period)} />}
+              takeaway={{
+                lead: Math.abs(d) < 1 ? `About flat ${since}: ${down.length} accounts fell 10+ points and ${up.length} rose 10+.` : `${d < 0 ? 'Down' : 'Up'} ${Math.abs(d).toFixed(1)} pts ${since}, ${broad <= 3 ? 'from a handful of accounts' : `a broad move: ${d < 0 ? down.length : up.length} accounts ${d < 0 ? 'fell' : 'rose'} 10+ points, ${d < 0 ? up.length : down.length} ${d < 0 ? 'rose' : 'fell'}`}.`,
+                detail: `Median of ${plural(live.length, 'live account')}. ${under40.length} are under 40%, ${nearCap.length} at 90% or more.`,
+              }}
+              drivers={[...live].sort((a, b) => ch(a) - ch(b)).filter((a) => ch(a) < 0).slice(0, 3).map((a) => ({ name: a.name, value: `−${Math.abs(Math.round(ch(a)))} pts` }))}
+              driversLabel="Biggest falls"
+              onClick={() => openList(D.utilizationList(accounts))}
+            />
+          )
+        })()}
+        {(() => {
+          const wk = 12 - M.weeksBack(filters.period)
+          const fresh = under40.filter((a) => a.activeSeatsWeekly[wk] / a.seats >= 0.4)
+          return (
+            <SetTile
+              label="ARR under 40% utilization" value={fmtMoney(M.totalArr(under40))} accounts={under40}
+              foot={`${plural(under40.length, 'account')}, ${fmtPct(M.ratio(M.totalArr(under40), M.totalArr(live)))} of live ARR`}
+              detail={`${fresh.length ? `${plural(fresh.length, 'account')} (${fmtMoney(M.totalArr(fresh))}) dropped under 40% ${M.weeklyTrendSuffix(filters.period)}; the rest were already there.` : 'None are new: all were under 40% at the start of the period.'} ${plural(under40.filter((a) => a.renewalDay !== null && a.renewalDay <= 120).length, 'account')} renew within 120 days.`}
+              empty="No live account is under 40%."
+              onClick={() => openList({ title: 'Under 40% license utilization', subtitle: 'Paying for seats they do not use: the strongest early churn signal', accounts: under40, note: adoptionNote })}
+            />
+          )
+        })()}
+        <SetTile
+          label="Seats falling fast" value={falling.length} accounts={falling}
           foot={`${fmtMoney(M.totalArr(falling))} ARR · active seats down 10+ pts in 4 weeks`}
+          detail={`${plural(falling.filter((a) => M.utilization(a) < 0.4).length, 'account')} already under 40%; ${plural(falling.filter(M.isAtRisk).length, 'account')} at risk on health.`}
+          empty="No account lost 10+ points of seats in 4 weeks."
+          drivers={[...falling].sort((a, b) => seatTrend(a) - seatTrend(b)).slice(0, 3).map((a) => ({ name: a.name, value: `−${Math.abs(Math.round(seatTrend(a) * 100))} pts · ${fmtMoney(a.arr)}` }))}
+          driversLabel="Steepest falls"
           onClick={() => openList({ title: 'Active seats falling', subtitle: 'Down 10 or more points of purchased seats in 4 weeks', accounts: falling, note: adoptionNote })}
         />
-        <Tile
-          label="Near license cap"
-          value={nearCap.length}
-          foot={`${fmtMoney(M.totalArr(nearCap))} ARR · 90%+ of seats active`}
-          onClick={() => openList({ title: 'Near license cap', subtitle: '90% or more of purchased seats active', accounts: nearCap, note: adoptionNote })}
-        />
+        {(() => {
+          const noOpp = nearCap.filter((a) => !a.opportunities.length)
+          return (
+            <SetTile
+              label="Near license cap" value={nearCap.length} accounts={nearCap}
+              foot={`${fmtMoney(M.totalArr(nearCap))} ARR · 90%+ of seats active`}
+              detail={noOpp.length ? `${plural(noOpp.length, 'account')} (${fmtMoney(M.totalArr(noOpp))}) ${noOpp.length === 1 ? 'has' : 'have'} no open expansion deal: the next upsell conversations.` : 'Every one already has an open expansion deal.'}
+              empty="No account is at 90% of its seats."
+              onClick={() => openList({ title: 'Near license cap', subtitle: '90% or more of purchased seats active', accounts: nearCap, note: adoptionNote })}
+            />
+          )
+        })()}
       </div>
 
       {/* Accounts to call first, then the charts (round 2 panel). */}
