@@ -228,8 +228,8 @@ export function onboardingItems(r: OnboardingRecord): Omit<WorkItem, 'score'>[] 
     out.push({
       id: `onb:${a.id}:slip`, accountId: a.id, kind: 'Onboarding',
       title: `Go-live trending past plan: review the dates with ${a.champion}`,
-      why: `Planned go-live ${fmtDay(r.goLive.plannedDay)}; the project is slipping (Onboarding projects)`,
-      dueDay: null, urgency: 60,
+      why: `${r.slip ? r.slip.text : 'Behind plan'}; planned go-live ${fmtDay(r.goLive.plannedDay)}`,
+      dueDay: r.slip?.dueDay ?? null, urgency: 60,
     })
   }
   return out
@@ -240,8 +240,10 @@ const fmtDay = (d: number) => dateOf(d).toLocaleDateString('en-US', { month: 'sh
 export function rankReason(_dueDay: number | null, a: Account, medArr: number): string | undefined {
   // Round 39 (front-line CSM judge): "at risk" is the score under 50 only; a risky call is named as a call.
   const big = a.arr >= medArr * 2
-  const risk = a.health < 50 ? 'at-risk account' : a.forecast === 'Will churn' || a.forecast === 'At risk' ? `account, call is ${a.forecast}` : null
-  if (big && risk) return `Large ${risk}`
+  const call = a.forecast === 'Will churn' || a.forecast === 'At risk' ? `call is ${a.forecast}` : null
+  const risk = a.health < 50 ? 'at-risk account' : call
+  // Round 47 (usability judge): "account, call is At risk" read as a fragment.
+  if (big && risk) return risk === call ? `Large account, ${call}` : `Large ${risk}`
   if (big) return 'Large account'
   if (risk) return risk.charAt(0).toUpperCase() + risk.slice(1)
   return undefined

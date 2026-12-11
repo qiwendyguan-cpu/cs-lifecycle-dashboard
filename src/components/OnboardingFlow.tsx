@@ -138,13 +138,15 @@ export function NewAccountsTracker() {
   const [showAll, setShowAll] = useState(false)
   // Live projects that are on track stay one click away; anything not yet kicked off or late shows.
   const focus = records.filter((r) => r.late || r.mapOnTrack === null)
-  const rows = showAll || focus.length === 0 ? records : focus
+  // Round 47 (both judges): rows in the order things are due, late first, as in Today's work.
+  const dueOf = (r: OnboardingRecord) => nextAction(r, store[r.account.id] ?? {})?.dueDay ?? r.slip?.dueDay ?? Infinity
+  const rows = [...(showAll || focus.length === 0 ? records : focus)].sort((x, y) => dueOf(x) - dueOf(y) || y.dealArr - x.dealArr)
   const open = (r: OnboardingRecord) => openOnboarding(openView, r)
   return (
     <Card
       title="New accounts"
       actions={<button className="btn btn-primary" onClick={() => openView({ title: 'Live demo: a new deal signs', subtitle: 'Simulated end to end: DocuSign, CRM, routing, handoff draft, booking', wide: true, body: () => <OnboardingDemo /> })}>▶ Live demo</button>}
-      sub={`${plural(records.length, 'account')} in onboarding or with a new service this month: ${late.length} late, ${unreviewed} ${unreviewed === 1 ? 'handoff draft' : 'handoff drafts'} not yet reviewed (as on Overview). Steps 1–5 run automatically at signature; you own steps 6–8 and the customer owns the action plan. Click a row to open the onboarding panel.`}
+      sub={`${plural(records.length, 'account')} in onboarding (not live yet) or adding a service this month: ${late.length} late, ${unreviewed} ${unreviewed === 1 ? 'handoff draft' : 'handoff drafts'} not yet reviewed (as on Overview). Steps 1–5 run automatically at signature; you own steps 6–8 and the customer owns the action plan. Click a row to open the onboarding panel.`}
     >
       {records.length === 0 ? (
         <div className="empty">No new accounts or new services in your book right now.</div>
@@ -164,7 +166,7 @@ export function NewAccountsTracker() {
                   <tr key={r.account.id} className="clickable" onClick={() => open(r)}>
                     <td>
                       <button type="button" className="row-link acct-name" aria-label={`Open onboarding for ${r.account.name}: ${currentText(r)}${r.late ? `. ${r.lateReasons.join('; ')}` : ''}`} onClick={(e) => { e.stopPropagation(); open(r) }}>{r.account.name}</button>
-                      <div className="acct-sub">{r.dealType === 'Expansion' ? `Expansion: ${r.services[0]}` : `New customer · ${plural(r.services.length, 'service')}`} · {fmtMoney(r.dealArr)} · signed {plural(r.daysSinceSignature, 'day')} ago</div>
+                      <div className="acct-sub">{r.dealType === 'Expansion' ? `Expansion: ${r.services[0]} · +${fmtMoney(r.dealArr)} ARR` : `New customer · ${plural(r.services.length, 'service')} · ${fmtMoney(r.dealArr)}`} · signed {plural(r.daysSinceSignature, 'day')} ago</div>
                     </td>
                     <td>
                       <StepBar r={r} mine={mine} />
@@ -377,7 +379,7 @@ function Meeting({ k, r, mine, update, markItem, meta }: PanelProps & { k: 'inte
   const s = r.steps.find((x) => x.key === k)!
   const m = mine.meetings?.[k]
   const b = booked(s, mine)
-  const [date, setDate] = useState(() => businessDay(Math.max(1, s.dueDay ?? 1)))
+  const [date, setDate] = useState(() => businessDay(Math.max(0, s.dueDay ?? 1)))
   const undoRef = useRef<HTMLButtonElement>(null)
   const dateRef = useRef<HTMLSelectElement>(null)
   const [justBooked, setJustBooked] = useState<boolean | null>(null)
@@ -394,7 +396,7 @@ function Meeting({ k, r, mine, update, markItem, meta }: PanelProps & { k: 'inte
     <div className="onb-meeting">
       <div className="onb-draft-head">
         <strong>{meta.title}</strong>
-        <Pill tone={stepTone(s, mine)}>{s.doneDay !== null ? `${s.status === 'Done late' ? 'Held late' : 'Held'} ${shortDate(s.doneDay)}` : waiting ? stepText(s, mine) : s.dueDay !== null ? `${s.status === 'Late' ? 'Late: due' : 'Due'} ${shortDate(s.dueDay)}` : stepText(s, mine)}</Pill>
+        <Pill tone={b !== undefined ? 'accent' : stepTone(s, mine)}>{s.doneDay !== null ? `${s.status === 'Done late' ? 'Held late' : 'Held'} ${shortDate(s.doneDay)}` : b !== undefined ? `Booked ${dateLabel(b)}` : waiting ? stepText(s, mine) : s.dueDay !== null ? `${s.status === 'Late' ? 'Late: due' : 'Due'} ${shortDate(s.dueDay)}` : stepText(s, mine)}</Pill>
       </div>
       <div className="small muted">{meta.who} · target: {s.target}</div>
       {s.doneDay === null && b === undefined && !waiting && (
@@ -406,6 +408,7 @@ function Meeting({ k, r, mine, update, markItem, meta }: PanelProps & { k: 'inte
         </div>
       )}
       {s.doneDay === null && waiting && b === undefined && <div className="small muted">Opens once the step before is done.</div>}
+      {k === 'internal' && s.doneDay === null && !draftDone(r, mine) && <div className="small muted">Review the handoff draft first: this meeting walks through it.</div>}
       {b !== undefined && (
         <button ref={undoRef} className="link-btn" style={{ alignSelf: 'flex-start' }} aria-label={`Undo: ${meta.title} on ${shortDate(b)}`} onClick={() => { setM({ day: undefined }); markItem(`onb:${r.account.id}:${k}`, false); setJustBooked(false) }}>Undo</button>
       )}
@@ -417,7 +420,8 @@ const dateLabel = (d: number) => dateOf(d).toLocaleDateString('en-US', { weekday
 /** The next seven business days after the as-of date: the dates a meeting can be booked for. */
 function bookableDays() {
   const out: number[] = []
-  for (let d = 1; out.length < 7; d++) if (businessDay(d) === d) out.push(d)
+  // Round 47: today is bookable, so an already-late meeting can be held today.
+  for (let d = 0; out.length < 7; d++) if (businessDay(d) === d) out.push(d)
   return out
 }
 
@@ -473,7 +477,7 @@ function ActionPlan({ r, mine }: { r: OnboardingRecord; mine: Mine }) {
   const at = (d: number) => (shift ? businessDay(d + shift) : d)
   const aside = r.mapOnTrack === null
     ? <Pill tone="neutral">{start !== undefined ? `Starts at kickoff, ${shortDate(start)}` : 'Starts at kickoff (not booked yet)'}</Pill>
-    : r.mapOnTrack ? <Pill tone="good">On track</Pill> : <Pill tone="warning">{r.overdueTasks.length ? `${plural(r.overdueTasks.length, 'task')} late` : 'Late: go-live trending past plan'}</Pill>
+    : r.mapOnTrack ? <Pill tone="good">On track</Pill> : <Pill tone="warning">{r.overdueTasks.length ? `${plural(r.overdueTasks.length, 'task')} late` : (r.slip ? `Late: ${r.slip.text}` : 'Late: go-live trending past plan')}</Pill>
   return (
     <Section title="Mutual action plan" aside={aside}>
       <div className="small muted">

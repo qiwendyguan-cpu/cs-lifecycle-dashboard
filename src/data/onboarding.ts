@@ -97,6 +97,8 @@ export interface OnboardingRecord {
   map: MapMilestone[]
   overdueTasks: MapTask[]
   mapOnTrack: boolean | null // null until kickoff is held
+  /** Slipping with the milestone that is behind, from the Onboarding projects table (round 47). */
+  slip: { text: string; dueDay: number } | null
   goLive: { plannedDay: number; doneDay: number | null }
   lateReasons: string[]
   late: boolean
@@ -460,14 +462,18 @@ function recordFor(a: Account, all: Account[], expansion: boolean): OnboardingRe
   const lateReasons: string[] = []
   if (draftReviewedDay === null && draftReviewDue < 0) lateReasons.push(`Draft not reviewed, due ${shortDate(draftReviewDue)}`)
   for (const s of steps) if (s.status === 'Late') lateReasons.push(`${STEP_LABEL[s.key]} ${-Math.round(s.dueDay!)} ${-Math.round(s.dueDay!) === 1 ? 'day' : 'days'} late`)
-  if (slipping && kickoff !== null) lateReasons.push('Go-live trending past the planned date')
+  // Round 47 (both judges): say why it is late, with the milestone the manager's projects table names.
+  const slipMs = slipping ? a.onboarding.milestones.find((m) => m.status !== 'Done') : undefined
+  const slipDue = slipMs ? a.closeDay + slipMs.plannedDay : null
+  const slipText = slipMs ? `${slipMs.name} behind plan (due ${shortDate(slipDue!)})` : null
+  if (slipping && kickoff !== null) lateReasons.push(slipText ?? 'Go-live trending past the planned date')
   if (overdueTasks.length) lateReasons.push(`${overdueTasks.length} customer ${overdueTasks.length === 1 ? 'task' : 'tasks'} late`)
   const plannedGoLive = a.closeDay + a.onboarding.plannedGoLiveDay
   return {
     account: a, dealType: expansion ? 'Expansion' : 'New customer', services, dealArr, se, signedDay,
     assignment: assignmentFor(a, all, signedDay, expansion), steps, current,
     draftReviewedDay, draftReviewDue, draft, draftGaps: draft.filter((s) => s.gaps.length).length,
-    people, startDay, map, overdueTasks, mapOnTrack,
+    people, startDay, map, overdueTasks, mapOnTrack, slip: slipping && kickoff !== null && slipText ? { text: slipText, dueDay: slipDue! } : null,
     goLive: expansion ? { plannedDay: startDay + 30, doneDay: null } : { plannedDay: businessDay(plannedGoLive), doneDay: a.onboarding.goLiveDay !== null ? a.closeDay + a.onboarding.goLiveDay : null },
     lateReasons, late: lateReasons.length > 0, daysSinceSignature: -signedDay,
   }

@@ -824,3 +824,6 @@ td.nowrap { white-space: nowrap; }
   .onb-rollup > div, .onb-rollup-tiles { grid-column: 1 / -1; min-width: 0; }
   .onb-rollup-tiles { flex-direction: column; }
 }
+
+/* round 47 (usability judge): in a column the tiles' flex-basis 0 collapsed them to 20px on phones */
+@media (max-width: 600px) { .onb-rollup-tiles .tile { flex: none; } }

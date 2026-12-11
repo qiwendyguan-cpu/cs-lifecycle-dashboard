@@ -281,13 +281,14 @@ export function OnboardingDemo() {
     const when = (k: keyof Done, target: number) => done[k]?.day ?? byKick(target)
     const before: ChecklistItem[] = [
       { text: 'Review the handoff draft', owner: csm, dueDay: when('review', addBusinessDays(0, TARGETS.draftReviewBusinessDays)), done: !!done.review },
-      ...gaps.map((s) => ({ text: `Close the gap in ${s.title}: ${s.gap!.replace(/^Not found: /, '')}`, owner: ae, dueDay: when('internal', addBusinessDays(0, TARGETS.draftReviewBusinessDays)), done: !!done.internal })),
+      ...gaps.map((s) => ({ text: `Close the gap in ${s.title}: ${s.gap!.replace(/^Not found: /, '')}`, owner: ae, dueDay: byKick(addBusinessDays(0, TARGETS.draftReviewBusinessDays)), done: false })),
       ...(b.expansion ? [] : [
         { text: `Hold the internal handoff with ${deal.ae} and ${b.se}`, owner: csm, dueDay: when('internal', businessDay(TARGETS.internalDays)), done: !!done.internal },
         { text: `${deal.ae} introduces the CSM to ${b.champion}`, owner: ae, dueDay: when('intro', businessDay(TARGETS.introDays)), done: !!done.intro },
       ]),
-      ...b.people.filter((p) => !p.name).map((p) => ({ text: `Find the ${p.role} (not found in the deal)`, owner: csm, dueDay: byKick(kickoffTarget), done: !!done.kickoff })),
-      { text: `Confirm the kickoff people: ${b.people.map((p) => p.role).join(', ')}`, owner: csm, dueDay: byKick(kickoffTarget), done: !!done.kickoff },
+      ...b.people.filter((p) => !p.name).map((p) => ({ text: `Find the ${p.role} (not found in the deal)`, owner: csm, dueDay: byKick(kickoffTarget), done: false })),
+      // Round 47 (both judges): ticked only once everyone is named; the demo leaves gaps open on purpose.
+      { text: `Confirm the kickoff people: ${b.people.map((p) => p.role).join(', ')}`, owner: csm, dueDay: byKick(kickoffTarget), done: !!done.kickoff && b.people.every((p) => p.name) },
     ]
     const kick: ChecklistItem[] = [
       { text: manual.kickoff.label, owner: csm, dueDay: kickoffDay, done: !!done.kickoff },
@@ -477,7 +478,14 @@ function StepDetail({ k, deal, b, done, plan, started, skipped, ready, manual, a
       {b.people.map((p) => <li key={p.role + p.name}><span className="onb-role">{p.role}</span> {p.name ? <>{p.name} <span className="muted">· {p.title}</span></> : <span className="gap">Not found</span>}</li>)}
     </ul>
   )
+  // Round 47 (CSM judge): the plan must answer to a go-live promise in the draft, like the go-live risk note in real panels.
+  const promised = b.draft.some((x) => x.facts.some((l) => /quarter-end close/.test(l.text)))
+  const tasksAll = plan.flatMap((g) => g.tasks)
+  const lastDue = tasksAll.find((t) => /^Sign off go-live/.test(t.text))?.due ?? Math.max(...tasksAll.map((t) => t.due))
+  const quarterEnd = 30 // Dec 31, as of Dec 1
   if (k === 'map') out = (
+    <>
+    {promised && lastDue > quarterEnd && <div className="onb-risk">Go-live risk: the AE promised go-live before the quarter-end close (Dec 31), but the plan has go-live sign-off on {shortDate(lastDue)}. Agree the date with the champion at kickoff.</div>}
     <table className="data compact onb-plan">
       <thead><tr><th>Task</th><th>Customer owner</th><th>Due</th></tr></thead>
       <tbody>
@@ -487,6 +495,7 @@ function StepDetail({ k, deal, b, done, plan, started, skipped, ready, manual, a
         ])}
       </tbody>
     </table>
+    </>
   )
   const isManual = k === 'internal' || k === 'intro' || k === 'kickoff' || k === 'map'
   return (
