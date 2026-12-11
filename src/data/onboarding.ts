@@ -140,7 +140,7 @@ function status(dueDay: number, doneDay: number | null): StepStatus {
 }
 
 // ---------- Fact pools (finance operations) ----------
-const SERVICE_GOALS: Record<Service, string[]> = {
+export const SERVICE_GOALS: Record<Service, string[]> = {
   'AP automation': ['Cut invoice processing time from 9 days to under 3', 'Free two AP clerks for vendor management', 'Replace spreadsheet approvals before the audit'],
   'AR collections': ['Reduce DSO by 10 days within two quarters', 'Stop chasing overdue invoices by hand', 'See cash coming in a week ahead'],
   'Expense management': ['Stop chasing receipts at month-end', 'Reimburse employees within 5 days', 'Enforce the travel policy before spend, not after'],
@@ -148,7 +148,7 @@ const SERVICE_GOALS: Record<Service, string[]> = {
   'Spend controls': ['Cap department spend before it happens', 'Replace shared cards with one card per employee', 'Catch out-of-policy spend the same day'],
   'Vendor payments': ['Stop paying vendors late: late fees ran $40K last year', 'Pay international vendors without wire fees', 'Remove duplicate vendor records'],
 }
-const SERVICE_CRITERION: Record<Service, string> = {
+export const SERVICE_CRITERION: Record<Service, string> = {
   'AP automation': '80% of invoices coded automatically by day 60',
   'AR collections': 'Dunning sent on day 1 past due for every open invoice',
   'Expense management': '95% of expenses with a receipt at submission',
@@ -165,15 +165,15 @@ export const SERVICE_OWNER: Record<Service, PersonRole> = {
   'Spend controls': 'Controller',
   'Vendor payments': 'AP owner',
 }
-const RISKS = [
+export const RISKS = [
   'ERP upgrade planned for next quarter could delay the sync',
   'The controller was not on any sales call',
   'IT security review not yet started',
   'Previous tool rollout failed; the team is wary of change',
   'Year-end close falls inside the implementation window',
 ]
-const TECH = ['NetSuite', 'Sage Intacct', 'QuickBooks Online', 'Microsoft Dynamics 365', 'SAP Business One']
-const TITLES: Record<PersonRole, string[]> = {
+export const TECH = ['NetSuite', 'Sage Intacct', 'QuickBooks Online', 'Microsoft Dynamics 365', 'SAP Business One']
+export const TITLES: Record<PersonRole, string[]> = {
   Champion: ['VP Finance', 'Director of Finance Operations', 'Head of Accounting'],
   'Primary user': ['Senior AP specialist', 'AR analyst', 'Staff accountant'],
   Controller: ['Controller', 'Assistant controller'],
@@ -182,7 +182,7 @@ const TITLES: Record<PersonRole, string[]> = {
 }
 
 // ---------- Assignment ----------
-const SEGMENT_RULE: Record<Segment, { rule: string; employees: [number, number] }> = {
+export const SEGMENT_RULE: Record<Segment, { rule: string; employees: [number, number] }> = {
   Enterprise: { rule: 'Enterprise: $100K+ ARR or 1,000+ employees', employees: [1000, 6000] },
   'Mid-Market': { rule: 'Mid-Market: $25K–$100K ARR or 200–999 employees', employees: [200, 999] },
   SMB: { rule: 'SMB: under $25K ARR and under 200 employees', employees: [20, 199] },
@@ -299,7 +299,7 @@ export function businessDay(day: number) {
 /** Customer tasks grouped into the 2-week, 1-month and 3-month milestones. Due dates come from the onboarding
  *  plan already in the data, so "late" here agrees with the Onboarding projects table. */
 /** The customer's setup task for each service: what they must hand over before it can go live. */
-const SERVICE_TASK: Record<Service, [string, PersonRole]> = {
+export const SERVICE_TASK: Record<Service, [string, PersonRole]> = {
   'AP automation': ['Approve the AP approval chains', 'AP owner'],
   'AR collections': ['Test the AR sync with a sample batch', 'AR owner'],
   'Expense management': ['Upload the expense policy', 'Controller'],

@@ -13,6 +13,7 @@ import { useAppState } from '../state.tsx'
 import { useLocalState } from '../localState.ts'
 import { fmtMoney, fmtPct, plural } from '../format.ts'
 import { BarList, Card, MiniBar, Pill, type Tone } from './ui.tsx'
+import { OnboardingChecklist, OnboardingDemo, checklistFromRecord } from './OnboardingDemo.tsx'
 
 // Late is amber, never red: red is reserved for accounts at risk (round 42). One word for it everywhere: Late.
 const STEP_TONE: Record<StepStatus, Tone> = { Done: 'good', 'Done late': 'good', Late: 'warning', Behind: 'warning', Due: 'accent', Waiting: 'neutral', Skipped: 'neutral' }
@@ -122,6 +123,7 @@ export function NewAccountsTracker() {
   return (
     <Card
       title="New accounts"
+      actions={<button className="btn btn-primary" onClick={() => openView({ title: 'Live demo: a new deal signs', subtitle: 'Simulated end to end: DocuSign, CRM, routing, handoff draft, booking', wide: true, body: () => <OnboardingDemo /> })}>▶ Live demo</button>}
       sub={`${plural(records.length, 'account')} in onboarding or with a new service this month: ${late.length} late, ${unreviewed} ${unreviewed === 1 ? 'handoff draft' : 'handoff drafts'} not yet reviewed (as on Overview). Steps 1–5 run automatically at signature; you own steps 6–8 and the customer owns the action plan. Click a row to open the onboarding panel.`}
     >
       {records.length === 0 ? (
@@ -204,6 +206,9 @@ export function OnboardingPanel({ id }: { id: string }) {
       <Meetings r={r} {...panel} />
       <KickoffPeople r={r} {...panel} />
       <ActionPlan r={r} mine={panel.mine} />
+      <Section title="Onboarding checklist">
+        <OnboardingChecklist key={a.id} title={a.name} build={() => checklistFromRecord(r)} />
+      </Section>
       <div className="small muted">
         Simulated: DocuSign, the CRM, Gong, email and meeting booking. Nothing connects to a real system, and every source is labelled. Your confirmations, notes and bookings are saved in this browser only.
       </div>

@@ -25,6 +25,8 @@ import { QbrPrep } from './Qbr.tsx'
 export function Drawer() {
   const { drawer, back, closeDrawer } = useAppState()
   const [edits] = useLocalState<EditStore>(EDITS_KEY, {})
+  // Full screen is a choice, remembered in this browser (user request, 2026-12-10).
+  const [full, setFull] = useLocalState<boolean>('drawer-full', false)
   const top = drawer.at(-1)
   const ref = useRef<HTMLDivElement>(null)
   const open = !!top
@@ -66,7 +68,7 @@ export function Drawer() {
   return (
     <>
       <div className="scrim" onClick={closeDrawer} />
-      <div className={`drawer${top.kind === 'list' || (top.kind === 'view' && top.wide) ? ' drawer-wide' : ''}`} role="dialog" aria-modal="true" aria-labelledby="drawer-title" tabIndex={-1} ref={ref}>
+      <div className={`drawer${top.kind === 'list' || (top.kind === 'view' && top.wide) ? ' drawer-wide' : ''}${full ? ' drawer-full' : ''}`} role="dialog" aria-modal="true" aria-labelledby="drawer-title" tabIndex={-1} ref={ref}>
         <div className="drawer-head">
           {drawer.length > 1 && (
             <button className="icon-btn" onClick={back} aria-label="Back">
@@ -83,6 +85,9 @@ export function Drawer() {
               <AccountHeader a={account} />
             ) : null}
           </div>
+          <button className="icon-btn drawer-expand" onClick={() => setFull(!full)} aria-pressed={full} aria-label={full ? 'Exit full screen' : 'Expand to full screen'} title={full ? 'Exit full screen' : 'Expand to full screen'}>
+            {full ? '⤡' : '⤢'}
+          </button>
           <button className="icon-btn" onClick={closeDrawer} aria-label="Close">
             ×
           </button>
