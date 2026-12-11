@@ -148,7 +148,7 @@ function OnboardingProjects() {
                       const tasks = rec.map.flatMap((m) => m.tasks)
                       const tasksDone = tasks.filter((t) => t.status === "Done").length
                       const isMap = rec.current?.key === 'map'
-                      return <><MiniBar value={n - 1 + (isMap && tasks.length ? tasksDone / tasks.length : 0)} max={rec.steps.length} label={`Step ${n} of ${rec.steps.length}`} width={70} />{isMap && <div className="acct-sub">action plan: {tasksDone} of {tasks.length} tasks done</div>}</>
+                      return <><MiniBar value={n - 1 + (isMap && tasks.length ? tasksDone / tasks.length : 0)} max={rec.steps.length} label={isMap ? `Step ${n} of ${rec.steps.length} (action plan)` : `Step ${n} of ${rec.steps.length}`} width={70} />{isMap && <div className="acct-sub">action plan: {tasksDone} of {tasks.length} tasks done</div>}</>
                     })()}</td>
                     <td><Pill tone={ONB_TONE[a.onboarding.status]}>{a.onboarding.status}</Pill></td>
                     <td className="small">

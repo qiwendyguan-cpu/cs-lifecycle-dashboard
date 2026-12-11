@@ -915,3 +915,13 @@ td.nowrap { white-space: nowrap; }
 .drawer-head .drawer-qbr { order: 99; margin-left: auto; display: inline-flex; }
 .drawer .drawer-facts { font-size: 13px; gap: 2px 10px; }
 .drawer-head .drawer-qbr { gap: 0.3em; } /* 48g bug fix: "PrepareQBR" */
+
+/* ---- Round 48g ---- */
+/* Empty-field prompts are calls to action: full secondary contrast (judge: 2.36:1). */
+.edit-value .muted, .edit-value .edit-pencil { color: var(--text-2); }
+/* Key facts 2x2 in the side panel; 4 across only in full screen. */
+.drawer:not(.drawer-full) .kv.kv-facts { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+/* Only the Next step editor (text + date) spans the row; dropdown editors stay in their slot. */
+.kv .editable.editing { grid-column: auto; }
+.kv .next-step-slot.editing { grid-column: 1 / -1; }
+.kv .editable.editing .edit-form { flex-wrap: wrap; }

@@ -331,7 +331,7 @@ const FIRST = ['Jordan', 'Avery', 'Morgan', 'Riley', 'Casey', 'Quinn', 'Taylor',
 const LAST = ['Nguyen', 'Patel', 'Garcia', 'Schmidt', 'Okoye', 'Tanaka', 'Haddad', 'Larsen', 'Moreau', 'Silva', 'Novak', 'Brennan', 'Iyer', 'Kowalski', 'Mensah', 'Ortiz', 'Lindqvist', 'Abara']
 const person = () => `${pick(FIRST)} ${pick(LAST)}`
 const PROMISES = [
-  'CRM integration live by go-live',
+  'CRM integration live', // 48g: its due date isn't tied to go-live, so the text doesn't claim it
   'Custom approval routing for finance team',
   'Dedicated onboarding for 3 regional teams',
   'SSO enabled before rollout',

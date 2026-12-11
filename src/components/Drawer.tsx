@@ -168,7 +168,8 @@ function AccountHeader({ a }: { a: Account }) {
         <StatusPill a={a} />
         <Pill tone="neutral">{a.stage}</Pill>
         {/* Round 48f (Head of CS): the CSM's call is back in the header as plain text, amber when it's a risk call. */}
-        {a.forecast && <span className={`small header-call${a.forecast === 'At risk' || a.forecast === 'Will churn' ? ' warn-text' : ''}`} title={a.forecastReason ? `Reason: ${a.forecastReason}` : undefined}>Call: <strong>{a.forecast}</strong></span>}
+        {/* 48g (4 judges): neutral text and its own name, so it never reads as a second health pill. */}
+        {a.forecast && <span className="small header-call muted" title={a.forecastReason ? `Reason: ${a.forecastReason}` : undefined}>Forecast call: <strong className="text">{a.forecast}</strong></span>}
         {(a.stage === 'Onboarding' || a.stage === 'Contract signed') && (() => { const r = onboardingRecords([a])[0]; return r ? <button className="link-btn small" onClick={() => openOnboarding(openView, r)}>Open the onboarding plan ›</button> : null })()}
         {a.stage !== 'Churned' && <button className="btn btn-small drawer-qbr" aria-label="Prepare QBR" onClick={() => openView({ title: `QBR prep: ${a.name}`, subtitle: `${a.champion} · CSM ${a.csm}`, body: () => <QbrPrep a={a} /> })}><span className="qbr-word">Prepare </span>QBR</button>}
         {a.partialData && <span title="Some product-usage data is missing for this account this week, so usage-based parts of the health score may be low."><Pill tone="warning">Partial usage data</Pill></span>}
@@ -243,16 +244,21 @@ export function AccountPanel({ a }: { a: Account }) {
   const trend = a.healthWeekly.slice(13 - trendWeeks)
 
   type Step = { label: string; detail: string; when: string; tone: 'done' | 'warn' | 'bad' | '' }
+  // 48g (front-line CSM): Journey matches the onboarding plan for deals still in it.
+  const rec = onboardingRecords([a])[0]
+  const kickHeld = rec ? rec.steps.find((x) => x.key === 'kickoff')?.doneDay != null : a.closeDay + ob.kickoffDay <= 0
+  const kickDay = rec && !kickHeld ? rec.startDay : a.closeDay + ob.kickoffDay
+  const draftOpen = !!rec && rec.draftReviewedDay === null
   const steps: Step[] = [
-    { label: 'Contract signed', detail: `${fmtMoney(a.arrHistory.find((x) => x > 0) ?? a.arr)} ARR at signing · ${a.termMonths}-month term · AE ${a.ae}`, when: fmtDate(a.closeDay), tone: 'done' },
+    { label: 'Contract signed', detail: `${fmtMoney(rec && rec.dealType !== 'Expansion' ? rec.dealArr : (a.arrHistory.find((x) => x > 0) ?? a.arr))} ARR at signing · ${a.termMonths}-month term · AE ${a.ae}`, when: fmtDate(a.closeDay), tone: 'done' },
     {
       label: `Handoff: AE → CSM (${a.csm})`,
-      detail: `${fmtPct(a.handoffA.completeness)} complete${a.handoffA.acceptedDay === null ? ' · awaiting acceptance' : ''}`,
+      detail: draftOpen ? `AE filled ${fmtPct(a.handoffA.completeness)} · draft not reviewed yet (see the onboarding plan)` : `${fmtPct(a.handoffA.completeness)} complete${a.handoffA.acceptedDay === null ? ' · awaiting acceptance' : ''}`,
       when: fmtDate(a.handoffA.sentDay),
-      tone: a.handoffA.acceptedDay === null ? '' : a.handoffA.completeness === 1 ? 'done' : 'warn',
+      tone: draftOpen ? 'warn' : a.handoffA.acceptedDay === null ? '' : a.handoffA.completeness === 1 ? 'done' : 'warn',
     },
     // Round 27 (CS Ops judge): a kickoff after the as-of date is planned, not held.
-    { label: a.closeDay + ob.kickoffDay <= 0 ? 'Kickoff' : 'Kickoff (planned)', detail: `Day ${ob.kickoffDay} after signature`, when: fmtDate(a.closeDay + ob.kickoffDay), tone: a.closeDay + ob.kickoffDay <= 0 ? 'done' : '' },
+    { label: kickHeld ? 'Kickoff' : 'Kickoff (target)', detail: `Day ${kickDay - a.closeDay} after signature`, when: fmtDate(kickDay), tone: kickHeld ? 'done' : '' },
     {
       label: 'Go-live',
       detail:
@@ -436,6 +442,7 @@ export function AccountPanel({ a }: { a: Account }) {
       <div className="section">
         <h3>Handoff record</h3>
         <div className="stack">
+          {onboardingRecords([a])[0]?.draftReviewedDay === null && <div className="small muted">These are the items the AE filled in. Your review of the draft is in the onboarding plan.</div>}
           <HandoffChecklist h={a.handoffA} items={HANDOFF_A_ITEMS} title={`Handoff: AE ${a.ae} → CSM ${a.csm}`} />
         </div>
       </div>
