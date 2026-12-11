@@ -126,7 +126,7 @@ export function Journey() {
   const inStage = (s: Stage) => active.filter((a) => a.stage === s)
 
   const stageFlag: Record<string, { n: number; label: string; filter: (a: Account) => boolean; note: (a: Account) => string }> = {
-    'Contract signed': { n: 0, label: 'not yet accepted by the CSM', filter: (a) => a.handoffA.acceptedDay === null, note: (a) => `Handoff to ${a.csm} sent ${fmtRelDays(a.handoffA.sentDay)}` },
+    'Contract signed': { n: 0, label: 'handoff draft not yet reviewed', filter: (a) => a.handoffA.acceptedDay === null, note: (a) => `Draft ready for ${a.csm} ${fmtRelDays(a.closeDay)}` },
     Onboarding: { n: 0, label: 'stalled', filter: (a) => a.onboarding.stalled, note: (a) => a.onboarding.stallReason ?? a.onboarding.status },
     Adopting: { n: 0, label: 'at risk', filter: M.isAtRisk, note: riskReason },
     Mature: { n: 0, label: 'at risk', filter: M.isAtRisk, note: riskReason },

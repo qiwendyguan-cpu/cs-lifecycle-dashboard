@@ -1,0 +1,459 @@
+// Onboarding as a nine-step flow that starts itself at signature (2026-12-10 build).
+//
+//   Automated on signature: signed → Closed Won → assigned → draft ready → notified
+//   People-led handoff:     internal handoff (AE + CSM) → customer introduction
+//   Implementation:         kickoff → mutual action plan on track
+//
+// Everything here is derived from the generated accounts plus a hash of the account id. Nothing draws from the
+// main random stream, so every existing number on the site stays the same. The systems behind it (DocuSign, the
+// CRM, the call recorder, email, calendar booking) are simulated, and every fact carries a source label.
+import { ACCOUNTS, CSMS, HANDOFF_A_ITEMS, dateOf, type Account, type Segment } from './generate.ts'
+
+// ---------- Targets (change as needed) ----------
+export const TARGETS = {
+  automatedMinutes: 15, // steps 1–5 finish within minutes of signature
+  draftReviewBusinessDays: 2,
+  internalDays: 5,
+  introDays: 5,
+  kickoffDays: 10,
+  mapMilestones: [14, 30, 90] as const, // days after the start date (kickoff)
+}
+
+// ---------- Vocabulary: a finance-operations product (AP, AR, close) ----------
+export const SERVICES = ['AP automation', 'AR collections', 'Expense management', 'Close management', 'Spend controls', 'Vendor payments'] as const
+export type Service = (typeof SERVICES)[number]
+export const SOLUTIONS_ENGINEERS = ['Jamie Fox', 'Mira Holt', 'Owen Brooks'] as const
+
+export type DealType = 'New customer' | 'Expansion'
+export type StepKey = 'signed' | 'closedWon' | 'assigned' | 'draft' | 'notified' | 'internal' | 'intro' | 'kickoff' | 'map'
+export const STAGE_GROUPS: { name: string; steps: StepKey[] }[] = [
+  { name: 'Automated on signature', steps: ['signed', 'closedWon', 'assigned', 'draft', 'notified'] },
+  { name: 'People-led handoff', steps: ['internal', 'intro'] },
+  { name: 'Implementation', steps: ['kickoff', 'map'] },
+]
+export const STEP_LABEL: Record<StepKey, string> = {
+  signed: 'Signed',
+  closedWon: 'Closed Won',
+  assigned: 'Assigned',
+  draft: 'Draft ready',
+  notified: 'CSM notified',
+  internal: 'Internal handoff',
+  intro: 'Customer introduction',
+  kickoff: 'Kickoff',
+  map: 'Action plan',
+}
+
+export type StepStatus = 'Done' | 'Done late' | 'Late' | 'Due' | 'Waiting' | 'Skipped' | 'Behind'
+export interface Step {
+  key: StepKey
+  owner: 'System' | 'AE' | 'CSM' | 'Customer'
+  /** Absolute day it is due (day offsets from the as-of date); null for automated steps. */
+  dueDay: number | null
+  doneDay: number | null
+  /** Clock time for the automated steps, e.g. "2:41 PM". */
+  at: string | null
+  status: StepStatus
+  target: string
+}
+
+export type SourceKind = 'Gong call' | 'CRM note' | 'Email' | 'Contract'
+export interface Source { kind: SourceKind; day: number }
+export interface Fact { text: string; source: Source }
+export type Confidence = 'High' | 'Medium' | 'Low'
+export interface DraftSection { key: string; title: string; facts: Fact[]; gaps: string[]; confidence: Confidence }
+
+export type PersonRole = 'Champion' | 'Primary user' | 'Controller' | 'AR owner' | 'AP owner'
+export interface Person { role: PersonRole; name: string | null; title: string; confirmed: boolean; source: Source | null }
+
+export type TaskStatus = 'Done' | 'In progress' | 'Not started' | 'Overdue'
+export interface MapTask { id: string; text: string; owner: string; ownerRole: PersonRole; dueDay: number; status: TaskStatus }
+export interface MapMilestone { label: string; dueDay: number; tasks: MapTask[] }
+
+export interface Assignment {
+  segment: Segment
+  rule: string
+  employees: number
+  books: { csm: string; accounts: number }[]
+  why: string
+}
+
+export interface OnboardingRecord {
+  account: Account
+  dealType: DealType
+  services: string[]
+  dealArr: number
+  se: string
+  signedDay: number
+  assignment: Assignment
+  steps: Step[]
+  current: Step | null
+  /** Draft reviewed by the CSM (the handoff acceptance). */
+  draftReviewedDay: number | null
+  draftReviewDue: number
+  draft: DraftSection[]
+  draftGaps: number
+  people: Person[]
+  startDay: number // the action plan's start date: kickoff (held or planned)
+  map: MapMilestone[]
+  overdueTasks: MapTask[]
+  mapOnTrack: boolean | null // null until kickoff is held
+  goLive: { plannedDay: number; doneDay: number | null }
+  lateReasons: string[]
+  late: boolean
+  daysSinceSignature: number
+}
+
+// ---------- Deterministic helpers ----------
+const hash = (s: string) => {
+  let x = 2166136261
+  for (let i = 0; i < s.length; i++) x = Math.imul(x ^ s.charCodeAt(i), 16777619)
+  return x >>> 0
+}
+const h = (id: string, salt: string, n: number) => hash(`${id}:${salt}`) % n
+const pickH = <T,>(id: string, salt: string, xs: readonly T[]) => xs[h(id, salt, xs.length)]
+const FIRST = ['Dana', 'Elliot', 'Frankie', 'Gale', 'Indra', 'Jules', 'Kai', 'Lane', 'Marlo', 'Noa', 'Oakley', 'Peyton', 'Remy', 'Shay', 'Tatum', 'Wren']
+const LAST = ['Achebe', 'Bauer', 'Castillo', 'Dunn', 'Ekström', 'Fujita', 'Grant', 'Hale', 'Ibarra', 'Jensen', 'Khoury', 'Lund', 'Mbeki', 'Nakamura', 'Osei', 'Price']
+const personName = (id: string, salt: string) => `${pickH(id, salt + 'f', FIRST)} ${pickH(id, salt + 'l', LAST)}`
+
+const clock = (minutes: number) => {
+  const hh = Math.floor(minutes / 60) % 24
+  const mm = minutes % 60
+  return `${((hh + 11) % 12) + 1}:${String(mm).padStart(2, '0')} ${hh < 12 ? 'AM' : 'PM'}`
+}
+/** Day offset that is `n` business days after `day`. */
+export function addBusinessDays(day: number, n: number) {
+  let d = day
+  let left = n
+  while (left > 0) {
+    d++
+    const w = dateOf(d).getDay()
+    if (w !== 0 && w !== 6) left--
+  }
+  return d
+}
+export const shortDate = (day: number) => dateOf(day).toLocaleDateString('en-US', { month: 'short', day: 'numeric' })
+export const sourceLabel = (s: Source) => (s.kind === 'Gong call' ? `Gong · ${shortDate(s.day)}` : s.kind === 'CRM note' ? `CRM note · ${shortDate(s.day)}` : s.kind === 'Email' ? `Email · ${shortDate(s.day)}` : 'Contract')
+
+function status(dueDay: number, doneDay: number | null): StepStatus {
+  if (doneDay !== null) return doneDay > dueDay ? 'Done late' : 'Done'
+  return dueDay < 0 ? 'Late' : 'Due'
+}
+
+// ---------- Fact pools (finance operations) ----------
+const GOALS = [
+  'Cut invoice processing time from 9 days to under 3',
+  'Close the books in 5 days instead of 10',
+  'Reduce DSO by 10 days within two quarters',
+  'Stop paying vendors late: late fees ran $40K last year',
+  'Replace spreadsheet approvals before the audit',
+  'Free two AP clerks for vendor management',
+]
+const CRITERIA = [
+  '80% of invoices coded automatically by day 60',
+  'Month-end close in 6 business days by the second close',
+  'Dunning sent on day 1 past due for every open invoice',
+  'Approvals under 48 hours for 90% of bills',
+  'Zero duplicate vendor payments in the first quarter',
+]
+const RISKS = [
+  'ERP upgrade planned for next quarter could delay the sync',
+  'The controller was not on any sales call',
+  'IT security review not yet started',
+  'Previous tool rollout failed; the team is wary of change',
+  'Year-end close falls inside the implementation window',
+]
+const TECH = ['NetSuite', 'Sage Intacct', 'QuickBooks Online', 'Microsoft Dynamics 365', 'SAP Business One']
+const TITLES: Record<PersonRole, string[]> = {
+  Champion: ['VP Finance', 'Director of Finance Operations', 'Head of Accounting'],
+  'Primary user': ['Senior AP specialist', 'AR analyst', 'Staff accountant'],
+  Controller: ['Controller', 'Assistant controller'],
+  'AR owner': ['AR manager', 'Billing lead'],
+  'AP owner': ['AP manager', 'AP lead'],
+}
+
+// ---------- Assignment ----------
+const SEGMENT_RULE: Record<Segment, { rule: string; employees: [number, number] }> = {
+  Enterprise: { rule: 'Enterprise: $100K+ ARR or 1,000+ employees', employees: [1000, 6000] },
+  'Mid-Market': { rule: 'Mid-Market: $25K–$100K ARR or 200–999 employees', employees: [200, 999] },
+  SMB: { rule: 'SMB: under $25K ARR and under 200 employees', employees: [20, 199] },
+}
+
+function assignmentFor(a: Account, all: Account[], signedDay: number, expansion: boolean): Assignment {
+  const r = SEGMENT_RULE[a.segment]
+  const employees = r.employees[0] + h(a.id, 'emp', r.employees[1] - r.employees[0])
+  const peers = CSMS.filter((c) => c.segment === a.segment).map((c) => c.name)
+  // Book size when the deal signed: accounts the CSM held that day.
+  const held = (csm: string) => all.filter((x) => x.csm === csm && x.id !== a.id && x.closeDay < signedDay && (x.churnDay === null || x.churnDay > signedDay)).length
+  let books = peers.map((csm) => ({ csm, accounts: held(csm) }))
+  if (!expansion) {
+    // The rule is "smallest book in the segment"; the synthetic history is nudged so the record agrees with it.
+    const mine = books.find((b) => b.csm === a.csm)!.accounts
+    books = books.map((b) => (b.csm === a.csm ? b : { ...b, accounts: Math.max(b.accounts, mine + 1 + h(a.id, b.csm, 3)) }))
+  }
+  books.sort((x, y) => x.accounts - y.accounts)
+  const why = expansion
+    ? `Existing customer: stays with ${a.csm}, who already owns the account`
+    : peers.length === 1
+      ? `${a.csm} is the only CSM for ${a.segment} (pooled coverage)`
+      : `${a.csm} had the smallest ${a.segment} book: ${books.map((b) => `${b.csm.split(' ')[0]} ${b.accounts}`).join(', ')}`
+  return { segment: a.segment, rule: r.rule, employees, books, why }
+}
+
+// ---------- Handoff draft (the implementation plan template) ----------
+function draftFor(a: Account, signedDay: number, services: string[], expansion: boolean): DraftSection[] {
+  const id = a.id
+  const gong = (k: number): Source => ({ kind: 'Gong call', day: signedDay - k })
+  const crm = (k: number): Source => ({ kind: 'CRM note', day: signedDay - k })
+  const email = (k: number): Source => ({ kind: 'Email', day: signedDay - k })
+  const discovery = 28 + h(id, 'disc', 20)
+  const demo = 10 + h(id, 'demo', 12)
+  const pricing = 1 + h(id, 'price', 6)
+  const items = a.handoffA.items
+  // Expansions reuse the account's history: only goals, criteria and tech change for the new service.
+  const has = (i: number) => (expansion ? i !== 1 || h(id, 'exp-crit', 4) > 0 : items[i])
+  const sec = (key: string, title: string, facts: Fact[], gapText: string): DraftSection => {
+    const kinds = new Set(facts.map((f) => f.source.kind))
+    return {
+      key, title, facts, gaps: facts.length ? [] : [gapText],
+      confidence: !facts.length ? 'Low' : facts.length >= 2 && kinds.size >= 2 ? 'High' : 'Medium',
+    }
+  }
+  const out: DraftSection[] = []
+  out.push(sec('goals', 'Business goals', has(0) ? [
+    { text: pickH(id, 'g1', GOALS), source: gong(discovery) },
+    ...(h(id, 'g2n', 3) ? [{ text: pickH(id, 'g2', GOALS), source: email(demo) }] : []),
+  ].filter((f, i, xs) => xs.findIndex((y) => y.text === f.text) === i) : [], 'Not found: no goal stated on calls or in CRM notes'))
+  out.push(sec('criteria', 'Success criteria', has(1) ? [
+    { text: pickH(id, 'c1', CRITERIA), source: gong(demo) },
+    ...(h(id, 'c2n', 2) ? [{ text: 'Executive sponsor will review results at day 90', source: crm(pricing) }] : []),
+  ] : [], 'Not found: no measurable target agreed'))
+  if (!expansion) {
+    out.push(sec('stakeholders', 'Key stakeholders', has(2) ? [
+      { text: `${a.champion} is the champion; ran the evaluation`, source: gong(discovery) },
+      ...(a.sponsor ? [{ text: `${a.sponsor} signed the order form (executive sponsor)`, source: { kind: 'Contract', day: signedDay } as Source }] : []),
+    ] : [], 'Not found: champion named, but no sponsor or admin'))
+    out.push(sec('promises', 'Promises made', has(3) ? (a.promises.length ? a.promises.map((p, i) => ({ text: p.text, source: i % 2 ? email(pricing) : gong(pricing) })) : [{ text: 'No promises beyond the standard plan', source: crm(pricing) }]) : [], 'Not found: AE to confirm whether anything was promised'))
+    out.push(sec('risks', 'Risks and concerns', has(4) ? [
+      { text: pickH(id, 'r1', RISKS), source: gong(demo) },
+    ] : [], 'Not found: no risks recorded'))
+  }
+  out.push(sec('tech', 'Technical requirements', has(5) ? [
+    { text: `ERP: ${pickH(id, 'erp', TECH)}; two-way sync for ${services.join(' and ')}`, source: crm(demo) },
+    ...(h(id, 't2', 2) ? [{ text: 'SSO through Okta; IT security questionnaire requested', source: email(pricing) }] : []),
+  ] : [], 'Not found: ERP and integrations not captured'))
+  out.push({ key: 'contract', title: 'Contract details', facts: [
+    { text: `${services.join(', ')} · ${a.termMonths}-month term · ${a.seats} seats`, source: { kind: 'Contract', day: signedDay } },
+  ], gaps: [], confidence: 'High' })
+  return out
+}
+
+// ---------- People for kickoff ----------
+function peopleFor(a: Account, signedDay: number, kickoffHeld: boolean, expansion: boolean): Person[] {
+  const id = a.id
+  const src = (kind: SourceKind, k: number): Source => ({ kind, day: signedDay - k })
+  const p = (role: PersonRole, name: string | null, confirmed: boolean, source: Source | null, salt: string = role): Person => ({ role, name, title: pickH(id, 'title' + salt, TITLES[role]), confirmed, source })
+  // AR and AP owners are the ones most often missing at signature: the AE sold to finance leadership.
+  const arKnown = h(id, 'ar', 10) < 6
+  const apKnown = h(id, 'ap', 10) < 7
+  const confirmedAfterKickoff = (salt: string) => kickoffHeld || h(id, salt, 3) === 0
+  const out: Person[] = [
+    p('Champion', a.champion, true, src('Gong call', 20)),
+    p('Primary user', personName(id, 'pu1'), kickoffHeld, src('Email', 6), 'pu1'),
+    p('Primary user', personName(id, 'pu2'), kickoffHeld && h(id, 'pu2c', 3) > 0, src('Gong call', 9), 'pu2'),
+    p('Controller', personName(id, 'ctl'), confirmedAfterKickoff('ctlc'), src('Email', 4)),
+    p('AR owner', arKnown ? personName(id, 'ar') : null, arKnown && confirmedAfterKickoff('arc'), arKnown ? src('Email', 3) : null),
+    p('AP owner', apKnown ? personName(id, 'apn') : null, apKnown && confirmedAfterKickoff('apc'), apKnown ? src('CRM note', 2) : null),
+  ]
+  // An expansion kickoff covers one service: champion plus the owner for that area.
+  return expansion ? out.filter((x) => x.role === 'Champion' || x.role === 'Controller' || x.role === 'Primary user').slice(0, 3) : out
+}
+
+// ---------- Mutual action plan ----------
+/** Customer tasks grouped into the 2-week, 1-month and 3-month milestones. Due dates come from the onboarding
+ *  plan already in the data, so "late" here agrees with the Onboarding projects table. */
+/** The customer's setup task for each service: what they must hand over before it can go live. */
+const SERVICE_TASK: Record<Service, [string, PersonRole]> = {
+  'AP automation': ['Approve the AP approval chains', 'AP owner'],
+  'AR collections': ['Test the AR sync with a sample batch', 'AR owner'],
+  'Expense management': ['Upload the expense policy', 'Controller'],
+  'Close management': ['Share the month-end close checklist', 'Controller'],
+  'Spend controls': ['Set card limits by department', 'Controller'],
+  'Vendor payments': ['Export the vendor master file', 'AP owner'],
+}
+
+function mapFor(a: Account, people: Person[], startDay: number, expansion: boolean, services: string[], kickoffHeld: boolean): MapMilestone[] {
+  const ms = a.onboarding.milestones
+  const by = (n: string) => ms.find((m) => m.name === n)
+  const who = (role: PersonRole) => people.find((p) => p.role === role && p.name) ?? people[0]
+  const c = a.closeDay
+  const service = services[0]
+  type T = [string, PersonRole, number, string | null] // text, owner, due day (abs), source milestone
+  let tasks: T[]
+  if (expansion) {
+    tasks = [
+      [`Name the owner for ${service.toLowerCase()}`, 'Champion', startDay + 5, null],
+      [`Share sample data for ${service.toLowerCase()}`, 'Controller', startDay + 12, null],
+      [`Train the team on ${service.toLowerCase()}`, 'Primary user', startDay + 25, null],
+    ]
+  } else {
+    const tech = by('Technical setup')
+    const integ = by('Integration live')
+    const train = by('Admin and user training')
+    const live = by('Go-live')
+    // A project stalled for "no integration live" (14 days after kickoff, 30 for Enterprise) has its integration
+    // tasks due on that day, so the action plan and the Onboarding projects table agree.
+    const stallDay = a.onboarding.kickoffDay + (a.segment === 'Enterprise' ? 30 : 14) - 1
+    const integDue = c + Math.min(integ?.plannedDay ?? 30, a.onboarding.stallReason?.startsWith('No integration') ? stallDay : Infinity)
+    // One setup task per service sold (up to three), so an AR-only customer gets no AP tasks.
+    const perService: T[] = services.slice(0, 3).map((s) => [...SERVICE_TASK[s as Service], integDue, 'Integration live'] as T)
+    tasks = [
+      ['Approve the implementation plan', 'Champion', startDay + 3, 'Kickoff'],
+      ['Grant ERP sandbox access', 'Controller', c + (tech?.plannedDay ?? 14), 'Technical setup'],
+      ...perService,
+      ['Schedule training for primary users', 'Champion', c + (train?.plannedDay ?? 45), 'Admin and user training'],
+      ['Sign off go-live', 'Champion', c + (live?.plannedDay ?? 60), 'Go-live'],
+      ['Review results against the success criteria', 'Champion', Math.max(startDay + TARGETS.mapMilestones[2] - 2, c + (live?.plannedDay ?? 60) + 14), null],
+    ]
+  }
+  const statusOf = (due: number, src: string | null): TaskStatus => {
+    // Before kickoff the plan is a draft: nothing has started.
+    if (!kickoffHeld) return 'Not started'
+    const m = src ? by(src) : null
+    if (m) {
+      if (m.status === 'Done') return 'Done'
+      if (m.status === 'Late' || due < 0) return 'Overdue'
+      return m.status === 'In progress' ? 'In progress' : 'Not started'
+    }
+    if (due < -3) return 'Done'
+    if (due < 0) return h(a.id, 'exp-late', 3) === 0 ? 'Overdue' : 'Done'
+    return due <= 7 ? 'In progress' : 'Not started'
+  }
+  const [w2, m1, m3] = TARGETS.mapMilestones
+  const groups: MapMilestone[] = [
+    { label: '2 weeks', dueDay: startDay + w2, tasks: [] },
+    { label: '1 month', dueDay: startDay + m1, tasks: [] },
+    ...(expansion ? [] : [{ label: '3 months', dueDay: startDay + m3, tasks: [] }]),
+  ]
+  tasks.forEach(([text, role, due, src], i) => {
+    const g = groups.find((x) => due <= x.dueDay) ?? groups[groups.length - 1]
+    g.tasks.push({ id: `${a.id}:t${i}`, text, owner: who(role).name ?? 'Not named yet', ownerRole: who(role).role, dueDay: due, status: statusOf(due, src) })
+  })
+  return groups
+}
+
+// ---------- Records ----------
+function recordFor(a: Account, all: Account[], expansion: boolean): OnboardingRecord {
+  const id = a.id
+  const nSvc = expansion ? 1 : a.segment === 'Enterprise' ? 3 + h(id, 'ns', 2) : a.segment === 'Mid-Market' ? 2 + h(id, 'ns', 2) : 1 + h(id, 'ns', 2)
+  const start = h(id, 'svc', SERVICES.length)
+  const owned = Array.from({ length: 3 }, (_, i) => SERVICES[(start + i) % SERVICES.length])
+  const services = expansion ? [SERVICES[(start + 3) % SERVICES.length]] : owned.concat(SERVICES[(start + 3) % SERVICES.length]).slice(0, nSvc)
+  // Expansions: the ARR added this month is the deal. New customers: the contract.
+  const dealArr = expansion ? a.arrHistory[24] - a.arrHistory[23] : a.arr
+  const signedDay = expansion ? -(2 + h(id, 'expday', 24)) : a.closeDay
+  const se = pickH(id, 'se', SOLUTIONS_ENGINEERS)
+
+  // Steps 1–5: minutes apart on the day of signature.
+  const t0 = 9 * 60 + h(id, 'clock', 8 * 60)
+  const offs = [0, 2 + h(id, 'cw', 5), 0, 0, 0]
+  offs[2] = offs[1] + 1
+  offs[3] = offs[2] + 4 + h(id, 'dr', 6)
+  offs[4] = offs[3] + 1
+  const auto: Step[] = (['signed', 'closedWon', 'assigned', 'draft', 'notified'] as StepKey[]).map((key, i) => ({
+    key, owner: 'System', dueDay: signedDay, doneDay: signedDay, at: clock(t0 + offs[i]), status: 'Done',
+    target: i === 0 ? 'DocuSign completed' : `Within ${TARGETS.automatedMinutes} minutes of signature`,
+  }))
+
+  const draftReviewDue = addBusinessDays(signedDay, TARGETS.draftReviewBusinessDays)
+  const kick = a.onboarding.milestones.find((m) => m.name === 'Kickoff')
+  let draftReviewedDay: number | null
+  let internal: number | null = null
+  let intro: number | null = null
+  let kickoff: number | null
+  let kickoffPlanned: number
+  if (expansion) {
+    draftReviewedDay = signedDay + h(id, 'rev', 3) <= 0 ? signedDay + h(id, 'rev', 3) : null
+    const k = signedDay + 3 + h(id, 'xkick', 8)
+    kickoff = k <= 0 && draftReviewedDay !== null ? k : null
+    kickoffPlanned = k
+  } else {
+    draftReviewedDay = a.handoffA.acceptedDay !== null && a.handoffA.acceptedDay <= 0 ? a.handoffA.acceptedDay : null
+    kickoff = kick?.actualDay != null && a.closeDay + kick.actualDay <= 0 ? a.closeDay + kick.actualDay : null
+    kickoffPlanned = a.closeDay + a.onboarding.kickoffDay
+    if (draftReviewedDay !== null) {
+      const i0 = draftReviewedDay + h(id, 'int', 3)
+      internal = kickoff !== null ? Math.min(i0, kickoff - 1) : i0 <= 0 ? i0 : null
+      if (internal !== null) internal = Math.max(internal, draftReviewedDay)
+    }
+    if (internal !== null) {
+      const j0 = internal + 1 + h(id, 'intro', 3)
+      intro = kickoff !== null ? Math.max(internal, Math.min(j0, kickoff - 1)) : j0 <= 0 ? j0 : null
+    }
+  }
+  const startDay = kickoff ?? Math.max(kickoffPlanned, 0)
+  const people = peopleFor(a, signedDay, kickoff !== null, expansion)
+  const map = mapFor(a, people, startDay, expansion, services, kickoff !== null)
+  const tasks = map.flatMap((m) => m.tasks)
+  const overdueTasks = kickoff === null ? [] : tasks.filter((t) => t.status === 'Overdue')
+  // Slipping (go-live trending past plan, per the Onboarding projects table) also counts as behind.
+  const slipping = !expansion && a.onboarding.status === 'Slipping'
+  const mapOnTrack = kickoff === null ? null : overdueTasks.length === 0 && !slipping
+
+  const mk = (key: StepKey, owner: Step['owner'], due: number, done: number | null, target: string): Step => ({ key, owner, dueDay: due, doneDay: done, at: null, status: status(due, done), target })
+  const people_: Step[] = expansion
+    ? (['internal', 'intro'] as StepKey[]).map((key) => ({ key, owner: key === 'internal' ? 'CSM' : 'AE', dueDay: null, doneDay: null, at: null, status: 'Skipped', target: 'Skipped for expansions: same customer, same CSM' }))
+    : [
+        mk('internal', 'CSM', signedDay + TARGETS.internalDays, internal, `AE + CSM, within ${TARGETS.internalDays} days of signature`),
+        mk('intro', 'AE', signedDay + TARGETS.introDays, intro, `AE introduces the CSM, within ${TARGETS.introDays} days`),
+      ]
+  const kickStep = mk('kickoff', 'CSM', signedDay + TARGETS.kickoffDays, kickoff, expansion ? `Service kickoff within ${TARGETS.kickoffDays} days` : `Within ${TARGETS.kickoffDays} days of signature`)
+  const mapStep: Step = {
+    key: 'map', owner: 'Customer', dueDay: null, doneDay: null, at: null,
+    status: mapOnTrack === null ? 'Waiting' : mapOnTrack ? 'Done' : 'Behind',
+    target: `Milestones at ${TARGETS.mapMilestones.map((d) => (d === 14 ? '2 weeks' : d === 30 ? '1 month' : '3 months')).join(', ')} from kickoff`,
+  }
+  const steps = [...auto, ...people_, kickStep, mapStep]
+  // A step waits on the one before it: only the first open step can be late; later ones are just waiting.
+  const firstOpen = steps.find((s) => s.doneDay === null && s.status !== 'Skipped' && s.key !== 'map')
+  for (const s of steps.slice(firstOpen ? steps.indexOf(firstOpen) + 1 : steps.length)) if (s.doneDay === null && s.status !== 'Skipped' && s.key !== 'map') s.status = 'Waiting'
+  const current = firstOpen ?? (mapStep.status === 'Behind' ? mapStep : null) ?? (mapOnTrack ? mapStep : null)
+
+  const draft = draftFor(a, signedDay, services, expansion)
+  const lateReasons: string[] = []
+  if (draftReviewedDay === null && draftReviewDue < 0) lateReasons.push(`Draft not reviewed, due ${shortDate(draftReviewDue)}`)
+  for (const s of steps) if (s.status === 'Late') lateReasons.push(`${STEP_LABEL[s.key]} ${-Math.round(s.dueDay!)} ${-Math.round(s.dueDay!) === 1 ? 'day' : 'days'} late`)
+  if (slipping && kickoff !== null) lateReasons.push('Go-live trending past the planned date')
+  if (overdueTasks.length) lateReasons.push(`${overdueTasks.length} customer ${overdueTasks.length === 1 ? 'task' : 'tasks'} overdue`)
+  const plannedGoLive = a.closeDay + a.onboarding.plannedGoLiveDay
+  return {
+    account: a, dealType: expansion ? 'Expansion' : 'New customer', services, dealArr, se, signedDay,
+    assignment: assignmentFor(a, all, signedDay, expansion), steps, current,
+    draftReviewedDay, draftReviewDue, draft, draftGaps: draft.filter((s) => s.gaps.length).length,
+    people, startDay, map, overdueTasks, mapOnTrack,
+    goLive: expansion ? { plannedDay: startDay + 30, doneDay: null } : { plannedDay: plannedGoLive, doneDay: a.onboarding.goLiveDay !== null ? a.closeDay + a.onboarding.goLiveDay : null },
+    lateReasons, late: lateReasons.length > 0, daysSinceSignature: -signedDay,
+  }
+}
+
+/** Expansion deals: an existing, live account whose ARR rose this month (one added service). */
+export const isExpansionDeal = (a: Account) =>
+  a.stage !== 'Churned' && a.stage !== 'Onboarding' && a.stage !== 'Contract signed' && a.arrHistory[24] > a.arrHistory[23]
+
+const cache = new WeakMap<Account, OnboardingRecord>()
+/** Every account in onboarding (new customers not yet live) plus this month's expansion deals.
+ *  `all` is the whole book, used for the CSM book sizes at assignment. */
+export function onboardingRecords(accounts: Account[], all: Account[] = ACCOUNTS): OnboardingRecord[] {
+  return accounts
+    .filter((a) => a.stage === 'Contract signed' || a.stage === 'Onboarding' || isExpansionDeal(a))
+    .map((a) => {
+      let r = cache.get(a)
+      if (!r) {
+        r = recordFor(a, all, isExpansionDeal(a))
+        cache.set(a, r)
+      }
+      return r
+    })
+    .sort((x, y) => Number(y.late) - Number(x.late) || x.daysSinceSignature - y.daysSinceSignature)
+}
+
+export const DRAFT_SECTIONS = [...HANDOFF_A_ITEMS, 'Contract details'] as const

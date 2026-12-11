@@ -8,6 +8,7 @@ import { HEALTH_DROP, healthChange4w, median } from './metrics.ts'
 import { contractFor } from './contract.ts'
 import { plural } from '../format.ts'
 import { dateOf } from './generate.ts'
+import { onboardingRecords, TARGETS, type OnboardingRecord } from './onboarding.ts'
 
 const fmtYear = (day: number) => dateOf(day).toLocaleDateString('en-US', { month: 'short', year: 'numeric' })
 
@@ -46,17 +47,12 @@ export function buildWorkQueue(book: Account[], signals: Signal[], csmName: stri
     items.push({ id: `sig:${s.id}`, accountId: s.accountId, kind: 'Risk signal', title: closeOut ? 'Promise over a year late: close it out' : s.type, why, dueDay: s.dueDay, urgency: closeOut ? Math.min(urgency, 55) : urgency })
   }
 
+  // 2026-12-10: onboarding work comes from the nine-step flow (src/data/onboarding.ts), one item per open step.
+  for (const r of onboardingRecords(book.filter((a) => a.csm === csmName && a.stage !== 'Churned'))) {
+    items.push(...onboardingItems(r))
+  }
+
   for (const a of book) {
-    // The one handoff (AE → CSM): the CSM accepts it.
-    const h = a.handoffA
-    if (a.stage !== 'Churned' && h.receiver === csmName && h.acceptedDay === null) {
-      const waiting = -h.sentDay
-      items.push({
-        id: `ha:${a.id}`, accountId: a.id, kind: 'Handoff', title: `Accept the handoff from ${a.ae}`,
-        why: `Sent ${waiting} ${waiting === 1 ? 'day' : 'days'} ago, ${Math.round(h.completeness * 100)}% of required items filled`,
-        dueDay: h.sentDay + 2, urgency: Math.min(95, 70 + waiting * 5),
-      })
-    }
 
     // A notice deadline in the next 21 days lifts renewal work: after it passes the customer can leave without a
     // conversation (front-line CSM judge, round 14).
@@ -173,6 +169,50 @@ export function buildWorkQueue(book: Account[], signals: Signal[], csmName: stri
   return items
     .map((i) => { const a = byId.get(i.accountId)!; return { ...i, score: score(i.urgency, a), reason: i.reason ?? rankReason(i.dueDay, a, medArr) } })
     .sort((x, y) => y.score - x.score)
+}
+
+/** Work items from one onboarding record: the draft review, the open step (book the internal handoff, ask the AE
+ *  for the introduction, book the kickoff), unconfirmed AR/AP owners, and each overdue customer task. */
+export function onboardingItems(r: OnboardingRecord): Omit<WorkItem, 'score'>[] {
+  const a = r.account
+  const out: Omit<WorkItem, 'score'>[] = []
+  const late = (due: number) => (due < 0 ? 100 + Math.min(30, Math.round(-due)) : due <= 1 ? 85 : 65)
+  const ago = `signed ${plural(r.daysSinceSignature, 'day')} ago`
+  if (r.draftReviewedDay === null) {
+    out.push({
+      id: `ha:${a.id}`, accountId: a.id, kind: 'Handoff',
+      title: r.dealType === 'Expansion' ? `New service sold (${r.services[0]}): review the handoff draft` : 'New account assigned: review the handoff draft',
+      why: `${r.dealType}, ${ago} · ${r.draftGaps ? `${plural(r.draftGaps, 'section')} Not found, ask ${a.ae}` : 'no gaps'}`,
+      reason: r.draftReviewDue < 0 ? `Review was due in ${TARGETS.draftReviewBusinessDays} business days` : undefined,
+      dueDay: r.draftReviewDue, urgency: Math.min(95, late(r.draftReviewDue)),
+    })
+  }
+  const c = r.current
+  // The next step shows once the draft is reviewed (or the step is already late), so a new account starts as one item.
+  if (c && (c.status === 'Late' || (c.status === 'Due' && r.draftReviewedDay !== null)) && c.dueDay !== null) {
+    const t = c.key === 'internal' ? `Book the internal handoff with ${a.ae}`
+      : c.key === 'intro' ? `Ask ${a.ae} to send the customer introduction`
+      : c.key === 'kickoff' ? (r.dealType === 'Expansion' ? `Book the ${r.services[0]} kickoff` : 'Book the kickoff')
+      : null
+    if (t) out.push({ id: `onb:${a.id}:${c.key}`, accountId: a.id, kind: 'Handoff', title: t, why: `${r.dealType}, ${ago} · ${c.target.toLowerCase()}`, dueDay: c.dueDay, urgency: late(c.dueDay) - 5 })
+  }
+  const kickoffHeld = r.steps.find((s) => s.key === 'kickoff')!.doneDay !== null
+  const owners = r.people.filter((p) => (p.role === 'AR owner' || p.role === 'AP owner') && !p.confirmed)
+  if (!kickoffHeld && owners.length) {
+    const roles = owners.map((p) => p.role.replace(' owner', '')).join(' and ')
+    out.push({
+      id: `onb:${a.id}:owners`, accountId: a.id, kind: 'Handoff', title: `Confirm the ${roles} ${owners.length === 1 ? 'owner' : 'owners'}`,
+      why: owners.map((p) => (p.name ? `${p.role}: ${p.name}?` : `${p.role}: not found`)).join(' · ') + ' · needed at kickoff',
+      dueDay: r.signedDay + TARGETS.kickoffDays, urgency: 55,
+    })
+  }
+  for (const t of r.overdueTasks) {
+    out.push({
+      id: `onb:${t.id}`, accountId: a.id, kind: 'Handoff', title: `Customer task overdue: ${t.text}`,
+      why: `Owner ${t.owner} (${t.ownerRole}) · mutual action plan`, dueDay: t.dueDay, urgency: late(t.dueDay) - 10,
+    })
+  }
+  return out
 }
 
 /** Why an item ranks high, beyond its due date (shown separately): the account's size or risk. */

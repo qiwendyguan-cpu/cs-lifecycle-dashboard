@@ -7,7 +7,7 @@ import { fmtLate, fmtMoney, fmtPct, fmtRelDays, plural } from '../format.ts'
 import { useState } from 'react'
 import { Card, Delta, MiniBar, Pill, Tile, type Tone } from '../components/ui.tsx'
 import { AccountTable } from '../components/AccountTable.tsx'
-import { HandoffProcess, PendingHandoffs } from '../components/HandoffFlow.tsx'
+import { NewAccountsTracker, OnboardingProcess, OnboardingRollup } from '../components/OnboardingFlow.tsx'
 
 const missing = (h: Handoff) => HANDOFF_A_ITEMS.filter((_, i) => !h.items[i])
 
@@ -43,6 +43,8 @@ export function HandoffView() {
 
   return (
     <div className="stack">
+      {/* 2026-12-10: My book opens on the new-accounts tracker (nine steps from signature to the action plan). */}
+      {mine && <NewAccountsTracker />}
       {promisesFirst && <PromisesCard />}
       {[now.n, ttv.n, goLives.length, accepted.length].some(show) && <div className="tiles">
         {show(now.n) && <Tile
@@ -80,17 +82,12 @@ export function HandoffView() {
 
       {/* 2026-12-08: the manager's view is headline, who is waiting, what is stuck, what we owe. The analysis
           charts (completeness trend, items, sender, outcome) were cut; the process explainer is last. */}
-      {/* My book with nothing new or onboarding: one line instead of two empty cards (round 24). */}
-      {mine && !accounts.some((a) => a.closeDay >= -30 || a.stage === 'Onboarding' || a.stage === 'Contract signed') ? (
-        <div className="card empty">Nothing signed in the last 30 days and no onboarding projects in your book.</div>
-      ) : (
-        <>
-          <PendingHandoffs />
-          <OnboardingProjects />
-        </>
-      )}
+      {/* 2026-12-10: the four-stage handoff checklist became the nine-step flow. The manager sees it as numbers
+          plus the projects table; My book works it in the tracker, whose action plans carry the projects. */}
+      {!mine && <OnboardingRollup />}
+      {!mine && <OnboardingProjects />}
       {!promisesFirst && <PromisesCard />}
-      <HandoffProcess />
+      <OnboardingProcess />
     </div>
   )
 }

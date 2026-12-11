@@ -343,7 +343,7 @@ export function WorkQueue({ csmName }: { csmName?: string }) {
           options={[
             { value: 'All', label: `All types (${open.length})` },
             { value: 'Risk signal', label: `Risk signals, unanswered (${count('Risk signal')})` },
-            { value: 'Handoff', label: `Handoffs (${count('Handoff')})` },
+            { value: 'Handoff', label: `Onboarding (${count('Handoff')})` },
             { value: 'Renewal', label: `Renewals (${count('Renewal')})` },
             ...(count('Promise') ? [{ value: 'Promise' as const, label: `Promises (${count('Promise')})` }] : []),
             { value: 'Health drop', label: `Health drops (${count('Health drop')})` },
