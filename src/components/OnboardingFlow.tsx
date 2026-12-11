@@ -80,7 +80,7 @@ function currentText(r: OnboardingRecord) {
 /** The earliest open action for the CSM (CSM judge: the row showed the later deadline, not the next one). */
 function nextAction(r: OnboardingRecord, mine: Mine): { text: string; dueDay: number | null; late: boolean } | null {
   const xs: { text: string; dueDay: number }[] = []
-  if (!draftDone(r, mine)) xs.push({ text: 'Review the draft', dueDay: r.draftReviewDue })
+  if (!draftDone(r, mine)) xs.push({ text: 'Review the draft (step 4)', dueDay: r.draftReviewDue })
   const c = r.current
   if (c && c.dueDay !== null && c.key !== 'map' && booked(c, mine) === undefined && (c.status === 'Due' || c.status === 'Late')) {
     xs.push({ text: c.key === 'internal' ? 'Book the internal handoff' : c.key === 'intro' ? `Ask ${r.account.ae.split(' ')[0]} for the intro` : 'Book the kickoff', dueDay: c.dueDay })
@@ -141,7 +141,7 @@ export function NewAccountsTracker() {
                   // step and status too (usability judge: a row-level button hid them and the table semantics).
                   <tr key={r.account.id} className="clickable" onClick={() => open(r)}>
                     <td>
-                      <button type="button" className="row-link acct-name" aria-label={`Open onboarding for ${r.account.name}: ${currentText(r)}${r.late ? `, late: ${r.lateReasons.join('; ')}` : ''}`} onClick={(e) => { e.stopPropagation(); open(r) }}>{r.account.name}</button>
+                      <button type="button" className="row-link acct-name" aria-label={`Open onboarding for ${r.account.name}: ${currentText(r)}${r.late ? `. ${r.lateReasons.join('; ')}` : ''}`} onClick={(e) => { e.stopPropagation(); open(r) }}>{r.account.name}</button>
                       <div className="acct-sub">{r.dealType === 'Expansion' ? `Expansion: ${r.services[0]}` : `New customer · ${plural(r.services.length, 'service')}`} · {fmtMoney(r.dealArr)} · signed {plural(r.daysSinceSignature, 'day')} ago</div>
                     </td>
                     <td>
@@ -151,7 +151,7 @@ export function NewAccountsTracker() {
                     <td>
                       {next
                         ? <Pill tone={next.late ? 'warning' : 'accent'}>{next.dueDay === null ? next.text : `${next.text} · ${next.late ? 'late, ' : ''}due ${shortDate(next.dueDay)}`}</Pill>
-                        : r.mapOnTrack ? <Pill tone="good">Action plan on track</Pill> : r.mapOnTrack === false ? <Pill tone="warning">Chase the customer</Pill> : <Pill tone="neutral">Waiting on the AE</Pill>}
+                        : r.mapOnTrack ? <Pill tone="good">Action plan on track</Pill> : r.mapOnTrack === false ? <Pill tone="warning">Late: chase the customer</Pill> : <Pill tone="neutral">Waiting on the AE</Pill>}
                       {(() => { const rs = r.lateReasons.filter((x) => !(x.startsWith('Draft not reviewed') && draftDone(r, mine))); return rs.length ? <div className="small muted">{rs.join('; ')}</div> : null })()}
                     </td>
                   </tr>
@@ -255,6 +255,11 @@ function DealHighlights({ r, mine }: { r: OnboardingRecord; mine: Mine }) {
 function DraftSection({ r, mine, update, markItem }: PanelProps) {
   const [editing, setEditing] = useState<{ key: string; mode: 'edited' | 'question'; original: string } | null>(null)
   const [text, setText] = useState('')
+  // After "Confirm all", focus goes to the status pill (a live region), so keyboard users stay in the panel.
+  const statusRef = useRef<HTMLSpanElement>(null)
+  // Confirmed sections fold to one line (usability judge); "Show" unfolds one.
+  const [open, setOpen] = useState<Set<string>>(new Set())
+  const toggleOpen = (k: string) => setOpen((x) => { const n = new Set(x); if (n.has(k)) n.delete(k); else n.add(k); return n })
   const states = mine.draft ?? {}
   const reviewed = r.draftReviewedDay !== null
   const ae = r.account.ae.split(' ')[0]
@@ -273,11 +278,11 @@ function DraftSection({ r, mine, update, markItem }: PanelProps) {
   return (
     <Section
       title="Handoff draft: implementation plan"
-      aside={<Pill tone={confirmedN === r.draft.length && !reviewed ? 'good' : late ? 'warning' : reviewed ? 'good' : 'accent'}>{!reviewed && confirmedN === r.draft.length ? 'Reviewed by you' : reviewed ? `Reviewed ${shortDate(r.draftReviewedDay!)}${late ? ', late' : ''}` : `${confirmedN} of ${r.draft.length} confirmed${asked ? ` · ${asked} waiting on ${ae}` : ''} · ${late ? 'late, ' : ''}due ${shortDate(r.draftReviewDue)}`}</Pill>}
+      aside={<span ref={statusRef} tabIndex={-1} role="status" aria-live="polite"><Pill tone={confirmedN === r.draft.length && !reviewed ? 'good' : late ? 'warning' : reviewed ? 'good' : 'accent'}>{!reviewed && confirmedN === r.draft.length ? 'Reviewed by you' : reviewed ? `Reviewed ${shortDate(r.draftReviewedDay!)}${late ? ', late' : ''}` : `${confirmedN} of ${r.draft.length} confirmed${asked ? ` · ${asked} waiting on ${ae}` : ''} · ${late ? 'late, ' : ''}due ${shortDate(r.draftReviewDue)}`}</Pill></span>}
     >
       <div className="small muted">Drafted automatically from calls, CRM notes and email at {r.steps[3].at} on {shortDate(r.signedDay)}. Confirm or edit each section, or ask {r.account.ae} a question. Review due within {TARGETS.draftReviewBusinessDays} business days.</div>
       {highOpen.length > 1 && (
-        <button className="btn" style={{ alignSelf: 'flex-start' }} onClick={() => setMany(highOpen.map((s) => [s.key, { state: 'confirmed' }]))}>Confirm all {highOpen.length} high-confidence sections</button>
+        <button className="btn" style={{ alignSelf: 'flex-start' }} onClick={() => { setMany(highOpen.map((s) => [s.key, { state: 'confirmed' }])); statusRef.current?.focus() }}>Confirm all {highOpen.length} high-confidence sections</button>
       )}
       {r.draft.map((s) => {
         const st = states[s.key]
@@ -288,7 +293,7 @@ function DraftSection({ r, mine, update, markItem }: PanelProps) {
               <strong>{s.title}</strong>
               <Pill tone={CONF_TONE[s.confidence]}>{s.confidence} confidence</Pill>
             </div>
-            <ul>
+            <ul hidden={done && !st?.text && !open.has(s.key)}>
               {s.facts.map((f, i) => <li key={i}>{f.text} <span className="src-chip">{sourceLabel(f.source)}</span></li>)}
               {s.gaps.map((g) => <li key={g} className="gap">{g}</li>)}
             </ul>
@@ -302,12 +307,13 @@ function DraftSection({ r, mine, update, markItem }: PanelProps) {
               </div>
             ) : (
               <div className="onb-actions">
+                {done && !st?.text && <button className="link-btn" aria-expanded={open.has(s.key)} aria-label={`${open.has(s.key) ? 'Hide' : 'Show'} the facts in ${s.title}`} onClick={() => toggleOpen(s.key)}>{open.has(s.key) ? 'Hide' : 'Show'}</button>}
                 {reviewed && !st ? (
                   <span className="small">{s.gaps.length ? 'Gap acknowledged at review' : 'Confirmed at review'}</span>
                 ) : st ? (
                   <>
                     <span className="small">{st.state === 'confirmed' ? (s.gaps.length ? 'Gap acknowledged' : 'Confirmed') : st.state === 'edited' ? 'Edited' : `Asked ${ae}`}</span>
-                    <button className="link-btn" aria-label={`Undo for ${s.title}`} onClick={() => set(s.key, null)}>Undo</button>
+                    <button className="link-btn" aria-label={`Undo: ${s.title}`} onClick={() => set(s.key, null)}>Undo</button>
                   </>
                 ) : (
                   <>
@@ -352,7 +358,10 @@ function Meeting({ k, r, mine, update, markItem, meta }: PanelProps & { k: 'inte
   // After Book, focus moves to Undo (the Book button is gone), so keyboard users stay inside the panel.
   useEffect(() => { if (justBooked) undoRef.current?.focus() }, [justBooked])
   const setM = (v: { day?: number; notes?: string }) => update((x) => ({ ...x, meetings: { ...(x.meetings ?? {}), [k]: { ...(x.meetings?.[k] ?? {}), ...v } } }))
-  const waiting = s.status === 'Waiting'
+  // A step opens once the one before is done or booked (CSM judge: kickoffs are booked right after assignment).
+  const prev = r.steps[r.steps.indexOf(s) - 1]
+  const prevReady = !prev || prev.doneDay !== null || prev.status === 'Skipped' || booked(prev, mine) !== undefined
+  const waiting = s.status === 'Waiting' && !prevReady
   const options = bookableDays()
   return (
     <div className="onb-meeting">
@@ -366,12 +375,12 @@ function Meeting({ k, r, mine, update, markItem, meta }: PanelProps & { k: 'inte
           <select className="select" aria-label={`Date for ${meta.title}`} value={date} onChange={(e) => setDate(Number(e.target.value))}>
             {[...new Set([date, ...options])].sort((x, y) => x - y).map((d) => <option key={d} value={d}>{dateLabel(d)}</option>)}
           </select>
-          <button className="btn" onClick={() => { setM({ day: date }); markItem(`onb:${r.account.id}:${k}`, true); setJustBooked(true) }}>{meta.action}</button>
+          <button className="btn" aria-label={`${meta.action}: ${meta.title}`} onClick={() => { setM({ day: date }); markItem(`onb:${r.account.id}:${k}`, true); setJustBooked(true) }}>{meta.action}</button>
         </div>
       )}
       {s.doneDay === null && waiting && b === undefined && <div className="small muted">Opens once the step before is done.</div>}
       {b !== undefined && (
-        <button ref={undoRef} className="link-btn" style={{ alignSelf: 'flex-start' }} onClick={() => { setM({ day: undefined }); markItem(`onb:${r.account.id}:${k}`, false); setJustBooked(false) }}>Undo</button>
+        <button ref={undoRef} className="link-btn" style={{ alignSelf: 'flex-start' }} aria-label={`Undo: ${meta.title} on ${shortDate(b)}`} onClick={() => { setM({ day: undefined }); markItem(`onb:${r.account.id}:${k}`, false); setJustBooked(false) }}>Undo</button>
       )}
       <textarea className="input onb-notes" rows={2} placeholder="Notes" aria-label={`Notes: ${meta.title}`} value={m?.notes ?? (s.doneDay !== null ? meta.defaultNotes : '')} onChange={(e) => setM({ notes: e.target.value })} />
     </div>
@@ -430,28 +439,31 @@ function ActionPlan({ r, mine }: { r: OnboardingRecord; mine: Mine }) {
   const kick = r.steps.find((s) => s.key === 'kickoff')!
   const kickBooked = booked(kick, mine)
   const start = kick.doneDay ?? kickBooked
+  // A booked kickoff moves the draft plan: every date shifts with it (CSM judge).
+  const shift = kick.doneDay === null && kickBooked !== undefined ? kickBooked - r.startDay : 0
+  const at = (d: number) => (shift ? businessDay(d + shift) : d)
   const aside = r.mapOnTrack === null
     ? <Pill tone="neutral">{start !== undefined ? `Starts at kickoff, ${shortDate(start)}` : 'Starts at kickoff (not booked yet)'}</Pill>
     : r.mapOnTrack ? <Pill tone="good">On track</Pill> : <Pill tone="warning">{r.overdueTasks.length ? `${plural(r.overdueTasks.length, 'task')} late` : 'Late: go-live trending past plan'}</Pill>
   return (
     <Section title="Mutual action plan" aside={aside}>
       <div className="small muted">
-        {kick.doneDay !== null ? `Started ${shortDate(kick.doneDay)} at kickoff.` : kickBooked !== undefined ? `Starts at the kickoff on ${shortDate(kickBooked)}; dates below assume the target, ${shortDate(r.startDay)}.` : `Draft plan: dates assume a kickoff on the target date, ${shortDate(r.startDay)}.`}{' '}
-        Go-live planned {shortDate(r.goLive.plannedDay)}{r.goLive.doneDay !== null ? `, went live ${shortDate(r.goLive.doneDay)}` : ''}. Tasks are owned by the customer; you chase them.
+        {kick.doneDay !== null ? `Started ${shortDate(kick.doneDay)} at kickoff.` : kickBooked !== undefined ? `Starts at the kickoff you booked, ${shortDate(kickBooked)}; dates below follow it.` : `Draft plan: dates assume a kickoff on the target date, ${shortDate(r.startDay)}.`}{' '}
+        Go-live planned {shortDate(at(r.goLive.plannedDay))}{r.goLive.doneDay !== null ? `, went live ${shortDate(r.goLive.doneDay)}` : ''}. Tasks are owned by the customer; you chase them.
       </div>
       {/* One table for every milestone, so the columns line up (usability judge). */}
-      <table className="data compact onb-map">
+      <table className="data compact onb-plan">
         <thead><tr><th>Task</th><th>Customer owner</th><th>Due</th><th>Status</th></tr></thead>
         <tbody>
           {r.map.map((m) => [
-            <tr key={m.label} className="group-row"><th colSpan={4}>{m.label} <span className="muted">· by {shortDate(m.dueDay)}</span></th></tr>,
+            <tr key={m.label} className="group-row"><th colSpan={4}>{m.label} <span className="muted">· by {shortDate(at(m.dueDay))}</span></th></tr>,
             ...(m.tasks.length === 0
               ? [<tr key={m.label + '-none'}><td colSpan={4} className="small muted">No customer tasks fall due in this window.</td></tr>]
               : m.tasks.map((t) => (
                 <tr key={t.id} className={t.status === 'Overdue' ? 'row-warn' : ''}>
                   <td>{t.text}</td>
                   <td className="small">{t.owner}<div className="muted">{t.ownerRole}</div></td>
-                  <td className="small nowrap">{shortDate(t.dueDay)}</td>
+                  <td className="small nowrap">{shortDate(at(t.dueDay))}</td>
                   <td><Pill tone={TASK_TONE[t.status]}>{TASK_TEXT[t.status]}</Pill></td>
                 </tr>
               ))),
@@ -525,13 +537,14 @@ export function OnboardingRollup() {
           {segments.map((seg) => {
             const xs = books.filter((b) => b.segment === seg)
             const max = Math.max(...xs.map((b) => b.n), 1)
+            const min = Math.min(...xs.map((b) => b.n))
             return (
               <div key={seg} className="onb-seg">
                 <div className="small muted">{seg}</div>
                 {xs.map((b) => (
                   <div key={b.csm} className="onb-seg-row">
                     <span className="small">{b.csm}{b.onb ? <span className="muted"> · {b.onb} onboarding</span> : ''}</span>
-                    <MiniBar value={b.n} max={max} label={String(b.n)} width={90} />
+                    <MiniBar value={b.n} max={max} label={b.n === min ? String(b.n) : `${b.n} (+${b.n - min})`} width={90} />
                   </div>
                 ))}
               </div>

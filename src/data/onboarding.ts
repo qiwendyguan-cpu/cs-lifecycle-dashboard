@@ -40,7 +40,7 @@ export const STEP_LABEL: Record<StepKey, string> = {
   internal: 'Internal handoff',
   intro: 'Customer introduction',
   kickoff: 'Kickoff',
-  map: 'Action plan',
+  map: 'Mutual action plan',
 }
 
 export type StepStatus = 'Done' | 'Done late' | 'Late' | 'Due' | 'Waiting' | 'Skipped' | 'Behind'
@@ -448,7 +448,7 @@ function recordFor(a: Account, all: Account[], expansion: boolean): OnboardingRe
   if (draftReviewedDay === null && draftReviewDue < 0) lateReasons.push(`Draft not reviewed, due ${shortDate(draftReviewDue)}`)
   for (const s of steps) if (s.status === 'Late') lateReasons.push(`${STEP_LABEL[s.key]} ${-Math.round(s.dueDay!)} ${-Math.round(s.dueDay!) === 1 ? 'day' : 'days'} late`)
   if (slipping && kickoff !== null) lateReasons.push('Go-live trending past the planned date')
-  if (overdueTasks.length) lateReasons.push(`${overdueTasks.length} customer ${overdueTasks.length === 1 ? 'task' : 'tasks'} overdue`)
+  if (overdueTasks.length) lateReasons.push(`${overdueTasks.length} customer ${overdueTasks.length === 1 ? 'task' : 'tasks'} late`)
   const plannedGoLive = a.closeDay + a.onboarding.plannedGoLiveDay
   return {
     account: a, dealType: expansion ? 'Expansion' : 'New customer', services, dealArr, se, signedDay,
