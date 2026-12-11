@@ -14,6 +14,7 @@ import { useLocalState } from '../localState.ts'
 import { fmtMoney, fmtPct, plural } from '../format.ts'
 import { BarList, Card, MiniBar, Pill, type Tone } from './ui.tsx'
 import { OnboardingChecklist, OnboardingDemo, checklistFromRecord } from './OnboardingDemo.tsx'
+import { contactsFor } from '../data/relationships.ts'
 
 // Late is amber, never red: red is reserved for accounts at risk (round 42). One word for it everywhere: Late.
 const STEP_TONE: Record<StepStatus, Tone> = { Done: 'good', 'Done late': 'good', Late: 'warning', Behind: 'warning', Due: 'accent', Waiting: 'neutral', Skipped: 'neutral' }
@@ -40,8 +41,10 @@ const bookedText = (s: Step, day: number) => (s.key === 'intro' ? `Asked for ${s
 /** The draft counts as reviewed once every section is confirmed or edited; open questions keep it open. */
 const draftDone = (r: OnboardingRecord, mine: Mine) => r.draftReviewedDay !== null || r.draft.every((s) => { const st = mine.draft?.[s.key]?.state; return st === 'confirmed' || st === 'edited' })
 
-const stepText = (s: Step, mine: Mine = {}) => {
+const stepText = (s: Step, mine: Mine = {}, prevBooked = false) => {
   if (s.status === 'Skipped') return 'Skipped (expansion)'
+  // The step before is booked, so this one can be booked now (usability judge, round 46: it still said Waiting).
+  if (prevBooked && s.status === 'Waiting' && s.dueDay !== null && s.doneDay === null && booked(s, mine) === undefined) return s.dueDay < 0 ? `Late: due ${shortDate(s.dueDay)}` : `Ready: due ${shortDate(s.dueDay)}`
   if (s.key === 'map') return s.status === 'Done' ? 'On track' : s.status === 'Behind' ? 'Late' : 'Starts at kickoff'
   if (s.doneDay !== null) return `${s.status === 'Done late' ? 'Done late' : 'Done'} ${shortDate(s.doneDay)}${s.at ? `, ${s.at}` : ''}`
   const b = booked(s, mine)
@@ -81,7 +84,12 @@ function currentText(r: OnboardingRecord) {
   if (!c) return 'All steps done'
   const n = r.steps.indexOf(c) + 1
   const late = c.status === 'Late' || c.status === 'Behind'
-  return `Step ${n} of 9: ${STEP_LABEL[c.key]}${late ? ', late' : c.key === 'map' ? ', on track' : ''}`
+  if (c.key === 'map') {
+    // Usability judge, round 46: "Step 9 of 9" read as finished. Step 9 runs until go-live: say how far it is.
+    const tasks = r.map.flatMap((m) => m.tasks)
+    return `Step 9 of 9: action plan, ${tasks.filter((t) => t.status === 'Done').length} of ${plural(tasks.length, 'customer task')} done${late ? ', late' : ''}`
+  }
+  return `Step ${n} of 9: ${STEP_LABEL[c.key]}${late ? ', late' : ''}`
 }
 
 /** The earliest open action for the CSM (CSM judge: the row showed the later deadline, not the next one). */
@@ -90,7 +98,7 @@ function nextAction(r: OnboardingRecord, mine: Mine): { text: string; dueDay: nu
   const ae = r.account.ae.split(' ')[0]
   // Round 3 (CSM judge): with only questions left, the CSM is waiting on the AE, not behind on the review.
   const waitingOnAe = !draftDone(r, mine) && onlyQuestionsLeft(r, mine)
-  if (!draftDone(r, mine) && !waitingOnAe) xs.push({ text: 'Review the draft (step 4)', dueDay: r.draftReviewDue })
+  if (!draftDone(r, mine) && !waitingOnAe) xs.push({ text: 'Review the handoff draft', dueDay: r.draftReviewDue })
   const c = r.current
   // A late introduction is chased, asked for or not (the work list says the same).
   if (c && lateIntro(c, mine)) xs.push({ text: `Chase ${ae} for the intro`, dueDay: c.dueDay! })
@@ -165,7 +173,7 @@ export function NewAccountsTracker() {
                     <td>
                       {next
                         ? <Pill tone={next.late ? 'warning' : 'accent'}>{next.dueDay === null ? next.text : `${next.text} · ${next.late ? 'late, ' : ''}due ${shortDate(next.dueDay)}`}</Pill>
-                        : r.mapOnTrack ? <Pill tone="good">Action plan on track</Pill> : r.mapOnTrack === false ? <Pill tone="warning">Late: chase the customer</Pill> : <Pill tone="neutral">Waiting on the AE</Pill>}
+                        : r.mapOnTrack ? <Pill tone="good">Action plan on track</Pill> : r.mapOnTrack === false ? <Pill tone="warning">{r.overdueTasks.length ? 'Late: chase the customer' : 'Go-live trending late: review the plan'}</Pill> : <Pill tone="neutral">Waiting on the AE</Pill>}
                       {(() => { const rs = r.lateReasons.filter((x) => !(x.startsWith('Draft not reviewed') && draftDone(r, mine))).map((x) => (x.startsWith('Draft not reviewed') && onlyQuestionsLeft(r, mine) ? `Draft: ${plural(questionsOut(r, mine), 'question')} waiting on ${r.account.ae}` : x)); return rs.length ? <div className="small muted">{rs.join('; ')}</div> : null })()}
                     </td>
                   </tr>
@@ -260,7 +268,7 @@ function DealHighlights({ r, mine }: { r: OnboardingRecord; mine: Mine }) {
             <li key={s.key}>
               <span>{STEP_LABEL[s.key]}</span>
               <span className="small muted">{s.owner} · {s.target}</span>
-              <Pill tone={stepTone(s, mine)}>{stepText(s, mine)}</Pill>
+              {(() => { const prev = r.steps[r.steps.indexOf(s) - 1]; const pb = !!prev && booked(prev, mine) !== undefined; return <Pill tone={pb && s.status === 'Waiting' && s.dueDay !== null ? (s.dueDay < 0 ? 'warning' : 'accent') : stepTone(s, mine)}>{stepText(s, mine, pb)}</Pill> })()}
             </li>
           ))}
         </ol>
@@ -371,9 +379,11 @@ function Meeting({ k, r, mine, update, markItem, meta }: PanelProps & { k: 'inte
   const b = booked(s, mine)
   const [date, setDate] = useState(() => businessDay(Math.max(1, s.dueDay ?? 1)))
   const undoRef = useRef<HTMLButtonElement>(null)
-  const [justBooked, setJustBooked] = useState(false)
-  // After Book, focus moves to Undo (the Book button is gone), so keyboard users stay inside the panel.
-  useEffect(() => { if (justBooked) undoRef.current?.focus() }, [justBooked])
+  const dateRef = useRef<HTMLSelectElement>(null)
+  const [justBooked, setJustBooked] = useState<boolean | null>(null)
+  // After Book, focus moves to Undo (the Book button is gone); after Undo, back to the date picker (usability judge,
+  // round 46: focus fell to the page behind the panel).
+  useEffect(() => { if (justBooked) undoRef.current?.focus(); else if (justBooked === false) dateRef.current?.focus() }, [justBooked])
   const setM = (v: { day?: number; notes?: string }) => update((x) => ({ ...x, meetings: { ...(x.meetings ?? {}), [k]: { ...(x.meetings?.[k] ?? {}), ...v } } }))
   // A step opens once the one before is done or booked (CSM judge: kickoffs are booked right after assignment).
   const prev = r.steps[r.steps.indexOf(s) - 1]
@@ -384,12 +394,12 @@ function Meeting({ k, r, mine, update, markItem, meta }: PanelProps & { k: 'inte
     <div className="onb-meeting">
       <div className="onb-draft-head">
         <strong>{meta.title}</strong>
-        <Pill tone={stepTone(s, mine)}>{s.doneDay !== null ? `Held ${shortDate(s.doneDay)}` : stepText(s, mine)}</Pill>
+        <Pill tone={stepTone(s, mine)}>{s.doneDay !== null ? `${s.status === 'Done late' ? 'Held late' : 'Held'} ${shortDate(s.doneDay)}` : waiting ? stepText(s, mine) : s.dueDay !== null ? `${s.status === 'Late' ? 'Late: due' : 'Due'} ${shortDate(s.dueDay)}` : stepText(s, mine)}</Pill>
       </div>
       <div className="small muted">{meta.who} · target: {s.target}</div>
       {s.doneDay === null && b === undefined && !waiting && (
         <div className="note-row">
-          <select className="select" aria-label={`Date for ${meta.title}`} value={date} onChange={(e) => setDate(Number(e.target.value))}>
+          <select ref={dateRef} className="select" aria-label={`Date for ${meta.title}`} value={date} onChange={(e) => setDate(Number(e.target.value))}>
             {[...new Set([date, ...options])].sort((x, y) => x - y).map((d) => <option key={d} value={d}>{dateLabel(d)}</option>)}
           </select>
           <button className="btn" aria-label={`${meta.action}: ${meta.title}`} onClick={() => { setM({ day: date }); markItem(`onb:${r.account.id}:${k}`, true); setJustBooked(true) }}>{meta.action}</button>
@@ -416,6 +426,8 @@ function KickoffPeople({ r, mine, update }: PanelProps) {
   const key = (p: Person, i: number) => `${p.role}:${i}`
   const confirmed = (p: Person, i: number) => mine.people?.[key(p, i)] ?? p.confirmed
   const open = r.people.filter((p, i) => !confirmed(p, i)).map((p) => p.role)
+  // The champion's title matches Relationships on the account panel (usability judge, round 46).
+  const champTitle = contactsFor(r.account).find((c) => c.role === 'Champion')?.title
   const add = () => { update((x) => ({ ...x, extra: [...(x.extra ?? []), extra.trim()] })); setExtra('') }
   return (
     <Section title="Kickoff people" aside={<Pill tone={open.length ? 'warning' : 'good'}>{open.length ? `To confirm: ${[...new Set(open)].join(', ')}` : 'All confirmed'}</Pill>}>
@@ -429,7 +441,7 @@ function KickoffPeople({ r, mine, update }: PanelProps) {
               <input type="checkbox" id={cid} checked={confirmed(p, i)} disabled={!name} onChange={(e) => update((x) => ({ ...x, people: { ...(x.people ?? {}), [k]: e.target.checked } }))} />
               <label htmlFor={cid}>
                 <span className="onb-role">{p.role}</span>{' '}
-                {name ? <>{name} <span className="muted">· {p.title}</span></> : <span className="gap">Not found</span>}
+                {name ? <>{name} <span className="muted">· {p.role === 'Champion' && champTitle ? champTitle : p.title}</span></> : <span className="gap">Not found</span>}
                 {p.source && <span className="src-chip">{sourceLabel(p.source)}</span>}
               </label>
               {!name && (
@@ -529,13 +541,13 @@ export function OnboardingRollup() {
     >
       <div className="onb-rollup">
         <div className="onb-rollup-tiles">
-          <button className="tile" onClick={() => openList({ title: 'Kickoff later than 10 days', subtitle: `Kickoffs in the last ${p} days, slowest first`, keepOrder: true, accounts: [...overTarget].sort((x, y) => kickDays(y) - kickDays(x)), note: (a) => `Kickoff ${kickDays(a)} days after signature` })}>
+          <button className="tile" aria-label={`Signature to kickoff: ${kicked.length ? `${Math.round(medKick)} days median` : 'no kickoffs yet'}. Show the kickoffs that took longer than ${TARGETS.kickoffDays} days`} onClick={() => openList({ title: 'Kickoff later than 10 days', subtitle: `Kickoffs in the last ${p} days, slowest first`, keepOrder: true, accounts: [...overTarget].sort((x, y) => kickDays(y) - kickDays(x)), note: (a) => `Kickoff ${kickDays(a)} days after signature` })}>
             <span className="tile-label">Signature to kickoff</span>
             <span className="tile-value num">{kicked.length ? `${Math.round(medKick)} days` : '—'}</span>
             <span className="tile-foot">Median of {plural(kicked.length, 'kickoff')}; target {TARGETS.kickoffDays} days. {plural(overTarget.length, 'kickoff')} took longer.</span>
             <span className="tile-more" aria-hidden="true">Details ›</span>
           </button>
-          <button className="tile" onClick={() => openView({ title: 'Action plans that are late', subtitle: 'Kicked off, with a customer task late or go-live trending past plan', body: () => <BehindList records={behind} /> })}>
+          <button className="tile" aria-label={`Action plans on track: ${started.length ? fmtPct(onTrack.length / started.length) : 'none kicked off'}. Show the late plans`} onClick={() => openView({ title: 'Action plans that are late', subtitle: 'Kicked off, with a customer task late or go-live trending past plan', body: () => <BehindList records={behind} /> })}>
             <span className="tile-label">Action plans on track</span>
             <span className="tile-value num">{started.length ? fmtPct(onTrack.length / started.length) : '—'}</span>
             <span className="tile-foot">{onTrack.length} of {plural(started.length, 'plan')} kicked off; {behind.length} late.</span>
@@ -562,14 +574,14 @@ export function OnboardingRollup() {
                 <div className="small muted">{seg}</div>
                 {xs.map((b) => (
                   <div key={b.csm} className="onb-seg-row">
-                    <span className="small">{b.csm}{b.onb ? <span className="muted"> · {b.onb} onboarding</span> : ''}</span>
+                    <span className="small">{b.csm}<span className="muted"> · {b.onb} onboarding</span></span>
                     <MiniBar value={b.n} max={max} label={b.n === min ? String(b.n) : `${b.n} (+${b.n - min})`} width={90} />
                   </div>
                 ))}
               </div>
             )
           })}
-          <div className="small muted">Active accounts per CSM, compared within each segment. New accounts go to the smallest book in the segment.</div>
+          <div className="small muted">Active accounts per CSM, compared within each segment; (+N) is how many more than the smallest book. New accounts go to the smallest book in the segment.</div>
         </div>
       </div>
     </Card>

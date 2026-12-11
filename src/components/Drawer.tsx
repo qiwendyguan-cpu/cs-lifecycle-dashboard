@@ -189,7 +189,7 @@ export function AccountPanel({ a }: { a: Account }) {
 
   type Step = { label: string; detail: string; when: string; tone: 'done' | 'warn' | 'bad' | '' }
   const steps: Step[] = [
-    { label: 'Contract signed', detail: `${fmtMoney(a.arrHistory.find((x) => x > 0) ?? a.arr)} ARR · ${a.termMonths}-month term · AE ${a.ae}`, when: fmtDate(a.closeDay), tone: 'done' },
+    { label: 'Contract signed', detail: `${fmtMoney(a.arrHistory.find((x) => x > 0) ?? a.arr)} ARR at signing · ${a.termMonths}-month term · AE ${a.ae}`, when: fmtDate(a.closeDay), tone: 'done' },
     {
       label: `Handoff: AE → CSM (${a.csm})`,
       detail: `${fmtPct(a.handoffA.completeness)} complete${a.handoffA.acceptedDay === null ? ' · awaiting acceptance' : ''}`,

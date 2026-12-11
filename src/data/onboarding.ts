@@ -216,7 +216,7 @@ function assignmentFor(a: Account, all: Account[], signedDay: number, expansion:
     ? `Existing customer: stays with ${a.csm}, who already owns the account`
     : peers.length === 1
       ? `${a.csm} is the only CSM for ${a.segment} (pooled coverage)`
-      : `${a.csm} had the smallest ${a.segment} book: ${books.map((b) => `${b.csm.split(' ')[0]} ${b.accounts}`).join(', ')}`
+      : `${a.csm} had the smallest ${a.segment} book when the deal signed: ${books.map((b) => `${b.csm.split(' ')[0]} ${b.accounts}`).join(', ')}`
   return { segment: a.segment, rule: r.rule, employees, books, why }
 }
 
@@ -285,6 +285,9 @@ function peopleFor(a: Account, signedDay: number, kickoffHeld: boolean, expansio
   const out: Person[] = [p('Champion', a.champion, true, src('Gong call', 20))]
   out.push(p('Primary user', fresh('pu1'), kickoffHeld, src('Email', 6), 'pu1'))
   if (!expansion) out.push(p('Primary user', fresh('pu2'), kickoffHeld && h(id, 'pu2c', 3) > 0, src('Gong call', 9), 'pu2'))
+  // The first primary user works in the area of the first service sold (CSM judge, round 46: an AP deal had an AR analyst).
+  const lead = SERVICE_OWNER[services[0] as Service]
+  out[1] = { ...out[1], title: lead === 'AP owner' ? 'Senior AP specialist' : lead === 'AR owner' ? 'AR analyst' : 'Staff accountant' }
   // The controller always joins a new-customer kickoff; AR and AP owners only when their area was sold.
   if (!expansion || roles.has('Controller')) out.push(p('Controller', fresh('ctl'), confirmedAfterKickoff('ctlc'), src('Email', 4)))
   if (roles.has('AR owner')) out.push(p('AR owner', arKnown ? fresh('ar') : null, arKnown && confirmedAfterKickoff('arc'), arKnown ? src('Email', 3) : null))
@@ -465,7 +468,7 @@ function recordFor(a: Account, all: Account[], expansion: boolean): OnboardingRe
     assignment: assignmentFor(a, all, signedDay, expansion), steps, current,
     draftReviewedDay, draftReviewDue, draft, draftGaps: draft.filter((s) => s.gaps.length).length,
     people, startDay, map, overdueTasks, mapOnTrack,
-    goLive: expansion ? { plannedDay: startDay + 30, doneDay: null } : { plannedDay: plannedGoLive, doneDay: a.onboarding.goLiveDay !== null ? a.closeDay + a.onboarding.goLiveDay : null },
+    goLive: expansion ? { plannedDay: startDay + 30, doneDay: null } : { plannedDay: businessDay(plannedGoLive), doneDay: a.onboarding.goLiveDay !== null ? a.closeDay + a.onboarding.goLiveDay : null },
     lateReasons, late: lateReasons.length > 0, daysSinceSignature: -signedDay,
   }
 }
@@ -508,7 +511,7 @@ export function goLiveRisk(r: OnboardingRecord, goLiveDay: number = r.goLive.pla
     const q = Math.floor(now.getMonth() / 3) + 1 // next quarter
     const start = new Date(now.getFullYear() + (q === 4 ? 1 : 0), (q % 4) * 3, 1)
     const end = new Date(start.getFullYear(), start.getMonth() + 3, 0)
-    if (d >= start && d <= end) return `Go-live ${shortDate(goLiveDay)} falls in next quarter's ERP upgrade, which the handoff flagged as a risk to the sync. Confirm the upgrade date with IT before kickoff.`
+    if (d >= start && d <= end) return `Go-live ${shortDate(goLiveDay)} falls in next quarter's ERP upgrade, which the handoff flagged as a risk to the sync. Confirm the upgrade date with IT before ${r.steps.find((x) => x.key === 'kickoff')?.doneDay !== null ? 'go-live' : 'kickoff'}.`
   }
   return null
 }

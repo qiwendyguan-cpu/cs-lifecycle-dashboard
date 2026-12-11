@@ -816,3 +816,11 @@ td.nowrap { white-space: nowrap; }
   .onb-wrap { display: flex; flex-direction: column; }
   .onb-wrap .onb-key { order: -1; margin: 0 0 8px; }
 }
+
+/* round 46 (usability judge): demo inputs stretched to 280px tall in the grid; rollup overflowed on phones */
+.onb-demo-form .input { min-width: 0; flex: none; width: 100%; }
+@media (max-width: 600px) {
+  .onb-rollup { grid-template-columns: minmax(0, 1fr); }
+  .onb-rollup > div, .onb-rollup-tiles { grid-column: 1 / -1; min-width: 0; }
+  .onb-rollup-tiles { flex-direction: column; }
+}

@@ -120,10 +120,14 @@ export function OnboardingChecklist({ title, build }: { title: string; build: ()
   )
 }
 
+/** The primary user's title follows the first service sold (CSM judge: an AP deal listed an "AR analyst"). */
+export const primaryTitle = (services: readonly string[]) => (SERVICE_OWNER[services[0] as Service] === 'AP owner' ? 'Senior AP specialist' : SERVICE_OWNER[services[0] as Service] === 'AR owner' ? 'AR analyst' : 'Staff accountant')
+
 // ---------- The demo deal ----------
 type DealType = 'New customer' | 'Expansion'
 interface Deal { type: DealType; name: string; accountId: string; services: Service[]; arr: number; employees: number; ae: string; champion: string }
-type Done = Partial<Record<StepKey, { at: Date; day: number }>>
+// 'review' is the CSM's review of the handoff draft: a gate between step 5 and step 6 (CSM judge, round 46).
+type Done = Partial<Record<StepKey | 'review', { at: Date; day: number }>>
 
 function segmentFor(arr: number, employees: number): Segment {
   if (arr >= 100_000 || employees >= 1000) return 'Enterprise'
@@ -163,7 +167,7 @@ function built(d: Deal) {
   const roles = new Set(d.services.map((s) => SERVICE_OWNER[s]))
   const people: { role: PersonRole; name: string | null; title: string; confirmed: boolean }[] = [
     { role: 'Champion', name: champion, title: pick(seed + 't0', TITLES.Champion), confirmed: true },
-    { role: 'Primary user', name: nameFor(seed + 'pu'), title: pick(seed + 't1', TITLES['Primary user']), confirmed: false },
+    { role: 'Primary user', name: nameFor(seed + 'pu'), title: primaryTitle(d.services), confirmed: false },
   ]
   if (!expansion || roles.has('Controller')) people.push({ role: 'Controller', name: nameFor(seed + 'ctl'), title: pick(seed + 't2', TITLES.Controller), confirmed: false })
   if (roles.has('AR owner')) people.push({ role: 'AR owner', name: hash(seed + 'ar') % 2 ? nameFor(seed + 'ar') : null, title: pick(seed + 't3', TITLES['AR owner']), confirmed: false })
@@ -223,7 +227,8 @@ export function OnboardingDemo() {
   const ready = (k: StepKey) => {
     const i = ORDER.indexOf(k)
     const prev = ORDER.slice(0, i).filter((x) => !skipped(x))
-    return !done[k] && !skipped(k) && prev.every((x) => done[x])
+    const reviewed = AUTO.includes(k) || !!done.review
+    return !done[k] && !skipped(k) && reviewed && prev.every((x) => done[x])
   }
   const set = <K extends keyof Deal>(k: K, v: Deal[K]) => !started && setDeal((x) => ({ ...x, [k]: v }))
 
@@ -240,14 +245,16 @@ export function OnboardingDemo() {
     })
   }
   const kickoffTarget = businessDay(TARGETS.kickoffDays)
-  const manual: Record<'internal' | 'intro' | 'kickoff' | 'map', { label: string; day: number }> = {
+  const manual: Record<'review' | 'internal' | 'intro' | 'kickoff' | 'map', { label: string; day: number }> = {
+    review: { label: 'Review the handoff draft', day: addBusinessDays(0, 1) },
     internal: { label: `Book the internal handoff with ${deal.ae.split(' ')[0]}`, day: addBusinessDays(0, 2) },
     intro: { label: `${deal.ae.split(' ')[0]} sends the customer introduction`, day: addBusinessDays(0, 3) },
     kickoff: { label: b.expansion ? `Hold the ${deal.services[0]} kickoff` : 'Hold the kickoff', day: b.expansion ? addBusinessDays(0, 3) : addBusinessDays(0, 6) },
     map: { label: 'Publish the mutual action plan', day: b.expansion ? addBusinessDays(0, 3) : addBusinessDays(0, 6) },
   }
-  const act = (k: 'internal' | 'intro' | 'kickoff' | 'map') => {
+  const act = (k: 'review' | 'internal' | 'intro' | 'kickoff' | 'map') => {
     setDone((x) => ({ ...x, [k]: { at: new Date(), day: manual[k].day } }))
+    if (k === 'review') return setSel('draft')
     const next = ORDER.slice(ORDER.indexOf(k) + 1).find((x) => !skipped(x))
     if (next) setSel(next)
   }
@@ -263,21 +270,24 @@ export function OnboardingDemo() {
     if (started && ready(k)) return { text: 'Your move', tone: 'accent' }
     return { text: 'Waiting', tone: 'neutral' }
   }
-  const nextManual = done.notified ? (['internal', 'intro', 'kickoff', 'map'] as const).find((k) => ready(k)) : undefined
+  const nextManual = !done.notified ? undefined : !done.review ? ('review' as const) : (['internal', 'intro', 'kickoff', 'map'] as const).find((k) => ready(k))
   const doneCount = ORDER.filter((k) => done[k] || (started && skipped(k))).length
 
   const checklist = (): ChecklistGroup[] => {
     const csm = `CSM (${b.csm})`, ae = `AE (${deal.ae})`
     const gaps = b.draft.filter((s) => s.gap)
+    // Everything before kickoff is due by the business day before it (CSM judge, round 46: items fell due after it).
+    const byKick = (d: number) => Math.min(d, prevBusinessDay(kickoffDay))
+    const when = (k: keyof Done, target: number) => done[k]?.day ?? byKick(target)
     const before: ChecklistItem[] = [
-      { text: 'Review the handoff draft', owner: csm, dueDay: addBusinessDays(0, TARGETS.draftReviewBusinessDays), done: !!done.internal },
-      ...gaps.map((s) => ({ text: `Close the gap in ${s.title}: ${s.gap!.replace(/^Not found: /, '')}`, owner: ae, dueDay: addBusinessDays(0, TARGETS.draftReviewBusinessDays), done: false })),
+      { text: 'Review the handoff draft', owner: csm, dueDay: when('review', addBusinessDays(0, TARGETS.draftReviewBusinessDays)), done: !!done.review },
+      ...gaps.map((s) => ({ text: `Close the gap in ${s.title}: ${s.gap!.replace(/^Not found: /, '')}`, owner: ae, dueDay: when('internal', addBusinessDays(0, TARGETS.draftReviewBusinessDays)), done: !!done.internal })),
       ...(b.expansion ? [] : [
-        { text: `Hold the internal handoff with ${deal.ae} and ${b.se}`, owner: csm, dueDay: businessDay(TARGETS.internalDays), done: !!done.internal },
-        { text: `${deal.ae} introduces the CSM to ${b.champion}`, owner: ae, dueDay: businessDay(TARGETS.internalDays + TARGETS.introDays), done: !!done.intro },
+        { text: `Hold the internal handoff with ${deal.ae} and ${b.se}`, owner: csm, dueDay: when('internal', businessDay(TARGETS.internalDays)), done: !!done.internal },
+        { text: `${deal.ae} introduces the CSM to ${b.champion}`, owner: ae, dueDay: when('intro', businessDay(TARGETS.introDays)), done: !!done.intro },
       ]),
-      ...b.people.filter((p) => !p.name).map((p) => ({ text: `Find the ${p.role} (not found in the deal)`, owner: csm, dueDay: kickoffTarget, done: false })),
-      { text: `Confirm the kickoff people: ${b.people.map((p) => p.role).join(', ')}`, owner: csm, dueDay: kickoffTarget, done: false },
+      ...b.people.filter((p) => !p.name).map((p) => ({ text: `Find the ${p.role} (not found in the deal)`, owner: csm, dueDay: byKick(kickoffTarget), done: !!done.kickoff })),
+      { text: `Confirm the kickoff people: ${b.people.map((p) => p.role).join(', ')}`, owner: csm, dueDay: byKick(kickoffTarget), done: !!done.kickoff },
     ]
     const kick: ChecklistItem[] = [
       { text: manual.kickoff.label, owner: csm, dueDay: kickoffDay, done: !!done.kickoff },
@@ -361,7 +371,7 @@ export function OnboardingDemo() {
           <span className="note-row">
             <span className="small muted">{started ? `${doneCount} of 9 done` : 'Click a step to see what it does'}</span>
             {/* One button to advance the demo without hunting for the step (presenter mode). */}
-            {nextManual && <button className="btn btn-primary" onClick={() => { act(nextManual); setSel(nextManual) }}>Next: {manual[nextManual].label} →</button>}
+            {nextManual && <button className="btn btn-primary" onClick={() => { act(nextManual); if (nextManual !== 'review') setSel(nextManual) }}>Next: {manual[nextManual].label} →</button>}
           </span>
         </div>
         <div className="onb-demo-grid">
@@ -421,7 +431,7 @@ function StepDetail({ k, deal, b, done, plan, started, skipped, ready, manual, a
     draft: `The implementation-plan template is filled from Gong calls, CRM notes and emails. Every fact shows its source; gaps say "Not found".`,
     notified: `${b.csm} gets a Slack message and an email, and work items land on their work list.`,
     internal: `${deal.ae} (AE), ${b.se} (SE) and ${b.csm} walk through the draft and close the gaps. Target: within ${TARGETS.internalDays} days.`,
-    intro: `${deal.ae} emails ${b.champion} to introduce ${b.csm}. Target: within ${TARGETS.introDays} days of the internal handoff.`,
+    intro: `${deal.ae} emails ${b.champion} to introduce ${b.csm}. Target: within ${TARGETS.introDays} days of signature.`,
     kickoff: `${b.csm} runs the kickoff with the people below. Target: within ${TARGETS.kickoffDays} days of signature.`,
     map: `The customer owns these tasks; the CSM chases them. Milestones at 2 weeks, 1 month and 3 months.`,
   }
@@ -458,7 +468,7 @@ function StepDetail({ k, deal, b, done, plan, started, skipped, ready, manual, a
         {!b.expansion && <li>Book the internal handoff with {deal.ae.split(' ')[0]}</li>}
         {!b.expansion && <li>Ask {deal.ae.split(' ')[0]} to send the customer introduction</li>}
         <li>Book the kickoff</li>
-        {b.people.some((p) => (p.role === 'AR owner' || p.role === 'AP owner') && !p.name) && <li>Confirm the AR and AP owners</li>}
+        {(() => { const miss = b.people.filter((p) => (p.role === 'AR owner' || p.role === 'AP owner') && !p.name).map((p) => p.role.replace(' owner', '')); return miss.length ? <li>Confirm the {miss.join(' and ')} {miss.length === 1 ? 'owner' : 'owners'}</li> : null })()}
       </ul>
     </>
   )

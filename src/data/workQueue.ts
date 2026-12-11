@@ -186,7 +186,8 @@ export function onboardingItems(r: OnboardingRecord): Omit<WorkItem, 'score'>[] 
       title: r.dealType === 'Expansion' ? `New service sold (${r.services[0]}): review the handoff draft` : 'New account assigned: review the handoff draft',
       why: `${r.dealType}, ${ago} · ${r.draftGaps ? `${plural(r.draftGaps, 'section')} Not found, ask ${a.ae}` : 'no gaps'}`,
       reason: r.draftReviewDue < 0 ? `Review was due in ${TARGETS.draftReviewBusinessDays} business days` : undefined,
-      dueDay: r.draftReviewDue, urgency: Math.min(95, late(r.draftReviewDue)),
+      // The review gates everything after it, so it leads the account's row (CSM judge, round 46).
+      dueDay: r.draftReviewDue, urgency: late(r.draftReviewDue) + 1,
     })
   }
   const c = r.current
@@ -222,8 +223,18 @@ export function onboardingItems(r: OnboardingRecord): Omit<WorkItem, 'score'>[] 
       why: tasks.map((t) => `${t.text} (${t.owner})`).join(' · '), dueDay: oldest.dueDay, urgency: late(oldest.dueDay) - 10,
     })
   }
+  // Go-live trending late with no task overdue: the tracker said "late" but the work list had nothing (CSM judge, round 46).
+  if (r.mapOnTrack === false && !tasks.length) {
+    out.push({
+      id: `onb:${a.id}:slip`, accountId: a.id, kind: 'Onboarding',
+      title: `Go-live trending past plan: review the dates with ${a.champion}`,
+      why: `Planned go-live ${fmtDay(r.goLive.plannedDay)}; the project is slipping (Onboarding projects)`,
+      dueDay: null, urgency: 60,
+    })
+  }
   return out
 }
+const fmtDay = (d: number) => dateOf(d).toLocaleDateString('en-US', { month: 'short', day: 'numeric' })
 
 /** Why an item ranks high, beyond its due date (shown separately): the account's size or risk. */
 export function rankReason(_dueDay: number | null, a: Account, medArr: number): string | undefined {

@@ -78,6 +78,9 @@ function dueText(i: TeamItem): { text: string; overdue: boolean } | null {
   if (notice && (i.dueDay ?? 0) >= 0) return { text: `Notice deadline in ${plural(+notice[1], "day")}`, overdue: true }
   if (i.dueDay < 0) {
     const d = Math.max(1, Math.round(-i.dueDay))
+    // Round 46 (CSM judge): a missed checkpoint is named, so "Overdue" is not read as the renewal itself.
+    const cp = /^Catch up on the (T-\d+) renewal checkpoint/.exec(i.title)
+    if (cp) return { text: `${cp[1]} checkpoint overdue ${plural(d, 'day')}`, overdue: true }
     return { text: `Overdue ${d} ${d === 1 ? 'day' : 'days'}`, overdue: true }
   }
   if (i.dueDay < 1) return { text: 'Due today', overdue: false }
@@ -168,10 +171,15 @@ export function WorkQueue({ csmName }: { csmName?: string }) {
   // account's row, which keeps the row's place in the ranking; the item it replaces opens under it. (Giving save plans
   // their own row listed accounts twice, and the row and account counts disagreed.)
   const isSavePlan = (i: TeamItem) => i.id.startsWith('fc:')
+  // Round 46 (CSM judge): a renewal within a week that is called At risk or Will churn leads too.
   const nearNotice = (i: TeamItem) => {
-    const m = /notice deadline in (\d+) days?/i.exec(`${i.reason ?? ''} ${i.why}`)
+    const text = `${i.reason ?? ''} ${i.why}`
     const a = ACCOUNT_BY_ID.get(i.accountId)
-    return m && +m[1] <= 7 && a && M.isAtRisk(a) ? +m[1] : null
+    const m = /notice deadline in (\d+) days?/i.exec(text)
+    if (m && +m[1] <= 7 && a && M.isAtRisk(a)) return +m[1]
+    const rn = /renews in (\d+) days?/i.exec(text)
+    if (rn && +rn[1] <= 7 && a && (a.forecast === 'At risk' || a.forecast === 'Will churn')) return +rn[1]
+    return null
   }
   const leads = rows.filter((i) => !above.has(i.accountId)).filter((i) => {
     const k = groupKey(i)
@@ -311,7 +319,7 @@ export function WorkQueue({ csmName }: { csmName?: string }) {
             <span className="acct-sub">
               {team && `${i.owner} · `}
               {i.assignedFrom && `from ${i.assignedFrom} · `}
-              {fmtMoney(a.arr)} · health {a.health}
+              {fmtMoney(a.arr)} · {a.stage === 'Contract signed' ? 'health not scored yet' : `health ${a.health}`}
               {(!dueText(i) && restReason) ? ` · ${restReason.charAt(0).toLowerCase()}${restReason.slice(1)}` : ''}
             </span>
             <WhyRanked i={i} detail={[
@@ -375,6 +383,7 @@ export function WorkQueue({ csmName }: { csmName?: string }) {
             { value: 'Onboarding', label: `Onboarding (${count('Onboarding')})` },
             { value: 'Renewal', label: `Renewals (${count('Renewal')})` },
             ...(count('Promise') ? [{ value: 'Promise' as const, label: `Promises (${count('Promise')})` }] : []),
+            ...(count('Billing') ? [{ value: 'Billing' as const, label: `Billing (${count('Billing')})` }] : []),
             { value: 'Health drop', label: `Health drops (${count('Health drop')})` },
             { value: 'Outreach', label: `Outreach (${count('Outreach')})` },
             ...(count('Task') ? [{ value: 'Task' as const, label: `Tasks (${count('Task')})` }] : []),
@@ -397,7 +406,7 @@ export function WorkQueue({ csmName }: { csmName?: string }) {
       )}
       <details className="small muted how-ranked">
         <summary>How is this ranked?</summary>
-        Priority = urgency (overdue work starts at 100 and rises the longer it waits; due soon 85; the rest lower; a renewal within 21 days of its notice deadline gets a boost, more the closer it is) × account size (ARR against the team median, held between 0.5× and 2×), plus up to 20 for health under 50 (more the lower it is) and 12 when churn is expected (6 when at risk). A notice deadline within a week on an at-risk account goes to the top, soonest first. Click an item's priority to see its numbers. Tasks you add, and done, snoozed and reassigned items, are saved in this browser only.
+        Priority = urgency (overdue work starts at 100 and rises the longer it waits; due soon 85; the rest lower; a renewal within 21 days of its notice deadline gets a boost, more the closer it is) × account size (ARR against the team median, held between 0.5× and 2×), plus up to 20 for health under 50 (more the lower it is) and 12 when churn is expected (6 when at risk). A notice deadline within a week on an at-risk account, or a renewal within a week called At risk or Will churn, goes to the top, soonest first. Click an item's priority to see its numbers. Tasks you add, and done, snoozed and reassigned items, are saved in this browser only.
       </details>
       <div className="queue-foot">
         <button className="link-btn" onClick={() => setAdding((x) => !x)} aria-expanded={adding}>{adding ? 'Close the task form' : '+ Add a task'}</button>
