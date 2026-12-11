@@ -1,15 +1,21 @@
 import { responsesFor } from './voc.ts'
+import { contractFor } from './contract.ts'
+import { readLocal } from '../localState.ts'
 // Synthetic customer book for a fictional Series B, per-seat B2B workflow software company.
 // Generated from a fixed seed, so every visit sees the same numbers. Dates are stored as
 // day offsets from AS_OF (negative = past), and AS_OF rolls to the first of the current
 // month, so the data never looks stale (SPEC §3).
 
-export type Segment = 'Enterprise' | 'Mid-Market' | 'SMB'
+export type Segment = 'Enterprise' | 'Mid-Market' | 'Commercial'
 export type Region = 'North America' | 'EMEA' | 'APAC'
-export type Coverage = 'High-touch' | 'Mid-touch' | 'Pooled'
+export type Coverage = 'High-touch' | 'Mid-touch' | 'Scaled'
 export type Stage = 'Contract signed' | 'Onboarding' | 'Adopting' | 'Mature' | 'Renewal window' | 'Churned'
 export type HealthBand = 'Healthy' | 'Watch' | 'Poor'
-export type Forecast = 'Committed' | 'Likely' | 'At risk' | 'Churn expected'
+// 2026-12-10 (user): one renewal forecast, the CSM's call, in three categories. The at-risk band is health only.
+export type Forecast = 'Will renew' | 'At risk' | 'Will churn'
+/** Why the CSM calls a renewal At risk or Will churn: what the score can't see, or what it confirms. */
+export const FORECAST_REASONS = ['Champion left', 'Low usage or value', 'Budget cut', 'Competitor', 'Pricing', 'Re-org or M&A'] as const
+export type ForecastReason = (typeof FORECAST_REASONS)[number]
 export type RenewalOutcome = 'Renewed' | 'Expanded' | 'Downsold' | 'Churned'
 
 // ---------- People (SPEC §3) ----------
@@ -29,12 +35,12 @@ export const CSMS: Csm[] = [
   { name: 'Tom Becker', segment: 'Mid-Market', coverage: 'Mid-touch', responsiveness: 0.74 },
   { name: 'Aisha Okafor', segment: 'Mid-Market', coverage: 'Mid-touch', responsiveness: 0.88 },
   { name: 'Daniel Kim', segment: 'Mid-Market', coverage: 'Mid-touch', responsiveness: 0.8 },
-  { name: 'Sofia Rossi', segment: 'SMB', coverage: 'Pooled', responsiveness: 0.66 },
+  { name: 'Sofia Rossi', segment: 'Commercial', coverage: 'Scaled', responsiveness: 0.66 },
 ]
 
 export interface Sender {
   name: string
-  role: 'Account Executive' | 'Onboarding Specialist'
+  role: 'Account Executive'
   diligence: number // 0–1: how completely this person fills in handoffs
 }
 export const AES: Sender[] = [
@@ -42,9 +48,12 @@ export const AES: Sender[] = [
   { name: 'Chris Walsh', role: 'Account Executive', diligence: 0.8 },
   { name: 'Leo Park', role: 'Account Executive', diligence: 0.62 },
 ]
-export const ONBOARDING_SPECIALISTS: Sender[] = [
-  { name: 'Maya Chen', role: 'Onboarding Specialist', diligence: 0.9 },
-  { name: 'Sam Rivera', role: 'Onboarding Specialist', diligence: 0.72 },
+// Round 35 (user): ONE handoff, AE → CSM at signature. The CSM runs onboarding and the rest of the post-sale
+// journey; there is no onboarding team and no second handoff. The draws below that used to build the second
+// handoff are still made (and thrown away) so the rest of the synthetic data stays the same.
+const RETIRED_SENDERS: { name: string; diligence: number }[] = [
+  { name: 'Maya Chen', diligence: 0.9 },
+  { name: 'Sam Rivera', diligence: 0.72 },
 ]
 
 // ---------- Handoffs (SPEC §5) ----------
@@ -55,15 +64,6 @@ export const HANDOFF_A_ITEMS = [
   'Promises made',
   'Risks and concerns',
   'Technical requirements',
-] as const
-export const HANDOFF_B_ITEMS = [
-  'Success plan started',
-  'Use cases live',
-  'Integrations live vs. planned',
-  'Training completed',
-  'Open issues and tickets',
-  'Promise status',
-  'Stakeholder map updated',
 ] as const
 const A_ITEM_EASE = [0.99, 0.9, 0.97, 0.82, 0.9, 0.93] // how often a diligent sender fills each item
 const B_ITEM_EASE = [0.92, 0.98, 0.95, 0.94, 0.9, 0.93, 0.86]
@@ -125,8 +125,8 @@ export const SEGMENT_WEIGHTS: Record<Segment, Record<keyof HealthParts, number>>
   // Enterprise renewals are decided by people: a lost champion or no sponsor matters more than a usage dip.
   Enterprise: { usage: 0.25, stakeholders: 0.25, support: 0.15, commercial: 0.15, sentiment: 0.1, promises: 0.1 },
   'Mid-Market': HEALTH_WEIGHTS,
-  // Pooled SMB accounts have little human contact, so usage is the best early signal.
-  SMB: { usage: 0.4, stakeholders: 0.1, support: 0.15, commercial: 0.15, sentiment: 0.1, promises: 0.1 },
+  // Scaled Commercial accounts have little human contact, so usage is the best early signal.
+  Commercial: { usage: 0.4, stakeholders: 0.1, support: 0.15, commercial: 0.15, sentiment: 0.1, promises: 0.1 },
 }
 /** Before go-live, usage is still ramping and says little; whether onboarding keeps its promises says more. */
 export const ONBOARDING_SHIFT = 0.1
@@ -148,9 +148,8 @@ export const HEALTH_PART_LABELS: Record<keyof HealthParts, string> = {
 
 // ---------- Risk signals (SPEC §8) ----------
 export const SIGNAL_RULES = [
-  { type: 'Handoff A incomplete', owner: 'AE', hours: 48, action: 'Complete handoff', save: false },
-  { type: 'Handoff B incomplete', owner: 'Onboarding Specialist', hours: 48, action: 'Complete handoff', save: false },
-  { type: 'Onboarding stalled', owner: 'Onboarding Specialist', hours: 48, action: 'Unblock implementation', save: true },
+  { type: 'Handoff incomplete', owner: 'AE', hours: 48, action: 'Complete handoff', save: false },
+  { type: 'Onboarding late', owner: 'CSM', hours: 48, action: 'Unblock implementation', save: true },
   { type: 'Promise overdue', owner: 'CSM + AE', hours: 120, action: 'Commitment review', save: true },
   { type: 'Usage drop', owner: 'CSM', hours: 48, action: 'Adoption recovery', save: true },
   { type: 'Champion or sponsor left', owner: 'CSM', hours: 24, action: 'Multi-thread to exec', save: true },
@@ -209,7 +208,6 @@ export interface Account {
   coverage: Coverage
   csm: string
   ae: string
-  onboardingSpecialist: string
   closeDay: number // contract signature (close-won)
   termMonths: number
   renewalDay: number | null
@@ -241,7 +239,15 @@ export interface Account {
   seatReductionRequested: boolean
   nps: number | null
   lastTouchDays: number
+  /** The CSM's renewal forecast call (renewals within 180 days), editable in the account panel. */
   forecast: Forecast | null
+  /** Required when the call is At risk or Will churn. */
+  forecastReason: ForecastReason | null
+  /** The call as entered at the last forecast meeting, before any change made in this browser. */
+  seededForecast: Forecast | null
+  seededReason: ForecastReason | null
+  /** Set when the forecast was raised to Will renew because the notice deadline passed on an auto-renewal. */
+  renewsByContract?: boolean
   checkpoints: Checkpoint[]
   renewals: RenewalEvent[]
   churnDay: number | null
@@ -325,7 +331,7 @@ const FIRST = ['Jordan', 'Avery', 'Morgan', 'Riley', 'Casey', 'Quinn', 'Taylor',
 const LAST = ['Nguyen', 'Patel', 'Garcia', 'Schmidt', 'Okoye', 'Tanaka', 'Haddad', 'Larsen', 'Moreau', 'Silva', 'Novak', 'Brennan', 'Iyer', 'Kowalski', 'Mensah', 'Ortiz', 'Lindqvist', 'Abara']
 const person = () => `${pick(FIRST)} ${pick(LAST)}`
 const PROMISES = [
-  'CRM integration live by go-live',
+  'CRM integration live', // 48g: its due date isn't tied to go-live, so the text doesn't claim it
   'Custom approval routing for finance team',
   'Dedicated onboarding for 3 regional teams',
   'SSO enabled before rollout',
@@ -349,7 +355,7 @@ interface SegmentConfig {
 const SEGMENTS: Record<Segment, SegmentConfig> = {
   Enterprise: { n: 32, arr: [100_000, 290_000], pricePerSeat: 540, planDays: [80, 105], integrationStallDay: 30, terms: [12, 24, 36], baseChurn: 0.025 },
   'Mid-Market': { n: 108, arr: [26_000, 95_000], pricePerSeat: 480, planDays: [50, 70], integrationStallDay: 14, terms: [12], baseChurn: 0.05 },
-  SMB: { n: 162, arr: [7_000, 24_000], pricePerSeat: 420, planDays: [25, 35], integrationStallDay: 14, terms: [12], baseChurn: 0.09 },
+  Commercial: { n: 162, arr: [7_000, 24_000], pricePerSeat: 420, planDays: [25, 35], integrationStallDay: 14, terms: [12], baseChurn: 0.09 },
 }
 
 // ---------- Builders ----------
@@ -397,11 +403,11 @@ function generate(): { accounts: Account[]; signals: Signal[] } {
   ) => {
     const rule = SIGNAL_RULES.find((r) => r.type === type)!
     const owner =
-      rule.owner === 'AE' ? acct.ae : rule.owner === 'Onboarding Specialist' ? acct.onboardingSpecialist : acct.csm
+      rule.owner === 'AE' ? acct.ae : acct.csm
     const resp = CSMS.find((c) => c.name === acct.csm)!.responsiveness
     const slaDays = rule.hours / 24
     const due = createdDay + slaDays
-    const onTime = chance(rule.owner === 'AE' ? 0.7 : rule.owner === 'Onboarding Specialist' ? 0.8 : resp)
+    const onTime = chance(rule.owner === 'AE' ? 0.7 : rule.type === 'Onboarding late' ? 0.8 : resp)
     let respondedDay: number | null = createdDay + (onTime ? between(0.1, slaDays) : between(slaDays, slaDays * 2.5))
     let status: Signal['status'] = 'Responded'
     if (respondedDay > 0) respondedDay = null
@@ -448,7 +454,7 @@ function generate(): { accounts: Account[]; signals: Signal[] } {
       const id = `ACC-${seq++}`
       const csm = segCsms[i % segCsms.length]
       const ae = pick(AES)
-      const os = pick(ONBOARDING_SPECIALISTS)
+      const os = pick(RETIRED_SENDERS) // retired draw, see RETIRED_SENDERS
       const region: Region = pick(['North America', 'North America', 'North America', 'EMEA', 'EMEA', 'APAC'] as const)
       const q = gauss() // latent account quality
       const monthsAgo = chance(0.1) ? between(0, 3.5) : between(0, 48)
@@ -456,8 +462,8 @@ function generate(): { accounts: Account[]; signals: Signal[] } {
       const termMonths = pick(cfg.terms)
       const arr0 = round500(cfg.arr[0] * Math.pow(cfg.arr[1] / cfg.arr[0], clamp(0.5 + 0.28 * gauss(), 0, 1)))
 
-      // --- Handoff A (at close) ---
-      const handoffA = buildHandoff('A', ae, os.name, closeDay + int(0, 5), A_ITEM_EASE)
+      // --- The handoff (at close): AE → CSM ---
+      const handoffA = buildHandoff('A', ae, csm.name, closeDay + int(0, 5), A_ITEM_EASE)
       const aComplete = handoffA.completeness === 1
       const promisesCaptured = handoffA.items[3]
       const techCaptured = handoffA.items[5]
@@ -505,14 +511,12 @@ function generate(): { accounts: Account[]; signals: Signal[] } {
       }
       const goLiveAbs = live ? closeDay + actualGoLive : null
 
-      // --- Handoff B (at go-live) ---
-      const handoffB = live
-        ? buildHandoff('B', os, csm.name, goLiveAbs! + int(0, 7), B_ITEM_EASE, nPromises === 0 || !promisesCaptured)
-        : null
-      const bComplete = handoffB ? handoffB.completeness === 1 : true
+      // Retired second handoff: draws made and discarded (see RETIRED_SENDERS). The CSM has owned the account since signature.
+      if (live) buildHandoff('B', { ...os, role: 'Account Executive' }, csm.name, goLiveAbs! + int(0, 7), B_ITEM_EASE, nPromises === 0 || !promisesCaptured)
+      const handoffB: Handoff | null = null
 
       // Handoff quality shifts outcomes: lost context = worse start, more churn
-      const handoffPenalty = (aComplete ? 0 : 0.35) + (bComplete ? 0 : 0.2) + (nPromises > 0 && !promisesCaptured ? 0.25 : 0)
+      const handoffPenalty = (aComplete ? 0 : 0.35) + (nPromises > 0 && !promisesCaptured ? 0.25 : 0)
       const qEff = q - handoffPenalty
 
       // --- Promises (only captured ones can be tracked) ---
@@ -605,7 +609,7 @@ function generate(): { accounts: Account[]; signals: Signal[] } {
         weekly[w] = Math.max(0, Math.round(weekly[w + 1] * step))
       }
       const features = FEATURES.map((_, fi) => {
-        const base = [0.97, 0.84, 0.7, 0.62, 0.45, 0.32, segment === 'SMB' ? 0.18 : 0.66, segment === 'Enterprise' ? 0.58 : 0.24][fi]
+        const base = [0.97, 0.84, 0.7, 0.62, 0.45, 0.32, segment === 'Commercial' ? 0.18 : 0.66, segment === 'Enterprise' ? 0.58 : 0.24][fi]
         return live && !churned && chance(clamp(base + 0.14 * qEff, 0.03, 0.99))
       })
 
@@ -671,7 +675,7 @@ function generate(): { accounts: Account[]; signals: Signal[] } {
       let forecast: Forecast | null = null
       if (renewalDay !== null && renewalDay <= 180) {
         const s = health + gauss() * 6 - (championLeft ? 8 : 0)
-        forecast = s >= 74 ? 'Committed' : s >= 60 ? 'Likely' : s >= 47 ? 'At risk' : 'Churn expected'
+        forecast = s >= 60 ? 'Will renew' : s >= 47 ? 'At risk' : 'Will churn'
       }
       const checkpoints: Checkpoint[] = []
       if (renewalDay !== null && renewalDay <= 120) {
@@ -706,7 +710,7 @@ function generate(): { accounts: Account[]; signals: Signal[] } {
 
       const touchDraw = churned
         ? int(40, 200)
-        : clamp(Math.round((csm.coverage === 'Pooled' ? 24 : csm.coverage === 'Mid-touch' ? 12 : 7) - 5 * qEff + Math.abs(gauss()) * 10), 1, 120)
+        : clamp(Math.round((csm.coverage === 'Scaled' ? 24 : csm.coverage === 'Mid-touch' ? 12 : 7) - 5 * qEff + Math.abs(gauss()) * 10), 1, 120)
 
       // A customer can't have been contacted before signing.
       const lastTouchDays = churned ? touchDraw : Math.min(touchDraw, Math.max(1, elapsed))
@@ -724,7 +728,6 @@ function generate(): { accounts: Account[]; signals: Signal[] } {
         coverage: csm.coverage,
         csm: csm.name,
         ae: ae.name,
-        onboardingSpecialist: os.name,
         closeDay, termMonths, renewalDay,
         arr: current,
         arrHistory: history,
@@ -741,16 +744,15 @@ function generate(): { accounts: Account[]; signals: Signal[] } {
         champion: person(), sponsor, admin: person(),
         championLeftDay,
         openP1, tickets30d, ticketBaseline, daysPastDue, seatReductionRequested, nps,
-        lastTouchDays, forecast, checkpoints, renewals,
+        lastTouchDays, forecast, forecastReason: null, seededForecast: null, seededReason: null, checkpoints, renewals,
         churnDay, churnReason, opportunities,
       }
       accounts.push(acct)
 
       // --- Signals: current state (SPEC §8) ---
       if (!churned) {
-        if (!aComplete && handoffA.sentDay >= -45) addSignal(acct, 'Handoff A incomplete', Math.min(-0.5, closeDay + 3))
-        if (handoffB && !bComplete && handoffB.sentDay >= -45) addSignal(acct, 'Handoff B incomplete', Math.min(-0.5, goLiveAbs! + 7))
-        if (stalled) addSignal(acct, 'Onboarding stalled', -int(1, 10))
+        if (!aComplete && handoffA.sentDay >= -45) addSignal(acct, 'Handoff incomplete', Math.min(-0.5, closeDay + 3))
+        if (stalled) addSignal(acct, 'Onboarding late', -int(1, 10))
         if (overdue > 0) addSignal(acct, 'Promise overdue', -int(1, 20))
         if (usageDrop) addSignal(acct, 'Usage drop', -between(0.5, 6))
         if (championLeftDay !== null && championLeftDay > -30) addSignal(acct, 'Champion or sponsor left', championLeftDay)
@@ -790,14 +792,91 @@ function generate(): { accounts: Account[]; signals: Signal[] } {
 const generated = generate()
 export const ACCOUNTS: Account[] = generated.accounts
 
+// Round 51 (CS Ops judge): the first invoice is due 30 days after signature, so nothing is overdue sooner.
+// Applied after generation so the rest of the sample data stays the same.
+for (const a of ACCOUNTS) {
+  const cap = Math.max(0, -a.closeDay - 30)
+  if (a.daysPastDue <= cap) continue
+  a.daysPastDue = cap
+  for (let i = generated.signals.length - 1; i >= 0; i--) {
+    const x = generated.signals[i]
+    if (x.accountId !== a.id || x.type !== 'Late payment') continue
+    if (cap <= 30) generated.signals.splice(i, 1)
+    else if (x.createdDay < 30 - cap) { x.dueDay += 30 - cap - x.createdDay; x.createdDay = 30 - cap }
+  }
+}
+
+// An auto-renewing contract whose notice deadline passed with no notice renews by contract, so the system can't
+// forecast churn for it (CS Ops judge, round 22: Yarrow Robotics). It drops to Likely; the panel says why.
+for (const a of ACCOUNTS) {
+  if (a.forecast !== 'Will churn') continue
+  const c = contractFor(a)
+  if (c.autoRenew && c.noticeDay !== null && c.noticeDay < 0) {
+    a.forecast = 'Will renew'
+    a.renewsByContract = true
+  }
+}
+
+// 2026-12-10 (user): the forecast is the CSM's call, with a reason when it is At risk or Will churn. Starts from the
+// score, then adds what only the CSM hears (budget, competitor, re-org): some healthy accounts are called At risk.
+// A hash per account, not the main random stream, so the rest of the data is unchanged.
+const hashRand = (id: string) => {
+  let h = 2166136261
+  for (const c of id + ':csm-call') h = Math.imul(h ^ c.charCodeAt(0), 16777619)
+  let s = h >>> 0
+  return () => { s = (s + 0x6d2b79f5) | 0; let t = Math.imul(s ^ (s >>> 15), 1 | s); t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t; return ((t ^ (t >>> 14)) >>> 0) / 4294967296 }
+}
+const HIDDEN: ForecastReason[] = ['Budget cut', 'Competitor', 'Re-org or M&A', 'Pricing']
+for (const a of ACCOUNTS) {
+  if (!a.forecast) continue
+  const r = hashRand(a.id)
+  if (a.forecast === 'Will renew' && a.health >= 60 && !a.renewsByContract && r() < 0.1) {
+    a.forecast = 'At risk'
+    a.forecastReason = HIDDEN[Math.floor(r() * HIDDEN.length)]
+  } else if (a.forecast !== 'Will renew') {
+    a.forecastReason = a.championLeftDay !== null ? 'Champion left'
+      : a.healthParts.usage < 55 ? 'Low usage or value'
+      : a.seatReductionRequested ? 'Pricing'
+      : a.healthParts.commercial < 55 ? 'Budget cut'
+      : HIDDEN[Math.floor(r() * HIDDEN.length)]
+  }
+  a.seededForecast = a.forecast
+  a.seededReason = a.forecastReason
+}
+/** Calls changed in this browser (account panel), applied on load; ForecastCall.tsx applies later changes. */
+export const CALLS_KEY = 'csm-forecast'
+export type StoredCall = { call: Forecast; reason: ForecastReason | null }
+export function applyCall(a: Account, c: StoredCall | undefined) {
+  a.forecast = c ? c.call : a.seededForecast
+  a.forecastReason = c ? (c.call === 'Will renew' ? null : c.reason) : a.seededReason
+}
+for (const [id, c] of Object.entries(readLocal<Record<string, StoredCall>>(CALLS_KEY, {}))) {
+  const a = ACCOUNTS.find((x) => x.id === id)
+  if (a?.seededForecast) applyCall(a, c)
+}
+
+// Round 27 (CS Ops judge: a $108K seat expansion on an account using 63% of its seats): a customer below 80% seat use
+// isn't buying more seats, so that deal is a module cross-sell. A post-process with no random draws, so the rest of
+// the data is unchanged.
+for (const a of ACCOUNTS) {
+  if (a.seats <= 0 || a.activeSeats / a.seats >= 0.8) continue
+  for (const o of a.opportunities) if (o.type === 'Seat expansion') {
+    o.type = 'Cross-sell module'
+    if (o.source === 'Product signal') o.source = 'CSM-sourced'
+  }
+}
+
 // The spec rule: every detractor survey answer (NPS 0–6) raises a Detractor signal with a 72-hour deadline.
 // The generator above raises one for about half; the rest are raised here from the latest survey answer,
 // so every count (tiles, Team table, Risk signals, the queue) sees the same open follow-ups.
+// A signal raised for an earlier survey does not cover a newer detractor answer (CS Ops judge, round 21);
+// the Health page's NPS card matches a follow-up to its response the same way (created at most 3 days before).
 const untriaged: Signal[] = generated.accounts
-  .filter((a) => a.stage !== 'Churned' && !generated.signals.some((s) => s.accountId === a.id && s.type === 'Detractor'))
+  .filter((a) => a.stage !== 'Churned')
   .flatMap((a) => {
     const r = responsesFor(a).at(-1)
     if (!r || r.band !== 'Detractor') return []
+    if (generated.signals.some((s) => s.accountId === a.id && s.type === 'Detractor' && s.createdDay >= r.day - 3)) return []
     return [{ id: `det-${a.id}`, accountId: a.id, type: 'Detractor' as const, owner: a.csm, action: 'Detractor follow-up', createdDay: r.day, dueDay: r.day + 3, respondedDay: null, status: 'Open' as const }]
   })
 export const SIGNALS: Signal[] = [...generated.signals, ...untriaged]

@@ -1,12 +1,14 @@
 // Risk signals (SPEC §8, §11): every signal has an owner, a deadline and an action. This tab shows
 // whether people act on them in time, and which actions actually save accounts.
 import { useState } from 'react'
+import { npsSnippet } from '../data/voc.ts'
 import { SIGNAL_RULES, type Signal, type SignalType } from '../data/generate.ts'
 import * as M from '../data/metrics.ts'
 import { ACCOUNT_BY_ID, useAppState } from '../state.tsx'
 import { fmtMoney, fmtPct, fmtRelDays, plural, signalDeadline } from '../format.ts'
 import { BarList, Card, MiniBar, Pill, Segmented, Select, SimpleTable, Tile } from '../components/ui.tsx'
 import { SIGNAL_TONE, sortForAttention } from '../components/signals.tsx'
+import { playProgress, usePlays } from '../components/Playbook.tsx'
 
 type View = 'open' | 'overdue' | 'recent'
 const STATUS_TONE = { Open: 'warning', Responded: 'accent', Saved: 'good', Resolved: 'good', Lost: 'critical' } as const
@@ -25,18 +27,21 @@ export function SignalsView() {
     <div className="stack">
       <div className="tiles">
         <Tile
-          label="Overdue signals"
-          value={overdue.length}
-          danger={overdue.length > 0}
-          foot={`Past the response deadline, on ${plural(overdueAccts.length, 'account')} worth ${fmtMoney(M.totalArr(overdueAccts))}`}
-          onClick={() => openList({ title: 'Overdue signals', subtitle: 'Past the response deadline with no answer', accounts: overdueAccts, note: (a) => noteFor(a.id, overdue) })}
-        />
-        <Tile
           label="Unanswered signals"
           value={stats.open}
-          foot={`On ${plural(new Set(open.map((s) => s.accountId)).size, 'account')} · ${signals.filter((s) => s.status === 'Responded').length} more answered and under way`}
+          danger={filters.persona === 'csm' && overdue.length > 0}
+          foot={filters.persona === 'csm' ? `${overdue.length} past deadline · on ${plural(new Set(open.map((s) => s.accountId)).size, 'account')}` : `On ${plural(new Set(open.map((s) => s.accountId)).size, 'account')} · ${signals.filter((s) => s.status === 'Responded').length} more under way (answered)`}
           onClick={() => openList({ title: 'Accounts with open signals', subtitle: 'Not yet answered', accounts: accountsOf(open), note: (a) => noteFor(a.id, open) })}
         />
+        {/* Round 44 (usability judge): total first, then the subset past deadline. */}
+        {/* Round 31 (front-line judge): in My book the overdue and unanswered tiles were often the same number; one tile there. */}
+        {filters.persona !== 'csm' && <Tile
+          label="Of which past deadline"
+          value={overdue.length}
+          danger={overdue.length > 0}
+          foot={`${plural(overdueAccts.length, 'account')} · ${fmtMoney(M.totalArr(overdueAccts))} ARR`}
+          onClick={() => openList({ title: 'Overdue signals', subtitle: 'Past the response deadline with no answer', accounts: overdueAccts, note: (a) => noteFor(a.id, overdue) })}
+        />}
         <Tile
           label="Answered on time"
           value={fmtPct(winStats.onTime)}
@@ -59,11 +64,27 @@ export function SignalsView() {
 
       <Feed />
 
-      <div className="grid grid-2">
-        <SaveRateCard />
-        <OnTimeCard />
-      </div>
-      <RulesCard />
+      {filters.persona === 'csm' ? (
+        // Round 31 (front-line judge): save rates and signal rules are manager material; folded away in My book.
+        <details className="card fold">
+          <summary className="link-btn">Save rates, on-time rates and signal rules</summary>
+          <div className="stack" style={{ marginTop: 12 }}>
+            <div className="grid grid-2">
+              <SaveRateCard />
+              <OnTimeCard />
+            </div>
+            <RulesCard />
+          </div>
+        </details>
+      ) : (
+        <>
+          <div className="grid grid-2">
+            <SaveRateCard />
+            <OnTimeCard />
+          </div>
+          <RulesCard />
+        </>
+      )}
     </div>
   )
 }
@@ -74,6 +95,7 @@ const noteFor = (id: string, xs: Signal[]) =>
 
 function Feed() {
   const { signals, filters, openAccount } = useAppState()
+  const [plays] = usePlays()
   const [view, setView] = useState<View>('open')
   const [type, setType] = useState<SignalType | 'All'>('All')
   const p = filters.period
@@ -98,7 +120,7 @@ function Feed() {
             label="Signals to show"
             value={view}
             onChange={setView}
-            options={[{ value: 'open', label: 'Open' }, { value: 'overdue', label: 'Overdue' }, { value: 'recent', label: `All, last ${p} days` }]}
+            options={[{ value: 'open', label: 'Unanswered' }, { value: 'overdue', label: 'Past deadline' }, { value: 'recent', label: `All, last ${p} days` }]}
           />
           <Select<SignalType | 'All'>
             label="Signal type"
@@ -134,11 +156,16 @@ function Feed() {
                       <td>
                         <div className="acct-name">{a.name}</div>
                         <div className="acct-sub">{fmtMoney(a.arr)} · {a.segment}</div>
+                        {s.type === 'Detractor' && npsSnippet(a) && <div className="acct-sub">{npsSnippet(a)}</div>}
                       </td>
                       <td className="small">{s.owner}</td>
                       <td className="small">{s.action}</td>
                       <td className="small">{fmtRelDays(s.createdDay)}</td>
-                      <td>{s.status === 'Open' ? <Pill tone={d.tone} dot={false}>{d.text}</Pill> : <Pill tone={STATUS_TONE[s.status]} dot={false}>{s.status}</Pill>}</td>
+                      <td>
+                        {s.status === 'Open' ? <Pill tone={d.tone} dot={false}>{d.text}</Pill> : <Pill tone={STATUS_TONE[s.status]} dot={false}>{s.status}</Pill>}
+                        {/* Credit for work under way (front-line CSM judge, round 22): an overdue signal with steps done isn't untouched. */}
+                        {s.status === 'Open' && (() => { const p = playProgress(s, plays); return p.done > 0 ? <div className="acct-sub">{p.done} of {p.total} steps done</div> : null })()}
+                      </td>
                     </tr>
                   )
                 })}

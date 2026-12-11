@@ -42,7 +42,9 @@ export function HealthWhy({ a }: { a: Account }) {
             {moves.map((m, i) => (
               <span key={m.part}>
                 {i > 0 && (i === moves.length - 1 ? ' and ' : ', ')}
-                {HEALTH_PART_LABELS[m.part].toLowerCase()} {m.change > 0 ? '+' : '−'}{Math.abs(m.change)}
+                {/* Round 26: the score points each part moved, after its weight, beside its own change. */}
+                {HEALTH_PART_LABELS[m.part].toLowerCase()} {m.change > 0 ? '+' : '−'}{Math.abs(m.change)}{' '}
+                <span className="muted">({m.effect > 0 ? '+' : '−'}{Math.abs(m.effect).toFixed(1)} on the score)</span>
               </span>
             ))}
             .
@@ -51,13 +53,13 @@ export function HealthWhy({ a }: { a: Account }) {
       </div>
 
       <div className="health-read">
+        <span className="small"><strong>Your read</strong> <span className="muted">(saved in this browser only)</span></span>
         <Segmented<ReadChoice>
           label="Your read of this account"
           value={read}
           onChange={choose}
           options={[{ value: 'Not set', label: 'No read' }, { value: 'Healthy', label: 'Healthy' }, { value: 'Concerned', label: 'Concerned' }, { value: 'At risk', label: 'At risk' }]}
         />
-        <span className="small muted">Your read (saved in this browser only)</span>
       </div>
       {read !== 'Not set' && (
         <div className="small">
@@ -69,7 +71,7 @@ export function HealthWhy({ a }: { a: Account }) {
           ) : (
             <span className="muted">This score uses partial data, so your read is shown but not blended in.</span>
           )}
-          {disagrees && <div className="danger-text">Your read and the score disagree: worth raising with your manager.</div>}
+          {disagrees && <div className="warn-text">Your read and the score disagree: worth raising with your manager.</div>}
         </div>
       )}
     </div>

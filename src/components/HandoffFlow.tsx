@@ -10,7 +10,7 @@ import { fmtMoney, fmtRelDays, plural } from '../format.ts'
 import { Card, Pill, type Tone } from './ui.tsx'
 
 const short = (day: number) => dateOf(day).toLocaleDateString('en-US', { month: 'short', day: 'numeric' })
-const TONE: Record<FlowStage['status'], Tone> = { Done: 'good', 'Done late': 'warning', Overdue: 'critical', 'Due soon': 'accent', 'Not started': 'neutral' }
+const TONE: Record<FlowStage['status'], Tone> = { Done: 'good', 'Done late': 'warning', Overdue: 'warning', 'Due soon': 'accent', 'Not started': 'neutral' }
 const STEP_SHORT: Record<StageKey, string> = { handoff: 'Handoff', intro: 'Intro', followUp: 'Follow-up', takeover: 'Kickoff' }
 
 type Checks = Record<string, Partial<Record<StageKey, boolean[]>>>
@@ -49,16 +49,24 @@ export function PendingHandoffs() {
   const flows = recentFlows(accounts.filter((a) => a.stage !== 'Churned'), 30)
   const pending = flows.filter((f) => f.pending)
   const overdue = pending.filter((f) => f.overdue)
+  // Round 30 (user: counts must match): the first number is the Overview journey's "not yet accepted by the CSM".
+  const waitingA = accounts.filter((a) => a.stage === 'Contract signed' && a.handoffA.acceptedDay === null).length
   const [showAll, setShowAll] = useState(false)
   const shownFlows = showAll ? flows : pending
   const open = (f: Flow) => openView({ title: f.account.name, subtitle: `Signed ${short(f.signedDay)} · ${fmtMoney(f.account.arr)} · AE ${f.account.ae} → CSM ${f.account.csm}`, body: () => <HandoffPanel id={f.account.id} /> })
   return (
     <Card
       title="Signed in the last 30 days"
-      sub={`${plural(flows.length, 'account')} signed; ${pending.length} not yet taken over by the CSM${showAll ? '' : ' (shown)'}, ${overdue.length} past a deadline. (The Overview journey's "Contract signed" counts only accounts onboarding has not accepted yet.) Click an account to see its stages and checklist.`}
+      sub={`${plural(flows.length, 'new signing')} in the last 30 days, ${waitingA} not yet accepted by the CSM (as on Overview), ${pending.length > waitingA ? `${pending.length - waitingA} more accepted but not yet kicked off, ` : ''}and ${overdue.length} past a deadline. Not the same group as the journey's Onboarding stage. Click an account to see its stages and checklist.`}
     >
       {flows.length === 0 ? (
         <div className="empty">No accounts signed in the last 30 days for this filter.</div>
+      ) : shownFlows.length === 0 ? (
+        // Round 25 (UX judge): an all-accepted list showed only column headers.
+        <div className="empty">
+          {flows.length === 1 ? 'The one account signed in the last 30 days has been taken over by its CSM.' : `The CSM has taken over all ${flows.length} accounts signed in the last 30 days.`}{' '}
+          <button className="link-btn" onClick={() => setShowAll(true)}>Show them</button>
+        </div>
       ) : (
         <div className="table-wrap">
           <table className="data">
@@ -68,6 +76,9 @@ export function PendingHandoffs() {
             <tbody>
               {shownFlows.map((f) => {
                 const c = f.current
+                // Round 31 (CS Ops judge): days since signing against the day this step is due (deadlines count from signature).
+                const inStep = Math.max(0, Math.round(-f.signedDay))
+                const allowed = c ? Math.round(c.dueDay - f.signedDay) : 0
                 return (
                   <tr key={f.account.id} className="clickable" tabIndex={0} onClick={() => open(f)} onKeyDown={(e) => (e.key === 'Enter' || e.key === ' ') && (e.preventDefault(), open(f))}>
                     <td>
@@ -84,7 +95,7 @@ export function PendingHandoffs() {
                       {/* Text says the same as the bars, so the pattern key is never needed. */}
                       <div className="small stage-text">
                         {c
-                          ? <>Step {f.stages.indexOf(c) + 1} of {f.stages.length}: <strong>{STEP_SHORT[c.key]}</strong>{c.status === 'Overdue' ? ' · overdue' : c.status === 'Due soon' ? ' · due soon' : ''}</>
+                          ? <>Step {f.stages.indexOf(c) + 1} of {f.stages.length}: <strong>{STEP_SHORT[c.key]}</strong>{c.status === 'Overdue' ? ' · overdue' : c.status === 'Due soon' ? ' · due soon' : ''}<span className={inStep > allowed ? 'warn-text' : 'muted'} style={{ display: 'block' }}>Day {inStep}, due day {allowed}</span></>
                           : <>All {f.stages.length} steps done</>}
                       </div>
                     </td>

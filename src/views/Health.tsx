@@ -12,7 +12,7 @@ import { npsByQuarter, responsesFor } from '../data/voc.ts'
 import { PlanCoverageCard } from '../components/SuccessPlan.tsx'
 import { whyHealthMoved } from '../data/healthWhy.ts'
 
-const SEGMENTS = ['Enterprise', 'Mid-Market', 'SMB'] as const
+const SEGMENTS = ['Enterprise', 'Mid-Market', 'Commercial'] as const
 
 const weakestPart = (a: Account) => {
   const [k] = (Object.entries(a.healthParts) as [keyof HealthParts, number][]).sort((x, y) => x[1] - y[1])[0]
@@ -23,7 +23,10 @@ const moveNote = (a: Account) => {
   const d = M.healthChange4w(a)
   // Name the part that moved most, the same reading as "why it moved" in the account panel.
   const top = whyHealthMoved(a)[0]
-  return `${d > 0 ? '+' : '−'}${Math.abs(d)} (${a.healthWeekly[8]}→${a.health})${top ? `, mostly ${HEALTH_PART_LABELS[top.part].toLowerCase()} ${top.change > 0 ? '+' : '−'}${Math.abs(top.change)}` : ''}`
+  // Round 26 (CS Ops judge): name the part by its effect on the score, in score points, not by its own raw change
+  // ("usage −4" moved the score by only about 1, at a 25% weight).
+  const pts = top ? Math.abs(top.effect).toFixed(1) : ''
+  return `${d > 0 ? '+' : '−'}${Math.abs(d)} (${a.healthWeekly[8]}→${a.health})${top ? `, most from ${HEALTH_PART_LABELS[top.part].toLowerCase()} (${top.effect > 0 ? '+' : '−'}${pts} pts)` : ''}`
 }
 
 export function HealthView() {
@@ -38,14 +41,14 @@ export function HealthView() {
   const newlyRed = live.filter((a) => healthBand(a.health) === 'Poor' && healthBand(a.healthWeekly[8]) !== 'Poor')
   const partial = live.filter((a) => a.partialData)
 
-  const drops = live.filter((a) => M.healthChange4w(a) <= -5).sort((a, b) => M.healthChange4w(a) - M.healthChange4w(b))
+  const drops = live.filter(M.isHealthDrop).sort((a, b) => M.healthChange4w(a) - M.healthChange4w(b))
   const gains = live.filter((a) => M.healthChange4w(a) >= 5).sort((a, b) => M.healthChange4w(b) - M.healthChange4w(a))
 
   const trendCard = (
     <Card
       title="Health over time"
       sub="Active accounts in each health band, weekly"
-      table={{ head: ['Week', 'Healthy', 'Watch', 'Poor'], rows: trend.map((t) => [t.week, t.Healthy, t.Watch, t.Poor]) }}
+      table={{ head: ['Week', 'Healthy', 'Watch', 'At risk'], rows: trend.map((t) => [t.week, t.Healthy, t.Watch, t.Poor]) }}
     >
       <HealthTrendChart data={trend} />
       <ScoreCheck />
@@ -76,26 +79,28 @@ export function HealthView() {
           onClick={() => openList({ title: 'Healthy accounts', subtitle: 'Health score 70 or above', accounts: healthy })}
         />
         <Tile
-          label="ARR in Poor health"
+          label="ARR at risk (health under 50)"
           value={fmtMoney(M.totalArr(atRisk))}
-          foot={plural(atRisk.length, 'account')}
-          onClick={() => openList({ title: 'Poor health', subtitle: 'Health score under 50', accounts: atRisk, note: (a) => `Weakest: ${weakestPart(a)}` })}
+          foot={`${plural(atRisk.length, 'account')} · health score only, not the forecast`}
+          onClick={() => openList({ title: 'At risk (health under 50)', subtitle: 'Health score under 50', accounts: atRisk, note: (a) => `Weakest: ${weakestPart(a)}` })}
         />
         <Tile
-          label="Newly Poor"
+          label="Newly at risk"
           value={fmtMoney(M.totalArr(newlyRed))}
           foot={`${plural(newlyRed.length, 'account')} crossed under 50 in 4 weeks`}
-          onClick={() => openList({ title: 'Newly Poor', subtitle: 'Were 50 or above 4 weeks ago, under 50 now', accounts: newlyRed, note: moveNote })}
+          onClick={() => openList({ title: 'Newly at risk (health under 50)', subtitle: 'Were 50 or above 4 weeks ago, under 50 now', accounts: newlyRed, note: moveNote })}
         />
       </div>
 
       {/* Accounts to act on first, then the trend (round 2 panel). */}
-      <div className="grid grid-2">
-        <Card title="Biggest drops" sub={`Down 5+ points in 4 weeks: ${plural(drops.length, 'account')}`}>
-          <AccountTable accounts={drops} defaultSort="given" limit={8} compact showRenewal={false} noteLabel="4-week change" note={moveNote} />
+      {/* Round 28 (UX judges): side by side, names wrapped onto 2–3 lines; drops and gains now stack full width. */}
+      <div className="stack">
+        {/* Largest accounts first (round 22, Head of CS); sort by Health for the steepest. */}
+        <Card title="Biggest drops" sub={`${plural(drops.length, 'account')} down ${M.HEALTH_DROP}+ points in 4 weeks, largest ARR first. The same rule as Health drops in the work list.`}>
+          <AccountTable accounts={drops} defaultSort="arr" limit={8} compact showRenewal={false} noteLabel="4-week change" note={moveNote} />
         </Card>
-        <Card title="Biggest gains" sub={`Up 5+ points in 4 weeks: ${plural(gains.length, 'account')}`}>
-          <AccountTable accounts={gains} defaultSort="given" limit={8} compact showRenewal={false} noteLabel="4-week change" note={moveNote} />
+        <Card title="Biggest gains" sub={`Up 5+ points in 4 weeks: ${plural(gains.length, 'account')}, largest ARR first`}>
+          <AccountTable accounts={gains} defaultSort="arr" limit={8} compact showRenewal={false} noteLabel="4-week change" note={moveNote} />
         </Card>
       </div>
 
@@ -104,12 +109,16 @@ export function HealthView() {
 
       {trendCard}
 
-      <VocCard />
-
-      {/* Relationship coverage removed 2026-12-08 (contacts stay in each account panel). */}
-      <PartsCard />
-
-      <BacktestCard />
+      {/* Round 23 (UX judge): the analysis below the accounts to act on sits behind one heading, so the page is short. */}
+      <details className="more-analysis">
+        <summary><span className="more-analysis-title">More analysis</span> <span className="muted small">NPS and detractor follow-up, what drives the score, how well it predicts churn</span></summary>
+        <div className="stack">
+          <VocCard />
+          {/* Relationship coverage removed 2026-12-08 (contacts stay in each account panel). */}
+          <PartsCard />
+          <BacktestCard />
+        </div>
+      </details>
     </div>
   )
 }
@@ -121,13 +130,13 @@ function PartsCard() {
   return (
     <Card
       title="What drives the score"
-      sub="Each part is scored 0–100. Weights differ by segment (Enterprise · Mid-Market · SMB) because different things predict churn; before go-live, 10 points move from usage to promises. Older events count for less (half weight after 60 days). Red means that part is under 50."
-      table={{ head: ['Part', 'Weight: Enterprise', 'Mid-Market', 'SMB', 'Average', 'Accounts red'], rows: parts.map((p) => [HEALTH_PART_LABELS[p.part], ...SEGMENTS.map((s) => fmtPct(SEGMENT_WEIGHTS[s][p.part])), p.avg, fmtPct(p.redShare)]) }}
+      sub="Each part is scored 0–100. Weights differ by segment (Enterprise · Mid-Market · Commercial) because different things predict churn; before go-live, 10 points move from usage to promises. Older events count for less (half weight after 60 days). Red means that part is under 50."
+      table={{ head: ['Part', 'Weight: Enterprise', 'Mid-Market', 'Commercial', 'Average', 'Accounts red'], rows: parts.map((p) => [HEALTH_PART_LABELS[p.part], ...SEGMENTS.map((s) => fmtPct(SEGMENT_WEIGHTS[s][p.part])), p.avg, fmtPct(p.redShare)]) }}
     >
       <div className="table-wrap">
         <table className="data">
           <thead>
-            <tr><th>Part</th><th className="right">Weight<span className="sr-only"> (Enterprise, Mid-Market, SMB)</span><div className="small muted" aria-hidden="true">Ent · MM · SMB</div></th><th className="right">Average</th><th>Accounts red</th></tr>
+            <tr><th>Part</th><th className="right">Weight<span className="sr-only"> (Enterprise, Mid-Market, Commercial)</span><div className="small muted" aria-hidden="true">Ent · MM · Com</div></th><th className="right">Average</th><th>Accounts red</th></tr>
           </thead>
           <tbody>
             {parts.map((p) => (
@@ -187,8 +196,8 @@ function BacktestCard() {
         </table>
       </div>
       <Legend items={[{ label: 'Before a loss or downsell', color: 'var(--series-2)' }, { label: 'Before a renewal', color: 'var(--series-1)' }]} />
-      {bt.lost + bt.kept === 0 ? (
-        <div className="empty">No renewals in the last 12 months for this filter.</div>
+      {bt.lost < 5 || bt.kept < 5 ? (
+        <div className="empty">{bt.lost + bt.kept === 0 ? 'No renewals in the last 12 months for this filter.' : `Too few renewals to read (${bt.lost} lost, ${bt.kept} kept); this needs at least 5 of each. Widen the filter to see the team's.`}</div>
       ) : (
         <div className="table-wrap">
           <table className="data">
@@ -220,12 +229,12 @@ function BacktestCard() {
 function ScoreCheck() {
   const { accounts } = useAppState()
   const bt = M.healthBacktest(accounts)
-  if (!bt.lost || !bt.kept) return null
+  // Round 32 (CS Ops judge): "100% of the 1 losses" means nothing; hide below a readable sample.
+  if (bt.lost < 5 || bt.kept < 5) return null
   const best = [...bt.rows].sort((a, b) => b.lost - b.kept - (a.lost - a.kept))[0]
   return (
     <p className="small muted" style={{ marginTop: 10 }}>
-      Does the score predict? Over the last 12 months, “{best.signal.toLowerCase()}” was red 90 days before {fmtPct(best.lost)} of the {bt.lost} losses and
-      downsells, against {fmtPct(best.kept)} of the {bt.kept} renewals.
+      Does the score predict? Over the last 12 months, “{best.signal.toLowerCase()}” was red 90 days before {fmtPct(best.lost)} of {plural(bt.lost, 'loss or downsell', 'losses and downsells')}, against {fmtPct(best.kept)} of {plural(bt.kept, 'renewal')}.
     </p>
   )
 }
@@ -248,10 +257,12 @@ function VocCard() {
     .map((v) => ({ v, a: accounts.find((x) => x.id === v.accountId)! }))
     .sort((x, y) => y.a.arr - x.a.arr)
     .slice(0, 5)
-  const followUp = (id: string) => {
-    const s = signals.filter((x) => x.accountId === id && x.type === 'Detractor').sort((x, y) => y.createdDay - x.createdDay)[0]
-    if (!s) return { text: 'No follow-up yet (in the CSM queue)', tone: 'warning' as const }
-    if (s.status === 'Open') return s.dueDay < 0 ? { text: 'Follow-up overdue', tone: 'critical' as const } : { text: 'Follow-up open', tone: 'warning' as const }
+  // Only a follow-up raised for this response counts: an older save play on the same account was about
+  // an earlier survey (CS Ops judge, round 20: "saved" next to a 146-day-old last touch).
+  const followUp = (id: string, responseDay: number) => {
+    const s = signals.filter((x) => x.accountId === id && x.type === 'Detractor' && x.createdDay >= responseDay - 3).sort((x, y) => y.createdDay - x.createdDay)[0]
+    if (!s) return { text: 'No follow-up logged for this response', tone: 'warning' as const }
+    if (s.status === 'Open') return s.dueDay < 0 ? { text: 'Follow-up overdue', tone: 'warning' as const } : { text: 'Follow-up open', tone: 'warning' as const }
     // 'Lost' closes the save attempt (the customer was not won over); it does not mean the account churned.
     if (s.status === 'Lost') return { text: 'Followed up, not won over', tone: 'warning' as const }
     if (s.status === 'Responded') return { text: 'Follow-up answered', tone: 'neutral' as const }
@@ -272,7 +283,7 @@ function VocCard() {
       <h3 className="voc-h">Latest detractor comments, largest accounts first</h3>
       <ul className="voc-list">
         {latest.map(({ v, a }) => {
-          const f = followUp(a.id)
+          const f = followUp(a.id, v.day)
           return (
             <li key={a.id}>
               <div>

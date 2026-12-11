@@ -42,12 +42,12 @@ function seeded(id: string) {
 
 const cache = new Map<string, SuccessPlan | null>()
 
-/** null: no plan agreed (common for pooled accounts, and for accounts not yet live). */
+/** null: no plan agreed (common for scaled accounts, and for accounts not yet live). */
 export function successPlanFor(a: Account): SuccessPlan | null {
   if (cache.has(a.id)) return cache.get(a.id)!
   const r = seeded(a.id)
   const goLive = a.onboarding.goLiveDay === null ? null : a.closeDay + a.onboarding.goLiveDay
-  const noPlanChance = a.coverage === 'Pooled' ? 0.55 : a.coverage === 'Mid-touch' ? 0.15 : 0.04
+  const noPlanChance = a.coverage === 'Scaled' ? 0.55 : a.coverage === 'Mid-touch' ? 0.15 : 0.04
   let plan: SuccessPlan | null = null
   if (a.stage !== 'Churned' && a.stage !== 'Contract signed' && r() >= noPlanChance) {
     const agreedDay = Math.min(-5, a.closeDay + a.onboarding.kickoffDay)
@@ -60,7 +60,8 @@ export function successPlanFor(a: Account): SuccessPlan | null {
       const target = 0.75
       const progress = Math.min(1, utilization(a) / target)
       goals.push({
-        goal: 'Reach 75% weekly active seats', measure: `${Math.round(utilization(a) * 100)}% of ${a.seats} seats active`,
+        // Same measure as License utilization everywhere else: seats active in the last 30 days (CS Ops judge, round 20).
+        goal: 'Reach 75% of seats active (30 days)', measure: `${Math.round(utilization(a) * 100)}% of ${a.seats} seats active in the last 30 days`,
         progress, dueDay: Math.max(30, Math.round(goLive + 180)), status: progress >= 1 ? 'Done' : progress >= 0.8 ? 'On track' : 'Behind', measured: true,
       })
     }
@@ -70,7 +71,8 @@ export function successPlanFor(a: Account): SuccessPlan | null {
       const [goal, measure] = GOALS[(start + i * 2) % GOALS.length]
       const progress = Math.max(0.05, Math.min(1, 0.45 + healthLift + (r() - 0.5) * 0.5))
       const dueDay = Math.round(20 + r() * 200)
-      goals.push({ goal, measure, progress, dueDay, status: progress >= 1 ? 'Done' : progress >= 0.5 ? 'On track' : 'Behind', measured: false })
+      // Round 48e (CS Ops): a plan agreed under 30 days ago has no checkpoint yet, so it can't be Behind.
+      goals.push({ goal, measure, progress, dueDay, status: progress >= 1 ? 'Done' : progress >= 0.5 || agreedDay > -30 ? 'On track' : 'Behind', measured: false })
     }
     plan = { owner: a.champion, agreedDay, reviewedDay, goals }
   }

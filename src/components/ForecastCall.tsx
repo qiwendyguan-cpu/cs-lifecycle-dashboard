@@ -1,53 +1,49 @@
-// CSM forecast call vs system call (RUBRIC C6): set in the account panel, rolled up on Renewals for the
-// forecast meeting. Changed calls are saved in this browser only.
-import type { Account, Forecast } from '../data/generate.ts'
-import { FORECAST_ORDER, forecastCalls, forecastRollup, seededCall } from '../data/forecastCall.ts'
-import { RENEWAL_WINDOW } from '../data/metrics.ts'
+// The renewal forecast (RUBRIC C6), 2026-12-10 (user): one forecast, the CSM's call, set in the account panel with a
+// reason when it is At risk or Will churn, rolled up on the Retention tab. Changes are saved in this browser only.
+import { ACCOUNTS, CALLS_KEY, applyCall, type Account, type Forecast, type ForecastReason, type StoredCall } from '../data/generate.ts'
+import { FORECAST_ORDER, forecastRollup, forecastRows } from '../data/forecastCall.ts'
+import { RENEWAL_WINDOW, forecastMismatch } from '../data/metrics.ts'
 import { useLocalState } from '../localState.ts'
 import { useAppState } from '../state.tsx'
 import { fmtMoney, fmtRelDays, plural } from '../format.ts'
-import { Card, Pill, Segmented, forecastTone } from './ui.tsx'
+import { Card, Pill, forecastTone } from './ui.tsx'
 
-export const useCallOverrides = () => useLocalState<Record<string, Forecast>>('forecast-call', {})
-
-/** Account panel: the system call, the CSM call (editable), and whether they agree. */
-export function ForecastCallSection({ a }: { a: Account }) {
-  const [calls, setCalls] = useCallOverrides()
-  if (!a.forecast || a.renewalDay === null || a.renewalDay > RENEWAL_WINDOW) return null
-  const call = calls[a.id] ?? seededCall(a)!
-  const gap = FORECAST_ORDER.indexOf(a.forecast) - FORECAST_ORDER.indexOf(call)
-  return (
-    <div className="section">
-      <h3>Renewal forecast ({fmtRelDays(a.renewalDay)})</h3>
-      <div className="small" style={{ marginBottom: 8 }}>
-        System call <Pill tone={forecastTone(a.forecast)}>{a.forecast}</Pill>{' '}
-        {gap === 0 ? <span className="muted">· the CSM agrees</span> : <strong>· CSM is {gap > 0 ? 'more optimistic' : 'more cautious'} than the system: talk it through at the forecast meeting</strong>}
-      </div>
-      <Segmented<Forecast>
-        label="CSM call"
-        value={call}
-        onChange={(v) => setCalls((prev) => ({ ...prev, [a.id]: v }))}
-        options={FORECAST_ORDER.map((f) => ({ value: f, label: f }))}
-      />
-      <div className="small muted" style={{ marginTop: 4 }}>CSM call{calls[a.id] ? ' (changed in this browser)' : ', as entered at the last forecast meeting'}.</div>
-    </div>
-  )
+/** The CSM's calls changed in this browser. Setting one updates the account everywhere. */
+export function useForecastCalls() {
+  const [calls, setCalls] = useLocalState<Record<string, StoredCall>>(CALLS_KEY, {})
+  const byId = (id: string) => ACCOUNTS.find((a) => a.id === id)!
+  const set = (a: Account, call: Forecast, reason: ForecastReason | null) => {
+    const c = { call, reason: call === 'Will renew' ? null : reason ?? a.forecastReason ?? a.seededReason ?? 'Low usage or value' }
+    applyCall(byId(a.id), c)
+    setCalls((p) => ({ ...p, [a.id]: c }))
+  }
+  const revert = (a: Account) => {
+    applyCall(byId(a.id), undefined)
+    setCalls((p) => { const n = { ...p }; delete n[a.id]; return n })
+  }
+  return { calls, set, revert }
 }
 
-/** Renewals tab: rollup of both calls by CSM, and the renewals where they disagree. */
+/** One way to show a renewal's forecast: the call, and the reason when there is one. */
+export function useForecastLabel() {
+  useForecastCalls() // re-render when a call changes
+  return (a: Account): string | null => (a.forecast ? `${a.forecast}${a.forecastReason ? ` (${a.forecastReason.toLowerCase()})` : ''}` : null)
+}
+
+/** Retention tab: the forecast by CSM, and the renewals where the score and the call disagree. */
 export function ForecastCallCard() {
-  const { accounts, openAccount, openList } = useAppState()
-  const [calls] = useCallOverrides()
-  const rows = forecastCalls(accounts, calls)
-  // Drill down: a CSM, a category, then an account.
-  const drill = (title: string, xs: typeof rows) =>
-    openList({ title, subtitle: 'Renewals in the window, soonest first', keepOrder: true, accounts: [...xs].sort((p, q) => p.a.renewalDay! - q.a.renewalDay!).map((x) => x.a), note: (a) => { const x = xs.find((r) => r.a === a)!; return `System ${x.system.toLowerCase()} · CSM ${x.csm.toLowerCase()} · renews ${fmtRelDays(a.renewalDay!)}` } })
+  const { accounts, openAccount, openList, filters } = useAppState()
+  useForecastCalls()
+  const rows = forecastRows(accounts, filters.persona === 'csm')
+  const drill = (title: string, xs: Account[]) =>
+    openList({ title, subtitle: 'Renewals in the window, soonest first', keepOrder: true, accounts: [...xs].sort((p, q) => p.renewalDay! - q.renewalDay!), note: (a) => `${a.forecast}${a.forecastReason ? ` · ${a.forecastReason}` : ''} · health ${a.health} · renews ${fmtRelDays(a.renewalDay!)}` })
   const { total, byCsm } = forecastRollup(rows)
-  const disagree = rows.filter((x) => x.gap !== 0).sort((x, y) => y.a.arr - x.a.arr)
+  const mismatch = rows.filter((a) => forecastMismatch(a)).sort((x, y) => y.arr - x.arr)
+  const team = byCsm.length > 1
   return (
     <Card
-      title="Forecast call: CSM vs system"
-      sub={`Renewals in the next ${RENEWAL_WINDOW} days, risk-adjusted under each call (Committed 95%, Likely 80%, At risk 50%, Churn expected 10%). ${plural(total.disagree, 'renewal')} where the CSM and the system disagree. Click a CSM, or a call below the table, to see the renewals behind it; then open any account.`}
+      title={filters.persona === 'csm' ? 'Your renewal forecast' : 'Renewal forecast by CSM'}
+      sub={`The CSM's call on each renewal in the next ${RENEWAL_WINDOW} days, set in the account panel with a reason when it is At risk or Will churn. Risk-adjusted ARR weights the calls: Will renew 95%, At risk 50%, Will churn 10%. ${plural(total.mismatch, 'renewal')} where the health score and the call disagree.`}
     >
       <div className="table-wrap">
         <table className="data">
@@ -55,60 +51,50 @@ export function ForecastCallCard() {
             <tr>
               <th>CSM</th>
               <th className="right">Renewing</th>
-              <th className="right">System forecast</th>
-              <th className="right">CSM forecast</th>
-              <th className="right">Gap</th>
-              <th className="right">Disagree</th>
+              <th className="right">Risk-adjusted</th>
+              {FORECAST_ORDER.map((f) => <th key={f} className="right">{f}</th>)}
+              <th className="right">Score disagrees</th>
             </tr>
           </thead>
           <tbody>
-            {[...byCsm, { name: 'Team', ...total }].map((r) => {
-              const gap = r.csm - r.system
+            {[...byCsm, ...(team ? [{ name: 'Team', ...total }] : [])].map((r) => {
+              const xs = r.name === 'Team' ? rows : rows.filter((a) => a.csm === r.name)
+              const go = () => drill(r.name === 'Team' ? 'All renewals in the forecast' : `${r.name}: renewals in the forecast`, xs)
               return (
-                <tr
-                  key={r.name}
-                  className={r.name === 'Team' ? 'total-row clickable' : 'clickable'}
-                  tabIndex={0}
-                  onClick={() => drill(r.name === 'Team' ? 'All renewals in the forecast' : `${r.name}: renewals in the forecast`, r.name === 'Team' ? rows : rows.filter((x) => x.a.csm === r.name))}
-                  onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); drill(r.name === 'Team' ? 'All renewals in the forecast' : `${r.name}: renewals in the forecast`, r.name === 'Team' ? rows : rows.filter((x) => x.a.csm === r.name)) } }}
-                >
+                <tr key={r.name} className={r.name === 'Team' ? 'total-row clickable' : 'clickable'} tabIndex={0} onClick={go} onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); go() } }}>
                   <td className={r.name === 'Team' ? 'acct-name' : undefined}>{r.name}</td>
                   <td className="right num">{fmtMoney(r.renewing)}</td>
-                  <td className="right num">{fmtMoney(r.system)}</td>
-                  <td className="right num">{fmtMoney(r.csm)}</td>
-                  <td className="right num">{gap === 0 ? '—' : `${gap > 0 ? '+' : '−'}${fmtMoney(Math.abs(gap))}${gap > 0 ? ' above' : ' below'}`}</td>
-                  <td className="right num">{r.disagree} of {r.accounts}</td>
+                  <td className="right num">{fmtMoney(r.riskAdjusted)}</td>
+                  {FORECAST_ORDER.map((f) => <td key={f} className="right num">{r.count[f] || '—'}</td>)}
+                  <td className="right num">{r.mismatch || '—'}</td>
                 </tr>
               )
             })}
           </tbody>
         </table>
       </div>
-      <div className="forecast-cats" role="group" aria-label="By CSM call">
-        <span className="small muted">By CSM call:</span>
+      <div className="forecast-cats" role="group" aria-label="By call">
+        <span className="small muted">By call:</span>
         {FORECAST_ORDER.map((f) => {
-          const xs = rows.filter((x) => x.csm === f)
+          const xs = rows.filter((a) => a.forecast === f)
           return (
-            <button key={f} type="button" className="chip" onClick={() => drill(`CSM call: ${f}`, xs)}>
-              <Pill tone={forecastTone(f)} dot={false}>{f}</Pill> {xs.length} · {fmtMoney(xs.reduce((s, x) => s + x.a.arr, 0))}
+            <button key={f} type="button" className="chip" onClick={() => drill(`Forecast: ${f}`, xs)}>
+              <Pill tone={forecastTone(f)} dot={false}>{f}</Pill> {xs.length} · {fmtMoney(xs.reduce((s, a) => s + a.arr, 0))}
             </button>
           )
         })}
       </div>
-      {disagree.length > 0 && (
+      {mismatch.length > 0 && (
         <>
-          <div className="small muted" style={{ margin: '12px 0 6px' }}>Where they disagree, largest first (open one to change the CSM call):</div>
+          <div className="small muted" style={{ margin: '12px 0 6px' }}>Score and call disagree, largest first: ask the CSM what the score can't see (open one to change the call):</div>
           <div className="rows">
-            {disagree.slice(0, 6).map(({ a, system, csm, gap }) => (
-              <button key={a.id} type="button" className="row row-btn" onClick={() => openAccount(a.id)} aria-label={`Open ${a.name}: system ${system}, CSM ${csm}`}>
+            {mismatch.slice(0, 6).map((a) => (
+              <button key={a.id} type="button" className="row row-btn" onClick={() => openAccount(a.id)} aria-label={`Open ${a.name}: ${forecastMismatch(a)}`}>
                 <span className="row-main">
                   <span className="acct-name">{a.name}</span>
                   <span className="row-meta">{fmtMoney(a.arr)} · {a.csm} · renews {fmtRelDays(a.renewalDay!)}</span>
                 </span>
-                <span className="small">
-                  System <Pill tone={forecastTone(system)} dot={false}>{system}</Pill> CSM <Pill tone={forecastTone(csm)} dot={false}>{csm}</Pill>
-                  <span className="muted"> {gap > 0 ? 'CSM more optimistic' : 'CSM more cautious'}</span>
-                </span>
+                <span className="small">{forecastMismatch(a)}</span>
               </button>
             ))}
           </div>

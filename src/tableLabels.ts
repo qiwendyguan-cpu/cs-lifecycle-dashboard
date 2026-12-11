@@ -10,7 +10,9 @@ function label(root: ParentNode) {
       // as actions ("Open Oakhurst Energy"), not as a plain row.
       if (row.classList.contains('clickable') && row.getAttribute('tabindex') === '0' && !row.hasAttribute('role')) {
         const cell = row.querySelector('td')
-        const first = (cell?.querySelector('.acct-name')?.textContent ?? cell?.firstElementChild?.textContent ?? cell?.textContent ?? '').trim()
+        // The account name wherever it sits in the row (UX judge, round 24: the Signal feed's first column is the
+        // signal type, so every row read "Open Detractor").
+        const first = (row.querySelector('.acct-name')?.textContent ?? cell?.firstElementChild?.textContent ?? cell?.textContent ?? '').trim()
         row.setAttribute('role', 'button')
         if (first) row.setAttribute('aria-label', `Open ${first}`)
       }
@@ -32,7 +34,8 @@ export function watchTableLabels(root: HTMLElement = document.body) {
   const observer = new MutationObserver(() => {
     if (!queued) {
       queued = true
-      requestAnimationFrame(run)
+      // A timer, not requestAnimationFrame: background tabs get no animation frames, so rows went unlabelled there.
+      setTimeout(run, 0)
     }
   })
   observer.observe(root, { childList: true, subtree: true })

@@ -3,7 +3,7 @@ import type { Account } from '../data/generate.ts'
 import { planStatus, successPlanFor, type GoalStatus } from '../data/successPlan.ts'
 import * as M from '../data/metrics.ts'
 import { useAppState } from '../state.tsx'
-import { fmtDate, fmtPct, fmtRelDays, plural } from '../format.ts'
+import { fmtDate, fmtMoney, fmtPct, fmtRelDays, plural } from '../format.ts'
 import { Card, MiniBar, Pill, type Tone } from './ui.tsx'
 import { AccountTable } from './AccountTable.tsx'
 
@@ -17,7 +17,7 @@ export function SuccessPlanSection({ a }: { a: Account }) {
       <h3>Success plan</h3>
       {!p ? (
         <div className="small muted">
-          No success plan agreed{a.coverage === 'Pooled' ? ' (pooled accounts get one when they ask for a review)' : ''}. Agree goals with {a.champion} at the next call.
+          No success plan agreed{a.coverage === 'Scaled' ? ' (scaled accounts get one when they ask for a review)' : ''}. {a.champion ? <>Agree goals with {a.champion} at the next call.</> : <>Name a champion, then agree goals with them.</>}
         </div>
       ) : (
         <>
@@ -50,19 +50,31 @@ export function PlanCoverageCard() {
   const live = M.activeAccounts(accounts).filter((a) => a.stage !== 'Contract signed')
   const withPlan = live.filter((a) => successPlanFor(a))
   const onTrack = live.filter((a) => planStatus(a) === 'On track')
+  const behind = live.filter((a) => planStatus(a) === 'Behind')
+  const none = live.filter((a) => planStatus(a) === 'No plan')
   const renewing = live
-    .filter((a) => a.renewalDay !== null && a.renewalDay <= M.RENEWAL_WINDOW && planStatus(a) !== 'On track')
+    .filter((a) => M.renewalToWork(a) && planStatus(a) !== 'On track')
     .sort((x, y) => y.arr - x.arr)
+  // One split that adds up (CS Ops judge, round 22: "84% of ARR", "81 with no plan" and "Show all 54" did not
+  // reconcile): on track + behind + no plan = every account past signature, each opening its list.
+  const groups = [
+    { label: 'On track', xs: onTrack, tone: 'good' as const },
+    { label: 'Behind', xs: behind, tone: 'serious' as const },
+    { label: 'No plan', xs: none, tone: 'neutral' as const },
+  ]
   return (
     <Card
       title="Success plans"
-      sub={`${fmtPct(M.ratio(M.totalArr(withPlan), M.totalArr(live)))} of live ARR has a plan with customer goals; ${fmtPct(M.ratio(M.totalArr(onTrack), M.totalArr(withPlan)))} of that is on track. Below: the ${plural(renewing.length, 'account')} renewing in ${M.RENEWAL_WINDOW} days whose plan is behind or missing.`}
-      actions={
-        <button className="btn" onClick={() => openList({ title: 'No success plan', subtitle: 'Live accounts with no customer goals agreed', accounts: live.filter((a) => !successPlanFor(a)) })}>
-          All {live.length - withPlan.length} with no plan (any renewal date)
-        </button>
-      }
+      sub={`${plural(live.length, 'account')} past signature: ${onTrack.length} on track + ${behind.length} behind + ${none.length} with no plan. ${fmtPct(M.ratio(M.totalArr(withPlan), M.totalArr(live)))} of their ARR has a plan.`}
     >
+      <div className="forecast-cats" role="group" aria-label="Success plan status" style={{ marginTop: 0, marginBottom: 10 }}>
+        {groups.map((g) => (
+          <button key={g.label} type="button" className="chip" onClick={() => openList({ title: `Success plan: ${g.label.toLowerCase()}`, subtitle: 'Accounts past signature, any renewal date', accounts: g.xs })}>
+            <Pill tone={g.tone} dot={false}>{g.label}</Pill> {g.xs.length} · {fmtMoney(M.totalArr(g.xs))}
+          </button>
+        ))}
+      </div>
+      <h3 className="voc-h">Renewal or notice in {M.RENEWAL_WINDOW} days, plan behind or missing: {renewing.length}</h3>
       <AccountTable
         accounts={renewing}
         limit={6}

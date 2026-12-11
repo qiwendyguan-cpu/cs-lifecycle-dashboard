@@ -1,4 +1,4 @@
-// Adoption, defined explicitly, in two versions: seat-based (licences) and usage-based
+// Adoption, defined explicitly, in two versions: seat-based (licenses) and usage-based
 // (committed credits: rows processed, pipeline runs). The thresholds are settings, saved in this browser.
 import { FEATURES, WEEK_LABELS, type Account } from '../data/generate.ts'
 import * as M from '../data/metrics.ts'
@@ -36,7 +36,7 @@ export function ModelSwitch({ model, setModel }: { model: Model; setModel: (m: M
     <div className="model-switch">
       <Segmented<Model> label="Pricing model" value={model} onChange={setModel} options={[{ value: 'seats', label: 'Seat-based' }, { value: 'usage', label: 'Usage-based' }]} />
       <span className="small muted">
-        {model === 'seats' ? 'Customers buy licences; adoption = seats in use and breadth of features.' : 'Customers commit to credits (rows processed, pipeline runs); adoption = burning the commit on pace. Common for newer, usage-priced companies.'}
+        {model === 'seats' ? 'Customers buy licenses; adoption = seats in use and breadth of features.' : 'Customers commit to credits (rows processed, pipeline runs); adoption = burning the commit on pace. Common for newer, usage-priced companies.'}
       </span>
     </div>
   )

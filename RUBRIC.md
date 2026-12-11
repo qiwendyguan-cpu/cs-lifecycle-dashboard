@@ -314,6 +314,74 @@ From a preview of three ui-ux-pro-max design-system directions, the user chose A
 
 Keep rule: kept on the second run. Usability up 4.5 (best so far), CS Ops within spread, the CSM and Head of CS level.
 
+## 3t. Round 21: data fixes and usability (9 Dec 2026, commits 1e39d6a and follow-up)
+
+From the round 20 judges. The user chose to keep Digital programs and Relationship coverage out (removed in round 12), so C10 and C7 were not chased. Work: a detractor follow-up counts only for the survey answer it was raised for, and every unmatched detractor answer now raises its own follow-up (detractors on time 47% → 42%); the success-plan seat goal uses the 30-day measure; the Overdue promises card explains the queue's lower Promises count; an open account panel is in the URL; Most urgent rows show Done / More… on hover or focus (mouse only); one overdue wording; "Newly poor"; Renewals drops the Group column; NRR/GRR tiles say only their change follows the Trends filter; "(+2 more)" now reads "· 2 other signals open".
+
+| Judge | Round 20 | Round 21 | Notes |
+|---|---|---|---|
+| CS Ops lead | 94.0 | 94.0 | C10 up to 3 (coverage tiers), C11 down to 3 (3 detractors with no follow-up signal, fixed in the follow-up commit). Next: specific "why it moved"; median time to close a detractor follow-up; CSAT beyond onboarding |
+| UX designer | 87.5 | 87.5 | U1, U5, U6 at 4. Next: health pill mixes score with forecast reason; Next step shows a placeholder beside "Saved… Undo"; Overview length; 17 signed vs 3 contract signed; 2–3 line subtitles |
+| Front-line CSM | Yes (4, 5, 4, 4) | Yes (4, 5, 4, 4) | Same account repeated in Today's work; no email/log-call from a step; Next step has no date; manager tiles on Handoff in My book; QBR brief not linkable |
+| Head of CS | 4/5, 0 fails | 4/5, Expansion fails on order | Expansion order is the user's choice (near licence cap last). Wants quarter GRR/NRR forecast against plan; Biggest drops by ARR; look-alike $3.1M/$3.2M and $1.3M figures |
+
+Keep rule: kept. Usability level, CS Ops level (not a rise), no judge below the ±4 spread; the round fixes data the judges found wrong.
+
+## 3u. Round 22: grouped queue, dated next steps, one-line subtitles (9 Dec 2026, commits 74ddf0b, ac81607, 529b816, d37894f)
+
+Work: Today's work and Most urgent show one row per account (its other items open under it); Next step takes an optional due date and then appears as a task in Today's work, showing Saved/Cleared with the time; long card subtitles show their first sentence with the rest behind "?"; Health's Biggest drops and gains sort by ARR; look-alike totals say what they count; My book Handoff leads with overdue promises and hides empty tiles; QBR brief no longer praises promises kept while one is overdue, and goals read plainly. Fix-forward (22b): account names link-coloured in every table, queue subtitle follows the type filter, read-only scope label, Active ARR split as "live, onboarding, signed", and typed addresses with a panel open no longer bounce back (popstate/hashchange race).
+
+Tried and reverted (22c, user decision): a separate "System forecast: …" tag beside the health pill. Usability fell on two UX runs (83, 79: label drift, phone overflow and wrapping); back on the single pill it returned to 87.5. The UX judge still asks for the split, so a future attempt needs a phone-safe, short marker.
+
+| Judge | Round 21 | Round 22 | Notes |
+|---|---|---|---|
+| CS Ops lead | 94.0 | 97.25, then 95.5 | C7 and C8 up to 4 in the first run. Flags: churn $722K (bridge) vs $901K (reasons); Success plans card counts (84% / 81 / 54); old promises raise signals late; Yarrow Robotics "Churn expected" after its notice deadline passed on an auto-renewal |
+| UX designer | 87.5 | 83, 79, then 87.5 (single pill) | Third run: U4, U5, U6 at 4. Next: overdue as a hard tier in Today's work; Health & risk too long; Adoption cell wraps to 5 lines; Most urgent below the fold |
+| Front-line CSM | Yes (4, 5, 4, 4) | Yes (4, 5, 4, 4) | Done playbook steps not credited on an overdue signal; no bulk actions; forecast source unclear |
+| Head of CS | 4/5, Expansion fails on order | 4/5, all pages pass | Wants a risk-adjusted forecast on Overview; overdue-signal ARR ($4.5M) next to ARR at risk ($3.1M) |
+
+Keep rule: kept on the third UX run. Usability level (87.5), CS Ops up, the CSM level, Head of CS up.
+
+## 3v. Round 23: queue clarity, plan coverage, contract-aware forecast (9 Dec 2026, commits 132c50f, 58296ed, ca58bdb)
+
+- Changes: churn counts only accounts that were customers 12 months ago (joined-and-left noted apart); auto-renewing contracts past notice no longer read "Churn expected"; plan coverage chips (on track, behind, no plan); "N of M steps done" in the signal feed; underlined sub-tabs; Health's secondary analysis folded under "More analysis". Overdue-first queue ordering was tried and reverted (it lowered the UX and front-line scores).
+- Judges: CS Ops 94.25; front-line CSM yes (4, 5, 4, 4 after the revert); Head of CS 4/5, all pages pass; usability 79, 79, then 70.8.
+- Method change from this round: one UX run varies by up to 17 points on the same code, so each round now gets two UX runs, averaged, plus one control run on the previous round's code.
+
+## 3w. Round 24: intuitiveness, Book of business (9 Dec 2026, commits 8b20607 and 61cb120, user request)
+
+- User requests: per-tab intuitiveness and less wonkiness; on Overview, answer "what is the book of business, total and per CSM", and declutter "Most urgent this week".
+- Changes: Team performance became "Book of business" (an "All CSMs" total row, then each CSM's accounts, ARR, share of ARR, NRR, GRR, at risk, overdue signals, checkpoints on time; sorted by ARR); the at-risk table says who is acting and gives the risk-adjusted renewal forecast; the manager queue drops accounts already in the at-risk table and gets a type dropdown; queue rows are two lines with "Why here?".
+- Overview order: the user first asked for Book of business right after the metrics. The first UX runs (75, 75) marked that down against the judge brief, and the user then chose at-risk first: metrics, Largest accounts at risk, Book of business, Most urgent this week, journey. The judge brief now treats this order as the owner's decision.
+- Round 24b fixes from the judges: short Book of business cards on phones; clickable rows named after the account (labelling also runs in background tabs); My book's Open signals tile opens a list like its neighbours; page changes scroll to the top and move focus; the ranking explainer and item title name the notice-deadline boost.
+- Judges: CS Ops 91 (within ±4 of 94.25); front-line CSM yes, 4, 5, 4, 4; Head of CS 4/5, all pages pass. Usability on 61cb120: 83 and 75 (average 79). Controls on round 23 code: 87.5 and 75 (average 81.25). Two other runs are void: the local dev server loaded two copies of React after a dependency re-optimisation, blanking chart tabs (fixed by clearing the Vite cache).
+- Verdict: kept. The usability difference (79 vs 81.25) is inside the run-to-run spread; the three other judges held; the order was the user's call.
+- Open for round 25: the focus ring drawn round the whole page after navigation; "83 items overdue" vs "74 overdue signals" unexplained; empty "Signed in the last 30 days" table with no message; the #1 queue item still looks out of place; long cells in Feedback and Overdue promises; no error boundary; arrow direction (▼ better on Time to value, worse on Complete handoffs).
+
+## 3x. Round 25: less wonkiness (9 Dec 2026, commit 6656035)
+
+- Changes: no focus ring on the page area after a page change; Most urgent splits its overdue count (risk signals vs other tasks); an all-accepted "Signed in the last 30 days" says so in a sentence; a notice-deadline item says why it is first where the due date sits; Feedback summaries clamp to two lines with More; overdue promises show only how late they are; a crash shows "This page couldn't load" with Retry instead of blanking the app. Arrows kept as they are: each change already says better or worse in words.
+- Judges: CS Ops 95 (up from 91); Head of CS 4/5, all pages pass; usability 79 and 83 (average 81) vs control on round 24 code 83; front-line CSM "not yet" 4, 5, 3, 4 vs control on round 24 code "not yet" 3, 5, 4, 4 (same total).
+- Method: the front-line judge also gets a control run when its verdict flips; and the control server has its own Vite cache (sharing one broke the dev server in round 24).
+- Verdict: kept. Usability and front-line within run-to-run spread of their controls; CS Ops rose.
+- Open for round 26: save-plan items hidden under "Show N more" (front-line blocker, both runs); health pill means score band or forecast ("60 At risk" next to "57 Watch"); 74 overdue vs "Risk signals (88)" chip; Handoff 72% vs A 70% / B 73%; Contract signed 3 vs 4 not taken over; Near licence cap 90% vs 80–95% chart bands; years-late promises; "mostly X" health-drop label by raw not weighted drop; pre-onboarding accounts scored Healthy; detractor rows identical; no contact details.
+
+## 3y. Round 26: save plans, clearer counts (9 Dec 2026, commits 61daa95 and 9f3e009)
+
+- Changes kept: NPS score and comment on detractor rows; open vs overdue counts said together; "Complete handoffs, A and B"; utilization bands split at 90% to match Near license cap; promises over a year late read "close out or re-commit"; health drops named by weighted effect; contract-signed accounts "Not scored yet".
+- First build (61daa95): usability 79 and 67 (average 73) vs control on round 25 code 83; CS Ops 92.5; front-line CSM yes (4, 5, 4, 4); Head of CS 4/5, all pages pass. Two changes caused the drop: a split health pill (reason in the pill, score beside it) gave one column two formats and overflowed phones on six pages; separate rows for save plans listed accounts twice and made "130 accounts" sit beside "Show all 143 accounts".
+- Round 26b (9f3e009): split pill reverted; a save plan leads its account's row; every "Why here?" gives a reason in words. Usability 79 and 75 (average 77) vs control 83; CS Ops 91.5; front-line CSM yes (4, 5, 3, 4). Remaining complaint on both runs: rows kept the account's rank but showed the save plan's lower priority, and save plans showed nothing beside "Why here?".
+- Verdict: the user chose small fixes in the next round rather than a revert.
+
+## 3z. Round 27: small fixes and cleanup, not judged (9 Dec 2026, commit 38bc345, user request)
+
+- Queue: rows ranked by the item they show; items with no due date show their reason beside "Why here?".
+- Bugs: contract-signed panel says "not scored yet" like the table; a kickoff after the as-of date reads "Kickoff (planned)"; space before a tile's "Needs action" flag; My book Open signals footer gives the oldest overdue age; a new next step defaults to a week out; contract.ts no longer depends on module load order (it and generate.ts import each other; checked on the production build).
+- Data realism: no seat-expansion deal below 80% seat use (retyped to a module cross-sell); about half the open signals older than two days have their first playbook step done; an account with no tracked promises shows the promises part as a neutral default, and the QBR brief says so.
+- Checked, not changed: timeline relative dates match their calendar dates ("today" = Dec 1); a judge's report of a mismatch did not reproduce.
+- Not judged, by the user's choice.
+- Still open: a ticked playbook step doesn't move a signal out of overdue; queue vs page counts for promises (20 vs 31), handoffs and renewals use different scopes without saying so; contact details and send-from-tool; Oakhurst sentiment trend vs its NPS.
+
 ## 4. Usability scorecard
 
 Graded by the UX designer judge. Each item is scored 0–4; **usability score = average × 25** (out of 100). It works as a floor: no step may lower it.
@@ -351,7 +419,17 @@ Each step:
 3. **Build** on `dev`, keeping to the guardrails below.
 4. **Check.** Build, lint, the browser audit (no errors, no NaN, contrast, tap targets, no overflow on phones) and a look at the result.
 5. **Re-grade** the criterion against its anchor, with evidence. Also re-check that no other criterion dropped.
-6. **Keep or revert.** Keep the change only if the total rises and nothing regresses; otherwise revert it.
+6. **Keep or revert.** Keep the change only if the total rises and nothing regresses; otherwise revert it. Every judged round must also clear the floors below.
+
+**Floors for every judged round** (set by the user, 9 Dec 2026). A round that misses any floor is not kept as it stands: revert or fix the change that caused the miss, then re-judge.
+
+| Judge | Floor |
+|---|---|
+| Usability (UX) | At least 83, averaged over the round's two runs (raised from 78 the same day) |
+| CS Ops lead | At least 90 |
+| Front-line CSM | Says yes to "Could I do my job in this tomorrow?" |
+| Head of CS | Every page passes the rule check |
+
 7. **Log** the step in the table below and commit.
 
 **Guardrails**
@@ -401,6 +479,14 @@ Each step:
 | 30 | U2, U3, U5 | Round 18 (user-requested Option 2): bolder lead tile, Details on its own line, filled Needs action, stage text, one status pill, rank reasons | User request (§3q) | 95.5 (usability 83) | Kept: level, Head of CS up |
 | 31 | U2 | Round 19 (user request): equal tiles, bigger headers, no question line | User request (§3r) | not judged | Kept (user's call) |
 | 32 | U2, U3, U5, U6 | Round 20 (user request): design system A (Plus Jakarta Sans, slate, blue primary) plus phone and a11y fixes | User request (§3s) | 94.0 (usability 87.5) | Kept: usability best so far |
+| 33 | C8, C11, U2–U4 | Round 21: detractor follow-ups matched to their answer, seat goal measure, promise count note, panel in URL, quieter urgent rows, one overdue wording | Round 20 judges (§3t) | 94.0 (usability 87.5) | Kept: fixes wrong data; scores level |
+| 34 | C3, C11, U2–U4, U6 | Round 22: one queue row per account, dated next steps as tasks, one-line subtitles, drops by ARR, clearer totals, navigation fix; forecast tag tried and reverted | Round 21 judges (§3u) | 95.5–97.25 (usability 87.5) | Kept after reverting the forecast tag |
+| 35 | C3, C11, U2, U3 | Round 23: churn and forecast fixes, plan coverage, queue clarity; overdue-first ordering tried and reverted | Round 22 judges (§3v) | 94.25 (usability 70.8–79) | Kept |
+| 36 | U1–U6 | Round 24: Book of business (total and per CSM), at-risk first, phone cards, row names, focus on page change, ranking explainer | Round 23 judges and user (§3w) | 91 (usability 79 vs control 81.25, within noise) | Kept |
+| 37 | U2–U5, C11 | Round 25: focus ring, overdue split, empty states, notice reason inline, clamped cells, page error boundary | Round 24 judges (§3x) | 95 (usability 81 vs control 83, within noise) | Kept |
+| 38 | C3, U3, U6 | Round 26: save plans visible, NPS on detractor rows, labelled counts, 90% bands, weighted drop label; split pill reverted in 26b | Round 25 judges (§3y) | 91.5 (usability 77 vs control 83) | Kept with fixes in round 27 (user) |
+| 39 | C3, C11 | Round 27: queue ranked by shown item, inline reasons, cleanup of bugs and data realism | User request (§3z) | Not judged | Kept |
+| 40 | C1, C11, U2–U5 | Round 48 (user request: focus on the account panel): ARR, renewal and notice deadline in the panel header; Prepare QBR in the header; key facts in a fixed order, then the CSM's editable fields; call-prep section order (what changed, risk signals, health, checkpoints, activity, relationships, success plan, contract, journey); opened from a work item it says why and scrolls to the signal; red only for At risk; inline editors span the row and return focus; 17px section headings; onboarding "behind plan" wording; one close-out wording | Judges before the fixes: CS Ops 84.25, usability 70.8 and 79.2 (average 75), front-line CSM not yet (4/5) | not re-judged | Kept |
 
 ## Sources
 

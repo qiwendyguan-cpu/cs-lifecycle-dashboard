@@ -10,7 +10,7 @@ All data is synthetic.
 
 At a startup with 5–10 CSMs, the team usually finds out too late which customers are slipping.
 
-- **Handoffs lose information.** There are two: Sales → Onboarding at signature, and Onboarding → CSM at go-live. Both are manual, so goals, promises, stakeholders and risks get lost.
+- **The handoff loses information.** There is one, AE → CSM at signature; the CSM then owns onboarding and the rest of the journey. It is manual, so goals, promises, stakeholders and risks get lost.
 - **Data is scattered** across the CRM, product usage, support tickets and billing.
 - **CSMs are buried in admin** instead of protecting accounts.
 - **Leadership can't see** which accounts are at risk, why, or whether anyone is acting.

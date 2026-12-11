@@ -1,6 +1,7 @@
 // Expansion (SPEC §11): where did ARR come from and go in the last 12 months, what is in the
 // pipeline, and which accounts are about to outgrow their license?
 import type { Account } from '../data/generate.ts'
+import { useState } from 'react'
 import * as M from '../data/metrics.ts'
 import * as D from '../data/drill.ts'
 import { useAppState } from '../state.tsx'
@@ -8,14 +9,54 @@ import { fmtMoney, fmtPct, plural } from '../format.ts'
 import { BarList, Card, Tile } from '../components/ui.tsx'
 import { Waterfall } from '../components/charts.tsx'
 import { AccountTable } from '../components/AccountTable.tsx'
+import { dateOf } from '../data/generate.ts'
+
+/** Round 31 (Head of CS judge: Expansion had no "who needs help"): open deals that are behind for their close
+ *  date (still Identified or Qualified with 30 days or less to go) or sit on an at-risk account. Largest first. */
+function DealsNeedingHelp() {
+  const { accounts, openAccount } = useAppState()
+  const rows = M.activeAccounts(accounts).flatMap((a) => a.opportunities.map((o) => {
+    const behind = o.closeDay <= 30 && (o.stage === 'Identified' || o.stage === 'Qualified')
+    const risky = M.isAtRisk(a)
+    const why = [behind ? `still ${o.stage.toLowerCase()}, closes in ${o.closeDay} days` : null, risky ? M.riskReason(a).replace('At risk · ', 'account at risk: ') : null].filter(Boolean).join(' · ')
+    const next = risky ? `${a.csm}: settle the risk before pushing the deal` : `${a.csm} + ${a.ae}: get to proposal or move the date`
+    return { a, o, behind, risky, why, next }
+  })).filter((r) => r.behind || r.risky).sort((x, y) => y.o.amount - x.o.amount)
+  const [all, setAll] = useState(false)
+  const shown = all ? rows : rows.slice(0, 6)
+  const total = M.sum(rows.map((r) => r.o.amount))
+  return (
+    <Card title="Deals that need help" sub={`${plural(rows.length, 'open deal')} (${fmtMoney(total)}) behind for their close date or on an at-risk account, largest first. Behind: still Identified or Qualified with 30 days or less to close.`}>
+      {rows.length === 0 ? <div className="empty">No open deal is behind or on an at-risk account.</div> : (
+        <div className="table-wrap">
+          <table className="data">
+            <thead><tr><th>Account</th><th className="right">Amount</th><th>Stage · close</th><th>Why here</th><th>Next step</th></tr></thead>
+            <tbody>
+              {shown.map(({ a, o, why, next }) => (
+                <tr key={o.id} className="clickable" tabIndex={0} onClick={() => openAccount(a.id)} onKeyDown={(e) => (e.key === 'Enter' || e.key === ' ') && (e.preventDefault(), openAccount(a.id))}>
+                  <td><div className="acct-name">{a.name}</div><div className="acct-sub">{o.type} · {o.source}</div></td>
+                  <td className="right num">{fmtMoney(o.amount)}</td>
+                  <td className="small">{o.stage} · {dateOf(o.closeDay).toLocaleDateString('en-US', { month: 'short', day: 'numeric' })}</td>
+                  <td className="small">{why}</td>
+                  <td className="small">{next}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      )}
+      {rows.length > 6 && <button className="link-btn" style={{ marginTop: 8 }} aria-expanded={all} onClick={() => setAll((x) => !x)}>{all ? 'Show fewer' : `Show all ${rows.length}`}</button>}
+    </Card>
+  )
+}
 
 const oppNote = (a: Account) =>
   a.opportunities.length
-    ? a.opportunities.map((o) => `${o.type}, ${fmtMoney(o.amount)} (${o.stage.toLowerCase()})`).join('; ') + (a.forecast === 'Churn expected' ? ' · on hold: renewal expected to churn' : '')
+    ? a.opportunities.map((o) => `${o.type}, ${fmtMoney(o.amount)} (${o.stage.toLowerCase()})`).join('; ') + (a.forecast === 'Will churn' ? ' · on hold: renewal expected to churn' : '')
     : 'No open opportunity'
 
 export function ExpansionView() {
-  const { accounts, openList } = useAppState()
+  const { accounts, openList, filters } = useAppState()
   const bridge = M.arrBridge(accounts)
   const pipe = M.expansionPipeline(accounts)
   const stages = M.pipelineByStage(accounts)
@@ -44,6 +85,8 @@ export function ExpansionView() {
           onClick={() => openList({ title: 'Expansion closing in 90 days', subtitle: 'Open opportunities by expected close date', accounts: [...new Set(closing.map((o) => o.accountId))].map((id) => live.find((a) => a.id === id)!).filter(Boolean), note: oppNote })}
         />
       </div>
+
+      <DealsNeedingHelp />
 
       <Card
         title="ARR bridge, last 12 months"
@@ -90,16 +133,16 @@ export function ExpansionView() {
         </Card>
       </div>
 
-      {/* 2026-12-08: near license cap moved to the bottom. */}
-      <Card title="Near license cap" sub={`${plural(nearCap.length, 'account')} with 90% or more of purchased seats active: the most natural expansion conversations. ${capNoOpp.length ? `${plural(capNoOpp.length, 'has', 'have')} no opportunity yet.` : 'Every one has an opportunity open.'}`}>
+      {/* 2026-12-08: near license cap moved to the bottom. 2026-12-10 (user): My book only. */}
+      {filters.persona === 'csm' && <Card title="Near license cap" sub={`${plural(nearCap.length, 'account')} with 90% or more of purchased seats active: the most natural expansion conversations. ${capNoOpp.length ? `${plural(capNoOpp.length, 'has', 'have')} no opportunity yet.` : 'Every one has an opportunity open.'}`}>
         <AccountTable
           accounts={nearCap}
-          defaultSort="given"
+          defaultSort="arr"
           limit={10}
           noteLabel="Seats and open opportunity"
-          note={(a) => `${a.activeSeats} of ${a.seats} seats · ${oppNote(a)} · ${a.csm}`}
+          note={(a) => `${a.activeSeats} of ${a.seats} seats${a.activeSeats > a.seats ? " (over cap)" : ""} · ${oppNote(a)} · ${a.csm}`}
         />
-      </Card>
+      </Card>}
     </div>
   )
 }

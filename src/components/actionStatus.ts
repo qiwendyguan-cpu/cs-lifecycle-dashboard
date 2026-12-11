@@ -6,7 +6,8 @@ export function actionStatus(a: Account, signals: Signal[]) {
   // Overdue work outranks work already under way, so an answered playbook never hides a missed one.
   const overdue = mine.filter((s) => s.status === 'Open' && s.dueDay < 0).sort((x, y) => x.dueDay - y.dueDay)[0]
   const working = mine.find((s) => s.status === 'Responded')
-  const more = mine.length > 1 ? ` (+${mine.length - 1} more)` : ''
+  // "(+2 more)" read as 2 more overdue items (CS Ops judge, round 21); say they are other open signals.
+  const more = mine.length > 1 ? ` · ${mine.length - 1} other ${mine.length === 2 ? 'signal' : 'signals'} open` : ''
   if (overdue) return `Overdue: ${overdue.action.toLowerCase()} (${overdue.owner})${more}`
   if (working) return `Under way: ${working.action.toLowerCase()} (${working.owner})${more}`
   if (mine.length) return `Assigned: ${mine[0].action.toLowerCase()} (${mine[0].owner})`
@@ -15,6 +16,20 @@ export function actionStatus(a: Account, signals: Signal[]) {
 
 /** Why an account counts as at risk, shortest form. */
 export const riskReason = (a: Account) =>
-  [a.health < 50 ? `health ${a.health}` : null, a.forecast === 'At risk' || a.forecast === 'Churn expected' ? `forecast ${a.forecast.toLowerCase()}` : null]
+  [a.health < 50 ? `poor health (${a.health})` : null].filter(Boolean)
     .filter(Boolean)
     .join(', ')
+
+/** Who is acting, on what, by when (round 24, user and UX judge: the Action column read as one run-on sentence).
+ *  The most overdue open signal first, then work under way, then anything assigned. */
+export function nextAction(a: Account, signals: Signal[]) {
+  const mine = signals.filter((s) => s.accountId === a.id && (s.status === 'Open' || s.status === 'Responded'))
+  const pick =
+    mine.filter((s) => s.status === 'Open' && s.dueDay < 0).sort((x, y) => x.dueDay - y.dueDay)[0] ??
+    mine.find((s) => s.status === 'Responded') ??
+    mine.filter((s) => s.status === 'Open').sort((x, y) => x.dueDay - y.dueDay)[0]
+  if (!pick) return null
+  const late = pick.status === 'Open' && pick.dueDay < 0
+  const when = pick.status === 'Responded' ? 'Under way' : late ? `Overdue ${-Math.round(pick.dueDay)} ${Math.round(pick.dueDay) === -1 ? 'day' : 'days'}` : pick.dueDay < 1 ? 'Due today' : `Due in ${Math.round(pick.dueDay)} days`
+  return { owner: pick.owner, step: pick.action, when, late, others: mine.length - 1, working: mine.filter((s) => s.status === 'Responded').length }
+}

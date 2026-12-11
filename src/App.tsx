@@ -5,6 +5,7 @@ import { AS_OF, CSMS } from './data/generate.ts'
 import { Segmented, Select } from './components/ui.tsx'
 import { AccountSearch } from './components/AccountSearch.tsx'
 import { Drawer } from './components/Drawer.tsx'
+import { PageBoundary } from './components/PageBoundary.tsx'
 import { Overview } from './views/Overview.tsx'
 import { SOURCES, fmtAgo, isLate } from './data/sources.ts'
 
@@ -12,18 +13,40 @@ import { SOURCES, fmtAgo, isLate } from './data/sources.ts'
 const view = <K extends string>(load: () => Promise<Record<K, ComponentType>>, name: K) =>
   lazy(() => load().then((m) => ({ default: m[name] })))
 
+const LOAD = {
+  handoff: () => import('./views/Handoff.tsx'),
+  adoption: () => import('./views/Adoption.tsx'),
+  health: () => import('./views/Health.tsx'),
+  signals: () => import('./views/Signals.tsx'),
+  renewals: () => import('./views/Renewals.tsx'),
+  expansion: () => import('./views/Expansion.tsx'),
+  accounts: () => import('./views/Accounts.tsx'),
+  feedback: () => import('./views/Feedback.tsx'),
+  billing: () => import('./views/Billing.tsx'),
+  about: () => import('./views/About.tsx'),
+}
+
 const VIEWS: Record<TabId, ComponentType> = {
   overview: Overview,
-  handoff: view(() => import('./views/Handoff.tsx'), 'HandoffView'),
-  adoption: view(() => import('./views/Adoption.tsx'), 'AdoptionView'),
-  health: view(() => import('./views/Health.tsx'), 'HealthView'),
-  signals: view(() => import('./views/Signals.tsx'), 'SignalsView'),
-  renewals: view(() => import('./views/Renewals.tsx'), 'RenewalsView'),
-  expansion: view(() => import('./views/Expansion.tsx'), 'ExpansionView'),
-  accounts: view(() => import('./views/Accounts.tsx'), 'AccountsView'),
-  feedback: view(() => import('./views/Feedback.tsx'), 'FeedbackView'),
-  billing: view(() => import('./views/Billing.tsx'), 'BillingView'),
-  about: view(() => import('./views/About.tsx'), 'AboutView'),
+  handoff: view(LOAD.handoff, 'HandoffView'),
+  adoption: view(LOAD.adoption, 'AdoptionView'),
+  health: view(LOAD.health, 'HealthView'),
+  signals: view(LOAD.signals, 'SignalsView'),
+  renewals: view(LOAD.renewals, 'RenewalsView'),
+  expansion: view(LOAD.expansion, 'ExpansionView'),
+  accounts: view(LOAD.accounts, 'AccountsView'),
+  feedback: view(LOAD.feedback, 'FeedbackView'),
+  billing: view(LOAD.billing, 'BillingView'),
+  about: view(LOAD.about, 'AboutView'),
+}
+
+// Round 28 (UX judges: a ~2 s skeleton on every tab switch): once the first page has drawn, fetch the other pages'
+// code in the background, so switching is near-instant. The first load is unchanged.
+let preloaded = false
+function preloadViews() {
+  if (preloaded) return
+  preloaded = true
+  setTimeout(() => Object.values(LOAD).forEach((load, i) => setTimeout(() => void load(), i * 150)), 1200)
 }
 
 /** Announces filter results to screen readers (an always-present polite region, so changes are read out). */
@@ -41,13 +64,11 @@ function FilterChips() {
   if (filters.persona !== 'csm' && filters.csm !== 'All') chips.push({ label: `${filters.csm}'s book`, clear: () => setFilters({ csm: 'All' }) })
   if (filters.segment !== 'All') chips.push({ label: filters.segment, clear: () => setFilters({ segment: 'All' }) })
   if (filters.region !== 'All') chips.push({ label: filters.region, clear: () => setFilters({ region: 'All' }) })
-  const mine = filters.persona === 'csm' && filters.csm !== 'All'
-  if (!chips.length && !mine) return null
+  // The My book CSM picker names the book itself (2026-12-10), so no static chip repeats it.
+  if (!chips.length) return null
   return (
     <div className="filter-chips">
       <span className="small muted">Showing only:</span>
-      {/* In My book the scope is the view itself, so it is a label, not a removable filter. */}
-      {mine && <span className="chip chip-static">{filters.csm}'s book</span>}
       {chips.map((c) => (
         <button key={c.label} type="button" className="chip" onClick={c.clear} aria-label={`Remove filter: ${c.label}`}>
           {c.label} <span aria-hidden="true">×</span>
@@ -73,10 +94,20 @@ function Shell() {
   const sub: TabId = tab === 'signals' ? 'health' : tab
   // Keep the selected sub-tab in view in its one-row phone bar.
   useEffect(() => {
-    document.getElementById(`sub-${tab}`)?.scrollIntoView({ block: 'nearest', inline: 'nearest' })
+    // Scroll only the sub-tab row (UX judge, round 23: "Health & risk" was off screen on phones; the lookup used
+    // the tab id, so the Risk signals page never matched).
+    const el = document.getElementById(`sub-${sub}`)
+    const bar = el?.parentElement
+    if (el && bar) {
+      const er = el.getBoundingClientRect(), br = bar.getBoundingClientRect()
+      bar.scrollLeft += er.left - br.left - (br.width - er.width) / 2
+    }
     // A new tab opens at the top, so its headline numbers are the first thing seen (links and Back included).
     window.scrollTo({ top: 0 })
-  }, [tab])
+    // Focus lost with the old page (a tile that navigates, a link) lands on the new page, not on <body>
+    // (UX judge, round 24). Tab keys keep their own focus.
+    if (document.activeElement === document.body || !document.activeElement?.isConnected) document.getElementById('tabpanel')?.focus({ preventScroll: true })
+  }, [tab, sub, filters.persona])
   // Standard tab-list keys: arrows move between tabs, Home and End jump to the ends.
   const tabKeys = (ids: TabId[], current: TabId | null, prefix: string) => (e: KeyboardEvent) => {
     const i = current ? ids.indexOf(current) : 0
@@ -109,14 +140,17 @@ function Shell() {
           </button>
         )}
         <div id="filters" className={`filters${filtersOpen || filters.persona === 'csm' ? ' filters-open' : ''}`}>
-          {/* CS manager gets CSM, segment and region; My book gets only the Trends period (user, round 21). */}
+          {/* CS manager gets segment and region; My book gets the CSM whose book it is (2026-12-10, user) and the
+              Trends period. */}
+          {filters.persona === 'csm' && (
+            <Select
+              label="CSM"
+              value={filters.csm}
+              onChange={(csm) => setFilters({ csm })}
+              options={CSMS.map((c) => ({ value: c.name, label: c.name }))}
+            />
+          )}
           {filters.persona === 'manager' && <>
-          <Select
-            label="CSM"
-            value={filters.csm}
-            onChange={(csm) => setFilters({ csm })}
-            options={[{ value: 'All', label: 'All CSMs' }, ...CSMS.map((c) => ({ value: c.name, label: c.name }))]}
-          />
           <Select
             label="Segment"
             value={filters.segment}
@@ -125,7 +159,7 @@ function Shell() {
               { value: 'All', label: 'All segments' },
               { value: 'Enterprise', label: 'Enterprise' },
               { value: 'Mid-Market', label: 'Mid-Market' },
-              { value: 'SMB', label: 'SMB' },
+              { value: 'Commercial', label: 'Commercial' },
             ]}
           />
           <Select
@@ -173,7 +207,7 @@ function Shell() {
                 tabIndex={sub === t.id ? 0 : -1}
                 onClick={() => setTab(t.id)}
               >
-                {t.label}
+                {t.id === 'renewals' && filters.persona !== 'csm' ? 'Retention' : t.label}
               </button>
             ))}
           </nav>
@@ -199,7 +233,9 @@ function Shell() {
 
       <main id="tabpanel" role="tabpanel" tabIndex={-1} aria-labelledby={top === 'accounts' ? `sub-${sub}` : `tab-${top ?? 'overview'}`}>
         <Suspense fallback={<div className="card" aria-busy="true"><span className="sr-only">Loading…</span><div className="skeleton" style={{ width: '40%' }} /><div className="skeleton" /><div className="skeleton" style={{ width: '80%' }} /></div>}>
-          <View />
+          <PageBoundary page={`${tab}:${sub}`}>
+            <View />
+          </PageBoundary>
         </Suspense>
       </main>
 
@@ -216,6 +252,7 @@ function Shell() {
 
 export default function App() {
   useEffect(() => watchTableLabels(), [])
+  useEffect(() => preloadViews(), [])
   return (
     <StateProvider>
       <Shell />

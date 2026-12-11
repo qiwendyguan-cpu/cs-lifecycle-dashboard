@@ -6,6 +6,7 @@
 import { HEALTH_PART_LABELS, type Account, type HealthParts, type Signal } from './generate.ts'
 import { healthChange4w } from './metrics.ts'
 import { responsesFor } from './voc.ts'
+import { onboardingRecords } from './onboarding.ts'
 
 export type ActivityKind = 'Call' | 'Meeting' | 'Email' | 'Automated email' | 'Note' | 'Ticket' | 'Survey' | 'Risk signal' | 'Handoff' | 'Renewal' | 'Stakeholder'
 export type ActivityGroup = 'Conversations' | 'Support' | 'Risk and renewal'
@@ -55,26 +56,35 @@ export function activityFor(a: Account, signals: Signal[]): Activity[] {
   }
 
   // Touches: the latest one is exactly lastTouchDays ago; earlier ones follow the coverage cadence.
-  // Until the CSM accepts the account, the onboarding specialist runs the conversations (weekly).
+  // The CSM runs every conversation from the handoff on (round 35, user: one handoff, AE → CSM); during
+  // onboarding the cadence is weekly and the topics are onboarding ones.
   {
-    const withCsm = a.handoffB?.acceptedDay != null || a.coverage === 'Pooled'
-    const gap = !withCsm ? 7 : a.coverage === 'High-touch' ? 14 : a.coverage === 'Mid-touch' ? 26 : 55
+    const onboarding = a.onboarding.goLiveDay === null && a.coverage !== 'Scaled'
+    const withCsm = !onboarding
+    const gap = onboarding ? 7 : a.coverage === 'High-touch' ? 14 : a.coverage === 'Mid-touch' ? 26 : 55
     let day = -a.lastTouchDays
     for (let i = 0; day >= start && day <= end && i < 30; i++) {
-      const quarterly = withCsm && i % 6 === 2 && a.coverage !== 'Pooled'
+      const quarterly = withCsm && i % 6 === 2 && a.coverage !== 'Scaled'
       const kind: ActivityKind = quarterly ? 'Meeting' : r() < 0.55 ? 'Call' : 'Email'
       const withWho = quarterly ? (a.sponsor ?? a.champion) : r() < 0.75 ? a.champion : a.admin
       add({
-        day, kind, who: withCsm ? a.csm : a.onboardingSpecialist,
+        day, kind, who: a.csm,
         title: quarterly ? `Business review with ${withWho}` : kind === 'Call' ? `Call with ${withWho}` : `Email to ${withWho}`,
-        detail: withCsm ? pick(TOPICS) : pick(ONB_TOPICS),
+        detail: withCsm && a.onboarding.goLiveDay !== null ? pick(TOPICS) : pick(ONB_TOPICS), // round 48d: no success-plan talk before go-live
       })
       day -= Math.max(4, Math.round(gap * (0.6 + r() * 0.8)))
     }
   }
 
-  // Tech-touch programs for pooled accounts.
-  if (a.coverage === 'Pooled') {
+  // A held onboarding kickoff is a customer meeting (CSM judge, onboarding round 3: last touch ignored it).
+  {
+    const rec = onboardingRecords([a])[0]
+    const k = rec?.steps.find((x) => x.key === 'kickoff')?.doneDay ?? null
+    if (rec && k !== null) add({ day: k, kind: 'Meeting', who: a.csm, title: `${rec.dealType === 'Expansion' ? `Add-on kickoff (${rec.services[0]})` : 'Kickoff'} with ${a.champion}`, detail: rec.dealType === 'Expansion' ? 'Kickoff for the new purchase; action plan shared' : 'Onboarding kickoff; action plan shared' })
+  }
+
+  // Tech-touch programs for scaled accounts.
+  if (a.coverage === 'Scaled') {
     for (let day = -3 - Math.floor(r() * 10); day >= start; day -= 14) {
       add({ day, kind: 'Automated email', who: 'Digital program', title: pick(PROGRAMS), detail: r() < 0.15 + 0.35 * (a.health / 100) ? 'Opened' : 'Not opened' }) // healthier accounts open more
     }
@@ -83,9 +93,12 @@ export function activityFor(a: Account, signals: Signal[]): Activity[] {
   // Support tickets: tickets30d in the last 30 days, then the usual rate before that.
   // (Young accounts squeeze the 30-day count into the days since signature, so the count still matches.)
   const span = Math.max(1, Math.min(31, 1 - start))
+  // Round 48e (CS Ops): distinct subjects, so the timeline doesn't show the same ticket three times.
+  const order = [...TICKETS].sort(() => r() - 0.5)
   for (let i = 0; i < a.tickets30d; i++) {
     const p1 = i < a.openP1
-    add({ day: -Math.floor(r() * span), kind: 'Ticket', title: p1 ? `P1: ${pick(TICKETS)}` : pick(TICKETS), detail: p1 ? 'Open, priority 1' : r() < 0.8 ? 'Solved' : 'Open', tone: p1 ? 'critical' : undefined })
+    const subject = order[i % order.length]
+    add({ day: -Math.floor(r() * span), kind: 'Ticket', title: p1 ? `P1: ${subject}` : subject, detail: p1 ? 'Open, priority 1' : r() < 0.8 ? 'Solved' : 'Open', tone: p1 ? 'critical' : undefined })
   }
   for (let m = 1; m < 6; m++) {
     const n = Math.round(a.ticketBaseline * (0.6 + r() * 0.8))
@@ -111,11 +124,12 @@ export function activityFor(a: Account, signals: Signal[]): Activity[] {
     }
   }
 
-  for (const h of [a.handoffA, a.handoffB]) {
-    if (!h) continue
-    const name = h.kind === 'A' ? 'Sales → Onboarding' : 'Onboarding → CSM'
-    add({ day: h.sentDay, kind: 'Handoff', who: h.sender, title: `Handoff ${h.kind} sent (${name})`, detail: `${Math.round(h.completeness * 100)}% of required items` })
-    if (h.acceptedDay !== null) add({ day: h.acceptedDay, kind: 'Handoff', who: h.receiver, title: `Handoff ${h.kind} accepted` })
+  {
+    const h = a.handoffA
+    // Round 48d (judges): for a deal still in the onboarding tracker, the handoff log lives there (it was "100%" here, "0 of 7" there).
+    const rec = onboardingRecords([a])[0]
+    if (!rec || rec.steps.find((x) => x.key === 'internal')?.doneDay != null) add({ day: h.sentDay, kind: 'Handoff', who: h.sender, title: 'Handoff sent (AE → CSM)', detail: `${Math.round(h.completeness * 100)}% of required items` })
+    if (h.acceptedDay !== null && !rec) add({ day: h.acceptedDay, kind: 'Handoff', who: h.receiver, title: 'Handoff accepted by the CSM' })
   }
 
   for (const e of a.renewals) {

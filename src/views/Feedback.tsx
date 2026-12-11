@@ -7,6 +7,8 @@ import { fmtMoney, fmtRelDays, plural } from '../format.ts'
 import { Card, Pill, Tile, type Tone } from '../components/ui.tsx'
 import { useLocalState } from '../localState.ts'
 import { useState } from 'react'
+import { AccountTable } from '../components/AccountTable.tsx'
+import { FEEDBACK_TYPES, feedbackThemes, type FeedbackTheme, type FeedbackType } from '../data/feedbackThemes.ts'
 
 /** The default summary of how customers' versions differ: each variant with how many asked for it. */
 const autoSummary = (details: string[]) => {
@@ -19,6 +21,7 @@ const autoSummary = (details: string[]) => {
 function DiffCell({ id, auto }: { id: string; auto: string }) {
   const [notes, setNotes] = useLocalState<Record<string, string>>('request-notes', {})
   const [editing, setEditing] = useState(false)
+  const [more, setMore] = useState(false)
   const [draft, setDraft] = useState('')
   const value = notes[id] ?? auto
   if (editing)
@@ -32,8 +35,12 @@ function DiffCell({ id, auto }: { id: string; auto: string }) {
   return (
     <div>
       <button className="edit-value" title="Edit the summary" aria-label={`Edit how the asks differ: ${value}`} onClick={(e) => { e.stopPropagation(); setDraft(value); setEditing(true) }} onKeyDown={(e) => e.stopPropagation()}>
-        <span>{value}</span><span className="edit-pencil" aria-hidden="true">✎</span>
+        <span className={more ? '' : 'clamp-2'}>{value}</span><span className="edit-pencil" aria-hidden="true">✎</span>
       </button>
+      {/* Round 25 (UX judges): the full summary made a wall of text; two lines, then More. */}
+      {value.length > 90 && (
+        <button className="link-btn small" aria-expanded={more} onClick={(e) => { e.stopPropagation(); setMore((m) => !m) }} onKeyDown={(e) => e.stopPropagation()}>{more ? 'Less' : 'More'}</button>
+      )}
       {notes[id] !== undefined && (
         <div className="edit-meta small muted">Edited · <button className="link-btn" onClick={(e) => { e.stopPropagation(); setNotes((p) => { const n = { ...p }; delete n[id]; return n }) }}>Reset to the customers' words</button></div>
       )}
@@ -41,10 +48,89 @@ function DiffCell({ id, auto }: { id: string; auto: string }) {
   )
 }
 
+// Round 30 (user): what has happened inside the company with each piece of feedback. A default from the data;
+// anyone can change it, saved in this browser with who changed it and when.
+// Round 31 (usability judge): shorter labels, so the menu fits on phones. Saved values with the old labels still read.
+const INTERNAL = ['Not raised yet', 'With Product', 'Escalated to Eng', 'With Support lead', 'With Sales & Finance', 'With CS enablement', 'On roadmap', 'Shared with team', 'Closed out'] as const
+type InternalStatus = (typeof INTERNAL)[number]
+const OLD_LABEL: Record<string, InternalStatus> = { 'Raised with Product': 'With Product', 'Escalated to Product & Eng': 'Escalated to Eng', 'Raised with Support lead': 'With Support lead', 'Raised with Sales & Finance': 'With Sales & Finance', 'Shared with the team': 'Shared with team' }
+const reqStatus = (status: RoadmapStatus, blockers: number): InternalStatus =>
+  status === 'Planned next quarter' ? 'On roadmap' : status === 'Shipped (beta)' ? 'Closed out' : status === 'Not planned' ? (blockers > 0 ? 'With Product' : 'Closed out') // round 38 (judges): never "Escalated" next to Not planned
+  : blockers > 0 ? 'Escalated to Eng' : status === 'Under review' ? 'With Product' : 'Not raised yet'
+const themeStatus = (t: FeedbackTheme): InternalStatus =>
+  t.def.type === 'Product issues' ? (t.tickets > 0 ? 'Escalated to Eng' : 'With Product')
+  : t.def.type === 'Support experience' ? 'With Support lead'
+  : t.def.type === 'Pricing & value' ? (t.def.id === 'price' ? 'With Sales & Finance' : 'Not raised yet')
+  : t.def.type === 'Adoption & onboarding' ? 'With CS enablement'
+  : 'Shared with team'
+
+function StatusCell({ id, auto }: { id: string; auto: InternalStatus }) {
+  const { filters } = useAppState()
+  const [saved, setSaved] = useLocalState<Record<string, { status: InternalStatus; by: string; at: number }>>('feedback-status', {})
+  const cur = saved[id]
+  const value: InternalStatus = cur ? (OLD_LABEL[cur.status] ?? cur.status) : auto
+  // Round 37 (usability and Head of CS judges): a 9-option select on every row was noise and a long tab sequence.
+  // The status reads as one pill; clicking it opens the choice.
+  const [editing, setEditing] = useState(false)
+  if (!editing)
+    return (
+      <div onClick={(e) => e.stopPropagation()} onKeyDown={(e) => e.stopPropagation()} className="status-cell">
+        <button type="button" className="link-btn status-pill-btn" onClick={() => setEditing(true)} aria-label={`Internal status: ${value}. Change`} title="Change the internal status">
+          <Pill tone={value === 'Not raised yet' ? 'warning' : 'neutral'} dot={false}>{value}</Pill>
+        </button>
+        {cur && <div className="acct-sub">{cur.by} · {new Date(cur.at).toLocaleDateString('en-US', { month: 'short', day: 'numeric' })}</div>}
+      </div>
+    )
+  return (
+    <div onClick={(e) => e.stopPropagation()} onKeyDown={(e) => e.stopPropagation()} className="status-cell">
+      <select
+        autoFocus
+        onBlur={() => setEditing(false)}
+        className={`select select-sm status-select${value === 'Not raised yet' ? ' tone-warning' : ''}`}
+        aria-label="Internal status"
+        value={value}
+        onChange={(e) => {
+          const v = e.target.value as InternalStatus
+          setSaved((p) => { const n = { ...p }; if (v === auto) delete n[id]; else n[id] = { status: v, by: filters.persona === 'csm' && filters.csm !== 'All' ? filters.csm : 'CS manager', at: Date.now() }; return n })
+          setEditing(false)
+        }}
+      >
+        {INTERNAL.map((o) => <option key={o} value={o}>{o}</option>)}
+      </select>
+      {cur && <div className="acct-sub">{cur.by} · {new Date(cur.at).toLocaleDateString('en-US', { month: 'short', day: 'numeric' })}</div>}
+    </div>
+  )
+}
+
+/** Round 31 (Head of CS judge): feature requests called a renewal blocker, on accounts renewing (or with a notice
+ *  deadline) in the next 120 days. Above the grouped table, because these decide revenue soonest. */
+function RenewalBlockers() {
+  const { accounts } = useAppState()
+  const board = requestBoard(accounts)
+  const asks = board.flatMap((g) => g.asks.map((x) => ({ ...x, title: g.def.title, status: g.def.status }))).filter((x) => x.blocker && M.renewalToWork(x.account))
+  const accts = [...new Map(asks.map((x) => [x.account.id, x.account])).values()]
+  if (!accts.length) return null
+  return (
+    <Card title="Renewal blockers renewing soon" sub={`${plural(accts.length, 'account')} (${fmtMoney(M.totalArr(accts))}) renewing, or with a notice deadline, in the next 120 days, with a feature request they call a renewal blocker, largest first.`}>
+      <AccountTable
+        accounts={accts}
+        limit={5}
+        defaultSort="arr" // round 32 (Head of CS judge): largest first
+        compact
+        noteLabel="Blocking request · roadmap"
+        note={(a) => asks.filter((x) => x.account.id === a.id).map((x) => `${x.title} · ${x.status === 'Shipped (beta)' ? 'shipped in beta: tell the customer' : x.status.toLowerCase()}`).join('; ')}
+      />
+    </Card>
+  )
+}
+
+// Round 40 (usability judge): type is a category, not a severity, so the pills are neutral (red means at risk).
+const TYPE_TONE: Record<'Feature request' | FeedbackType, Tone> = { 'Feature request': 'neutral', 'Product issues': 'neutral', 'Support experience': 'neutral', 'Adoption & onboarding': 'neutral', 'Pricing & value': 'neutral', Praise: 'neutral' }
 const STATUS_TONE: Record<RoadmapStatus, Tone> = { 'Shipped (beta)': 'good', 'Planned next quarter': 'accent', 'Under review': 'warning', 'Not planned': 'neutral' }
 
 export function FeedbackView() {
-  const { accounts, openView, openAccount, openList } = useAppState()
+  const { accounts, openView, openAccount, openList, filters } = useAppState()
+  const [type, setType] = useState<'All' | 'Feature requests' | FeedbackType>('All')
   const board = requestBoard(accounts)
   const asks = board.flatMap((g) => g.asks)
   const blockers = asks.filter((x) => x.blocker)
@@ -73,35 +159,85 @@ export function FeedbackView() {
         </div>
       ),
     })
+  const themes = feedbackThemes(accounts)
+  const openTheme = (t: FeedbackTheme) =>
+    openList({
+      title: t.def.title,
+      subtitle: `${t.def.type} · ${plural(t.accounts.length, 'customer')} · ${fmtMoney(t.arr)} ARR · ${t.nps} NPS comments, ${t.tickets} tickets`,
+      accounts: t.accounts,
+      note: (a) => t.items.filter((x) => x.account.id === a.id).map((x) => x.text).join(' · '),
+    })
+  type Row = { id: string; title: string; sub?: string; type: 'Feature request' | FeedbackType; customers: number; arr: number; source: string; quote: string; status: InternalStatus; open: () => void }
+  const rows: Row[] = [
+    ...(type === 'All' ? board.map((g): Row => ({ id: `req:${g.def.id}`, title: g.def.title, sub: `${g.def.area} · ${g.def.status}${g.blockers ? ` · ${plural(g.blockers, 'renewal blocker')}` : ''}`, type: 'Feature request', customers: g.accounts, arr: g.arr, source: `${plural(g.asks.length, 'request')}`, quote: g.asks[0] ? `"${g.asks[0].detail}"` : '', status: reqStatus(g.def.status, g.blockers), open: () => open(g) })) : []),
+    ...themes.filter((t) => type === 'All' || t.def.type === type).map((t): Row => ({ id: t.def.id, title: t.def.title, type: t.def.type, customers: t.accounts.length, arr: t.arr, source: [t.nps ? `${t.nps} NPS` : '', t.tickets ? `${plural(t.tickets, 'ticket')}` : ''].filter(Boolean).join(' · '), quote: t.example, status: themeStatus(t), open: () => openTheme(t) })),
+  ].sort((x, y) => Number(x.type === 'Praise') - Number(y.type === 'Praise') || y.arr - x.arr) // praise last
+
   return (
     <div className="stack">
       <div className="tiles">
-        <Tile label="Requests logged" value={asks.length} foot={`${board.length} distinct requests, from ${plural(new Set(asks.map((x) => x.account.id)).size, 'customer')}`} onClick={() => { const accts = [...new Map(asks.map((x) => [x.account.id, x.account])).values()]; openList({ title: 'Customers with a feature request', subtitle: 'Largest first; the requests each one logged', accounts: accts, note: (a) => [...new Set(asks.filter((x) => x.account === a).map((x) => board.find((g) => g.def.id === x.requestId)!.def.title))].join(', ') }) }} />
-        <Tile label="ARR asking for the top request" value={board[0] ? fmtMoney(board[0].arr) : '—'} foot={board[0] ? `${board[0].def.title} · ${plural(board[0].accounts, 'customer')}` : ''} onClick={board[0] ? () => open(board[0]) : undefined} />
-        <Tile label="Customers with a renewal blocker" value={blockerAccts.length} foot={`${fmtMoney(M.totalArr(blockerAccts))} ARR · ${plural(blockers.length, 'request')} called a blocker (some customers name more than one)`} onClick={() => openList({ title: 'Requests called a renewal blocker', accounts: blockerAccts, note: (a) => blockers.filter((x) => x.account === a).map((x) => board.find((g) => g.def.id === x.requestId)!.def.title).join(', ') })} />
+        <Tile label="Feature requests logged" value={asks.length} foot={`${board.length} distinct requests, from ${plural(new Set(asks.map((x) => x.account.id)).size, 'customer')}`} onClick={() => { const accts = [...new Map(asks.map((x) => [x.account.id, x.account])).values()]; openList({ title: 'Customers with a feature request', subtitle: 'Largest first; the requests each one logged', accounts: accts, note: (a) => [...new Set(asks.filter((x) => x.account === a).map((x) => board.find((g) => g.def.id === x.requestId)!.def.title))].join(', ') }) }} />
+        <Tile label="Top feature request, by ARR" value={board[0] ? fmtMoney(board[0].arr) : '—'} foot={board[0] ? `${board[0].def.title} · ${plural(board[0].accounts, 'customer')}` : ''} onClick={board[0] ? () => open(board[0]) : undefined} />
+        <Tile label="Customers with a renewal blocker" value={blockerAccts.length} foot={`${fmtMoney(M.totalArr(blockerAccts))} ARR · ${plural(blockers.length, 'blocker request')}`} onClick={() => openList({ title: 'Requests called a renewal blocker', accounts: blockerAccts, note: (a) => blockers.filter((x) => x.account === a).map((x) => board.find((g) => g.def.id === x.requestId)!.def.title).join(', ') })} />
       </div>
+      {/* 2026-12-10 (user): manager view leaves out Renewal blockers renewing soon. */}
+      {filters.persona === 'csm' && <RenewalBlockers />}
+      {/* Round 29 (user): all feedback, not only feature requests. One card, one row of type chips; Feature requests
+          keeps its own columns (roadmap, blockers, how the asks differ), the other types group NPS comments and tickets. */}
       <Card
-        title="Feature requests, grouped"
-        sub="Each request once, with every customer who asked for it, sorted by the ARR behind it. The last column lists each version of the ask with how many customers asked for it; click ✎ to rewrite it as a summary for Product. Click a row for each customer's own words."
+        title="Customer feedback, grouped"
+        sub={type === 'Feature requests'
+          ? 'Each request once, with every customer who asked for it, sorted by the ARR behind it. Click ✎ to rewrite how the asks differ as a summary for Product.'
+          : `Feature requests, plus NPS comments (last two quarters) and open or priority-1 support tickets (last 90 days) grouped by theme. Sorted by the ARR behind each. Click a row for every customer and what they said.`}
       >
-        <div className="table-wrap">
-          <table className="data">
-            <thead><tr><th>Request</th><th>Roadmap</th><th className="right">Customers</th><th className="right">ARR</th><th>How the asks differ</th></tr></thead>
-            <tbody>
-              {board.map((g) => {
-                return (
-                  <tr key={g.def.id} className="clickable" tabIndex={0} onClick={() => open(g)} onKeyDown={(e) => (e.key === 'Enter' || e.key === ' ') && (e.preventDefault(), open(g))}>
-                    <td><div className="acct-name">{g.def.title}</div><div className="acct-sub">{g.def.area}{g.renewing ? ` · ${g.renewing} renewing in 120 days` : ''}</div></td>
-                    <td><Pill tone={STATUS_TONE[g.def.status]}>{g.def.status}</Pill></td>
-                    <td className="right num">{g.accounts}{g.blockers ? <div className="small danger-text">{g.blockers} blocker{g.blockers > 1 ? 's' : ''}</div> : null}</td>
-                    <td className="right num">{fmtMoney(g.arr)}</td>
-                    <td className="small"><DiffCell id={g.def.id} auto={autoSummary(g.asks.map((x) => x.detail))} /></td>
-                  </tr>
-                )
-              })}
-            </tbody>
-          </table>
+        <div role="group" aria-label="Filter by feedback type" style={{ display: 'flex', flexWrap: 'wrap', gap: 8, marginBottom: 12 }}>
+          {(['All', 'Feature requests', ...FEEDBACK_TYPES] as const).map((t) => (
+            <button key={t} type="button" className="chip" aria-pressed={type === t} onClick={() => setType(t)}>
+              {t} · {t === 'All' ? board.length + themes.length : t === 'Feature requests' ? board.length : themes.filter((x) => x.def.type === t).length}
+            </button>
+          ))}
         </div>
+        {type === 'Feature requests' ? (
+          <div className="table-wrap">
+            <table className="data">
+              <thead><tr><th className="first-col">Request</th><th>Roadmap</th><th className="right">Customers</th><th className="right">Blockers</th><th className="right">ARR</th><th className="diff-col">How the asks differ</th><th>Internal status</th></tr></thead>
+              <tbody>
+                {board.map((g) => {
+                  return (
+                    <tr key={g.def.id} className="clickable" tabIndex={0} onClick={() => open(g)} onKeyDown={(e) => (e.key === 'Enter' || e.key === ' ') && (e.preventDefault(), open(g))}>
+                      <td><div className="acct-name">{g.def.title}</div><div className="acct-sub">{g.def.area}{g.renewing ? ` · ${g.renewing} renewing in 120 days` : ''}</div></td>
+                      <td><Pill tone={STATUS_TONE[g.def.status]}>{g.def.status}</Pill></td>
+                      {/* Round 28 (UX judges): blockers had been stacked in red under the customer count; own column now. */}
+                      <td className="right num">{g.accounts}</td>
+                      <td className={`right num${g.blockers ? ' danger-text' : ' muted'}`}>{g.blockers || '—'}</td>
+                      <td className="right num">{fmtMoney(g.arr)}</td>
+                      <td className="small cell-wide"><DiffCell id={g.def.id} auto={autoSummary(g.asks.map((x) => x.detail))} /></td>
+                      <td><StatusCell id={`req:${g.def.id}`} auto={reqStatus(g.def.status, g.blockers)} /></td>
+                    </tr>
+                  )
+                })}
+              </tbody>
+            </table>
+          </div>
+        ) : (
+          <div className="table-wrap">
+            <table className="data">
+              <thead><tr><th className="first-col">Feedback</th><th>Type</th><th className="right">Customers</th><th className="right">ARR</th><th className="diff-col">What they say</th><th>Internal status</th></tr></thead>
+              <tbody>
+                {rows.map((r) => (
+                  <tr key={r.id} className="clickable" tabIndex={0} onClick={r.open} onKeyDown={(e) => (e.key === 'Enter' || e.key === ' ') && (e.preventDefault(), r.open())}>
+                    <td><div className="acct-name">{r.title}</div>{r.sub && <div className="acct-sub">{r.sub}</div>}</td>
+                    <td><Pill tone={TYPE_TONE[r.type]} dot={false}>{r.type}</Pill></td>
+                    <td className="right num">{r.customers}</td>
+                    <td className="right num">{fmtMoney(r.arr)}</td>
+                    <td className="small"><span className="clamp-2">{r.quote}</span></td>
+                    <td><StatusCell id={r.id} auto={r.status} /></td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        )}
       </Card>
     </div>
   )

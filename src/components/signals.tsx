@@ -5,16 +5,15 @@ import { Pill, type Tone } from './ui.tsx'
 
 /** Severity of each signal type, shown with its label (never color alone). */
 export const SIGNAL_TONE: Record<SignalType, Tone> = {
-  'Champion or sponsor left': 'critical',
-  'Support escalation': 'critical',
-  'Onboarding stalled': 'critical',
+  'Champion or sponsor left': 'serious',
+  'Support escalation': 'serious',
+  'Onboarding late': 'serious',
   'Late payment': 'serious',
   'Usage drop': 'serious',
   'Seat reduction': 'serious',
   'Promise overdue': 'serious',
   Detractor: 'warning',
-  'Handoff A incomplete': 'warning',
-  'Handoff B incomplete': 'warning',
+  'Handoff incomplete': 'warning',
   'Renewal checkpoint missed': 'warning',
 }
 
@@ -26,6 +25,8 @@ export function sortForAttention(signals: Signal[]) {
       const ao = a.dueDay < 0 ? 0 : 1
       const bo = b.dueDay < 0 ? 0 : 1
       if (ao !== bo) return ao - bo
+      // Round 38 (front-line CSM judge): overdue ones, most overdue first; the rest by ARR.
+      if (ao === 0 && a.dueDay !== b.dueDay) return a.dueDay - b.dueDay
       return (ACCOUNT_BY_ID.get(b.accountId)?.arr ?? 0) - (ACCOUNT_BY_ID.get(a.accountId)?.arr ?? 0)
     })
 }

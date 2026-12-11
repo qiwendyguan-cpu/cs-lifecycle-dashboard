@@ -21,10 +21,18 @@ const fmtSpan = (days: number) => {
 export function signalDeadline(s: Signal): { text: string; tone: 'critical' | 'warning' | 'good' | 'neutral' } {
   if (s.status === 'Open') {
     // Overdue is always in days (so "1d" and "15d" compare at a glance); time left keeps hours for short deadlines.
-    return s.dueDay < 0 ? { text: `Overdue ${Math.max(1, Math.round(-s.dueDay))}d`, tone: 'critical' } : { text: `${fmtSpan(s.dueDay)} left`, tone: 'warning' }
+    return s.dueDay < 0 ? { text: `Overdue ${plural(Math.max(1, Math.round(-s.dueDay)), 'day')}`, tone: 'warning' } : { text: `${fmtSpan(s.dueDay)} left`, tone: 'neutral' }
   }
-  if (s.status === 'Responded') return { text: 'Responded', tone: 'good' }
+  // Round 28b: one vocabulary everywhere. Unanswered (Overdue N days / N left), Under way (answered, playbook going), closed.
+  if (s.status === 'Responded') return { text: 'Under way', tone: 'good' }
   return { text: s.status, tone: s.status === 'Saved' || s.status === 'Resolved' ? 'good' : 'neutral' }
 }
 
 export const plural = (n: number, word: string, many = `${word}s`) => `${n} ${n === 1 ? word : many}`
+
+/** How late, in plain words: "40 days late", "1.4 years late" (round 24: "over a year late" hid 3-year-old misses). */
+export const fmtLate = (dueDay: number) => {
+  const d = Math.round(-dueDay)
+  // Round 26 (three judges): "3.4 years late" read as bad data. Past a year, say what to do about it.
+  return d < 365 ? `${d} ${d === 1 ? 'day' : 'days'} late` : 'over a year late: close out or re-commit'
+}

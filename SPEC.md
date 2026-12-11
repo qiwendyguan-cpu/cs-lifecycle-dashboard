@@ -8,7 +8,7 @@ Status: **approved 4 Dec 2026**. Any change after sign-off is made here first, t
 
 At a startup with 5–10 CSMs, the team usually finds out too late which customers are slipping.
 
-- One gap is the handoffs. There are two: Sales → Onboarding at contract signature, and Onboarding → CSM at go-live. Both are manual and spread across tools, so goals, promises, stakeholders and risks get lost along the way.
+- One gap is the handoff. There is one, AE → CSM at contract signature; the CSM then runs onboarding and the rest of the post-sale journey. It is manual and spread across tools, so goals, promises, stakeholders and risks get lost along the way.
 - Customer data is split across the CRM, product usage, support tickets and billing.
 - CSMs spend much of their week on admin and meeting prep instead of protecting accounts.
 - Leadership can't tell which accounts are at risk, why, or whether anyone is acting on it.
@@ -34,7 +34,7 @@ All data is synthetic, and the page says so.
 | Segments | Enterprise (≥$100K ARR, ~30 accounts, avg ~$200K) · Mid-Market ($25–100K, ~90 accounts, avg ~$60K) · SMB (<$25K, ~130 accounts, avg ~$15K) |
 | Contract terms | SMB / Mid-Market 12 months; Enterprise 12, 24 or 36 months |
 | CS team | Head of CS (Leadership persona) · 1 CS Manager · **7 CSMs**: 3 Enterprise high-touch (~10 accounts each), 3 Mid-Market (~30 each), 1 pooled CSM for SMB (~130 accounts, mostly automated outreach) |
-| Handoff senders | 3 Account Executives (Handoff A), 2 Onboarding Specialists (Handoff B) |
+| Handoff senders | 3 Account Executives (the one handoff, AE → CSM). No separate onboarding team: the CSM runs onboarding. |
 | Data sources (generic labels) | CRM, product analytics, help desk, billing, call recorder |
 | "As of" date | **Rolling**: first day of the current month. The numbers stay the same and the dates shift, so the site never looks stale. |
 
@@ -43,23 +43,23 @@ Sanity check against the research report: about $2M ARR per CSM; book sizes near
 ## 4. Customer journey and stage definitions
 
 ```
-Contract signed ─▶ [HANDOFF A: Sales → Onboarding] ─▶ Onboarding ─▶ Go-live
-   ─▶ [HANDOFF B: Onboarding → CSM] ─▶ Adopting ─▶ Mature ─▶ Renewal window ─▶ Renewed / Expanded / Churned
+Contract signed ─▶ [HANDOFF: AE → CSM] ─▶ Onboarding (run by the CSM) ─▶ Go-live
+   ─▶ Adopting ─▶ Mature ─▶ Renewal window ─▶ Renewed / Expanded / Churned
 ```
 
 | Stage | Starts | Ends |
 |---|---|---|
-| Contract signed | Deal closed-won | Handoff A accepted by the Onboarding Specialist |
-| Onboarding | Handoff A accepted | Go-live (first value: first workflow running in production) |
-| Adopting | Handoff B accepted | 6 months after go-live |
+| Contract signed | Deal closed-won | Handoff accepted by the CSM |
+| Onboarding | Handoff accepted | Go-live (first value: first workflow running in production) |
+| Adopting | Go-live | 6 months after go-live |
 | Mature | 6 months after go-live | 120 days before renewal |
 | Renewal window | 120 days before renewal | Renewal closed (renewed, expanded, downsold or churned) |
 
 ## 5. Handoff records
 
-Each handoff is a record with these items, a sender, a receiver, a sent time and an accepted time.
+The handoff is a record with these items, a sender, a receiver, a sent time and an accepted time.
 
-**Handoff A: Sales → Onboarding** (sender: AE; receiver: Onboarding Specialist)
+**Handoff: AE → CSM** (sender: AE; receiver: CSM). There is only one handoff; the post-sale journey, onboarding included, belongs to the CSM.
 
 | Item | Required |
 |---|---|
@@ -72,26 +72,12 @@ Each handoff is a record with these items, a sender, a receiver, a sent time and
 | Competitors evaluated | No |
 | Contract details (seats, term, renewal terms) | Auto-filled from the CRM |
 
-**Handoff B: Onboarding → CSM** (sender: Onboarding Specialist; receiver: CSM)
-
-| Item | Required |
-|---|---|
-| Success plan started | Yes |
-| Use cases live | Yes |
-| Integrations live vs. planned | Yes |
-| Training completed (admins, end users) | Yes |
-| Open issues and tickets | Yes |
-| Status of each Handoff A promise (delivered / pending / at risk) | Yes |
-| Adoption baseline (active seats at go-live) | Auto-filled from product analytics |
-| Updated stakeholder map | Yes |
-
 **Response deadlines**
-- Handoff A: complete within 2 business days of close-won; accepted within 2 business days; kickoff within 10 days of close.
-- Handoff B: complete within 5 business days of go-live; accepted within 2 business days.
+- Handoff: complete within 2 business days of close-won; accepted by the CSM within 2 business days; kickoff within 10 days of close.
 
 **Handoff completeness** = required items completed ÷ required items, measured when the handoff is accepted.
 
-**Promise tracking:** every promise recorded in Handoff A follows the account until it's marked delivered. An overdue promise lowers the health score and raises a risk signal.
+**Promise tracking:** every promise recorded in the handoff follows the account until it's marked delivered. An overdue promise lowers the health score and raises a risk signal.
 
 ## 6. Metric dictionary
 
@@ -108,7 +94,7 @@ Each handoff is a record with these items, a sender, a receiver, a sent time and
 | Time to value (TTV) | Days from close-won to go-live. The median is shown. | Overview, Handoff |
 | On-time go-live | % of go-lives on or before the planned date | Handoff |
 | Outcome by handoff quality | For complete vs. incomplete handoffs: median TTV, % of accounts in Poor health 90 days after go-live, and churn rate at first renewal (contracts are annual, so churn can only happen at renewal) | Handoff |
-| Overdue promises | Count and ARR of accounts with a Handoff A promise past its due date | Handoff, Health |
+| Overdue promises | Count and ARR of accounts with a handoff promise past its due date | Handoff, Health |
 | License utilization | Active seats in the last 30 days ÷ licensed seats | Adoption |
 | Feature breadth | Key features used, out of 8 | Adoption |
 | Health score | See §7 | Health and throughout |
@@ -130,7 +116,7 @@ The score is transparent: the parts are always shown, not only the total.
 | Support | 15% | Open P1/P2 tickets, ticket volume vs. baseline |
 | Commercial | 15% | Late payments, seat-reduction requests, discount dependency |
 | Sentiment | 10% | NPS / CSAT, call-recorder risk mentions |
-| Promises kept | 10% | Handoff A promises delivered on time |
+| Promises kept | 10% | handoff promises delivered on time |
 
 - Score bands: **Healthy ≥70 · Watch 50–69 · Poor <50**. "At risk" means only the ARR-at-risk flag (Poor health or a risky renewal forecast); onboarding projects behind plan are "Slipping".
 - Accounts with a missing data source are flagged "partial data" instead of being silently scored.
@@ -140,10 +126,9 @@ The score is transparent: the parts are always shown, not only the total.
 
 | Signal | Trigger | Owner | Deadline | Action |
 |---|---|---|---|---|
-| Handoff A incomplete | Required items missing 2 business days after close | **AE** | 48h | Complete handoff |
-| Handoff B incomplete | Required items missing 5 business days after go-live | **Onboarding Specialist** | 48h | Complete handoff |
-| Onboarding stalled | No integration live by day 14 of onboarding (SMB, Mid-Market) or day 30 (Enterprise), or any milestone 14+ days late | Onboarding Specialist | 48h | Unblock implementation |
-| Promise overdue | A Handoff A promise is past its due date | CSM + AE | 5 days | Commitment review |
+| Handoff incomplete | Required items missing 2 business days after close | **AE** | 48h | Complete handoff |
+| Onboarding stalled | No integration live by day 14 of onboarding (SMB, Mid-Market) or day 30 (Enterprise), or any milestone 14+ days late | CSM | 48h | Unblock implementation |
+| Promise overdue | A handoff promise is past its due date | CSM + AE | 5 days | Commitment review |
 | Usage drop | Active seats down >25% over 4 weeks | CSM | 48h | Adoption recovery |
 | Champion or sponsor left | Contact changed jobs, emails bouncing, or key user deactivated | CSM | 24h | Multi-thread to exec |
 | Seat reduction | Downgrade request, or utilization <40% | CSM | 48h | Value review |
@@ -181,7 +166,7 @@ Global row: persona switcher · Segment · Region · CSM · Period. Every number
 | Tab | Contents |
 |---|---|
 | **Overview** | 6 tiles (NRR, GRR, ARR at risk, median TTV, expansion pipeline, complete handoffs) · journey funnel with handoff gates and stuck counts · Needs attention (from risk signals, overdue first) · health distribution over time |
-| **Handoff and onboarding** | Completeness by item for A and B · time to accept and time to kickoff · outcomes for complete vs. incomplete handoffs · completeness by sender · overdue promises · live onboarding projects with milestones and stall flags |
+| **Handoff and onboarding** | Completeness by item for the handoff (AE → CSM) · time to accept and time to kickoff · outcomes for complete vs. incomplete handoffs · completeness by sender · overdue promises · live onboarding projects with milestones and stall flags |
 | **Adoption** | License-utilization distribution · feature-breadth adoption · lowest-adoption accounts |
 | **Health** | Distribution over time · weekly movers · parts of the score · back-test of signals |
 | **Risk signals** | Signal feed (signal, account, ARR, owner, deadline, action, status) · % answered on time · save rate by action · ARR covered |

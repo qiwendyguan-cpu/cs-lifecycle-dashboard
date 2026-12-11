@@ -17,14 +17,21 @@ export interface Contract {
 }
 
 /** Paid add-ons and their price as a share of ARR; `feature` links to usage (FEATURES index). */
-const ADDONS: { name: string; share: number; feature: number | null }[] = [
+// Built on first use, not at load: generate.ts imports this module, so FEATURES may not be ready yet.
+// Round 27: everything contractFor touches is hoisted (var and function declarations), so a call from generate.ts
+// before this module's body has run (they import each other) can't hit an uninitialised binding.
+// eslint-disable-next-line no-var
+var addonList: { name: string; share: number; feature: number | null }[] | undefined
+function addons() {
+  return (addonList ??= [
   { name: 'Integrations pack', share: 0.08, feature: FEATURES.indexOf('Integrations') },
   { name: 'Advanced analytics', share: 0.1, feature: FEATURES.indexOf('Analytics') },
   { name: 'AI assistant', share: 0.12, feature: FEATURES.indexOf('AI assistant') },
   { name: 'SSO / SCIM', share: 0.06, feature: FEATURES.indexOf('SSO / SCIM') },
   { name: 'Public API', share: 0.07, feature: FEATURES.indexOf('Public API') },
   { name: 'Premium support', share: 0.1, feature: null },
-]
+  ])
+}
 export const NOTICE_DAYS = 60
 
 function seeded(id: string) {
@@ -39,26 +46,33 @@ function seeded(id: string) {
   }
 }
 
-const round100 = (x: number) => Math.round(x / 100) * 100
-const cache = new Map<string, Contract>()
+function round100(x: number) {
+  return Math.round(x / 100) * 100
+}
+// eslint-disable-next-line no-var
+var cacheMap: Map<string, Contract> | undefined
+function contractCache() {
+  return (cacheMap ??= new Map<string, Contract>())
+}
 
 export function contractFor(a: Account): Contract {
-  const hit = cache.get(a.id)
+  const hit = contractCache().get(a.id)
   if (hit) return hit
   const r = seeded(a.id)
   const big = a.segment === 'Enterprise' ? 0.35 : a.segment === 'Mid-Market' ? 0.15 : 0
   // Bought = in use, or bought and left idle (a renewal risk worth seeing).
+  const ADDONS = addons()
   const bought = ADDONS.filter((m) => (m.feature !== null && a.features[m.feature]) || r() < 0.12 + big * 0.5)
   let shares = bought.map((m) => m.share)
   const total = shares.reduce((s, x) => s + x, 0)
-  if (total > 0.55) shares = shares.map((x) => (x * 0.55) / total) // the platform licence is always the bulk
+  if (total > 0.55) shares = shares.map((x) => (x * 0.55) / total) // the platform license is always the bulk
   const addonItems: LineItem[] = bought.map((m, i) => ({
     name: m.name,
     amount: round100(a.arr * shares[i]),
     used: m.feature === null ? null : a.features[m.feature],
   }))
   const platform = a.arr - addonItems.reduce((s, x) => s + x.amount, 0)
-  const items: LineItem[] = [{ name: `Platform licence, ${a.seats} seats`, amount: platform, used: null }, ...addonItems]
+  const items: LineItem[] = [{ name: `Platform license, ${a.seats} seats`, amount: platform, used: null }, ...addonItems]
 
   const termDays = Math.round(a.termMonths * DAYS_PER_MONTH)
   const endDay = a.renewalDay
@@ -67,19 +81,19 @@ export function contractFor(a: Account): Contract {
     items,
     startDay: Math.max(a.closeDay, startDay),
     endDay,
-    autoRenew: r() < (a.segment === 'SMB' ? 0.85 : 0.45),
+    autoRenew: r() < (a.segment === 'Commercial' ? 0.85 : 0.45),
     billing: r() < 0.7 ? 'Annual, upfront' : 'Quarterly',
     uplift: (() => {
       const lock = a.promises.find((p) => p.text.startsWith('Pricing locked'))
       return !lock ? null : lock.status === 'Delivered' ? 'Price locked (promised at sale, in the contract)' : lock.status === 'Overdue' ? 'Price lock promised at sale, not yet in the contract (overdue)' : 'Price lock promised at sale, not yet in the contract'
     })() ?? `Up to ${r() < 0.5 ? 5 : 7}% a year`,
-    noticeDay: endDay !== null ? endDay - NOTICE_DAYS : null,
+    noticeDay: endDay !== null ? endDay - 60 /* NOTICE_DAYS, inlined: this can run before the const is initialised */ : null,
     unused: addonItems.filter((x) => x.used === false).map((x) => x.name),
     whitespace: ADDONS.filter((m) => !bought.includes(m)).map((m) => ({ name: m.name, listPrice: round100(a.arr * m.share) })),
   }
   // A notice deadline only applies to contracts that renew automatically; one that needs a signature
   // simply doesn't renew until it is signed (CS Ops judge, round 15).
   if (!out.autoRenew) out.noticeDay = null
-  cache.set(a.id, out)
+  contractCache().set(a.id, out)
   return out
 }

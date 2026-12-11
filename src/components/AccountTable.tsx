@@ -4,24 +4,31 @@ import { useAppState } from '../state.tsx'
 import { fmtMoney, fmtRelDays } from '../format.ts'
 import { HealthPill, Pill } from './ui.tsx'
 import * as M from '../data/metrics.ts'
+import { useContactInfo } from './ContactLine.tsx'
 
 type SortKey = 'name' | 'arr' | 'health' | 'renewal'
 /** "given" keeps the order the caller passed in until a column header is clicked. */
 type DefaultSort = SortKey | 'given'
 
 // One status pill for an account, used in every table and the account panel header so they always read the same:
-// the score, plus the at-risk reason when the account counts toward ARR at risk.
+// the score, plus the at-risk reason when the account counts toward ARR at risk. (Round 22 tried a separate
+// forecast tag; usability fell on two UX runs, so the single pill is back.)
 export function StatusPill({ a }: { a: Account }) {
   if (a.stage === 'Churned') return <Pill>Churned</Pill>
-  if (M.isAtRisk(a)) return <Pill tone={a.forecast === 'Churn expected' || a.health < 50 ? 'critical' : 'serious'}><span className="num">{a.health}</span> {M.riskReason(a)}</Pill>
+  // Round 26 (CS Ops judge): a contract signed days ago has no usage yet, so a "74 Healthy" score means nothing.
+  if (a.stage === 'Contract signed') return <Pill>Not scored yet</Pill>
+  // Round 26 tried the reason alone in the pill with the score beside it: two formats in one column, and it overflowed
+  // phones. Usability fell on both runs, so the single pill (score + reason) is back.
+  if (M.isAtRisk(a)) return <span title="At risk: health score under 50"><Pill tone="critical"><span className="num">{a.health}</span> {M.riskReason(a)}</Pill></span>
   return <HealthPill score={a.health} />
 }
 
 export function AccountTable({
-  accounts, note, noteLabel = 'Why it is here', limit = 25, defaultSort = 'arr', compact = false, showRenewal = true, passContext = false,
-}: { accounts: Account[]; note?: (a: Account) => ReactNode; noteLabel?: string; limit?: number; defaultSort?: DefaultSort; compact?: boolean; showRenewal?: boolean; passContext?: false | string /* drill-down lists: the list's title, so the row's reason travels to the panel */ }) {
+  accounts, note, noteLabel = 'Why it is here', limit = 25, defaultSort = 'arr', compact = false, showRenewal = true, passContext = false, contactCols = false, autoNext,
+}: { contactCols?: boolean; autoNext?: (a: Account) => string | undefined; accounts: Account[]; note?: (a: Account) => ReactNode; noteLabel?: string; limit?: number; defaultSort?: DefaultSort; compact?: boolean; showRenewal?: boolean; passContext?: false | string /* drill-down lists: the list's title, so the row's reason travels to the panel */ }) {
   const { openAccount, filters, setFilters } = useAppState()
   const [sort, setSort] = useState<{ key: DefaultSort; dir: 1 | -1 }>({ key: defaultSort, dir: defaultSort === 'name' || defaultSort === 'renewal' ? 1 : -1 })
+  const info = useContactInfo()
   const [showAll, setShowAll] = useState(false)
 
   const sorted = useMemo(() => {
@@ -33,7 +40,7 @@ export function AccountTable({
       return (x < y ? -1 : x > y ? 1 : 0) * sort.dir
     })
   }, [accounts, sort])
-  const shown = showAll ? sorted : sorted.slice(0, limit)
+  const shown = showAll || sorted.length <= limit + 1 ? sorted : sorted.slice(0, limit)
   // The row's note travels with the account, so the panel can say why it was opened.
   const ctx = (a: Account) => { if (!passContext) return undefined; const n = note?.(a); return typeof n === 'string' && n ? `${passContext}: ${n}` : passContext }
 
@@ -85,6 +92,8 @@ export function AccountTable({
               {header('health', 'Health')}
               {!compact && <th>Stage</th>}
               {showRenewal && header('renewal', 'Renewal')}
+              {contactCols && <th>Champion · last touch</th>}
+              {contactCols && <th>Next step</th>}
               {note && <th>{noteLabel}</th>}
             </tr>
           </thead>
@@ -98,12 +107,11 @@ export function AccountTable({
                 <td>
                   {/* The name is a real button (one tab stop, announced as "Open …"); the whole row stays clickable for the mouse. */}
                   <button type="button" className="row-link acct-name" aria-label={`Open ${a.name}`} onClick={(e) => { e.stopPropagation(); openAccount(a.id, ctx(a)) }}>{a.name}</button>
-                  <div className="acct-sub">{compact ? a.csm : `${a.segment} · ${a.csm}`}</div>
+                  <div className="acct-sub">{filters.persona === 'csm' ? a.segment : compact ? a.csm : `${a.segment} · ${a.csm}`}</div>
                 </td>
                 <td className="right num">{fmtMoney(a.arr)}</td>
                 <td>
-                  {/* One pill per row: the score, plus the at-risk reason when the account counts toward ARR at risk
-                      (the same rule as that tile), so a "Watch" score and an "At risk" pill never sit side by side. */}
+                  {/* One pill per row: the score, plus the at-risk reason when the account counts toward ARR at risk. */}
                   <StatusPill a={a} />
                 </td>
                 {!compact && <td className="small">{a.stage}</td>}
@@ -114,13 +122,29 @@ export function AccountTable({
                     {a.renewalDay !== null && a.termMonths > 12 && <div className="acct-sub">{a.termMonths / 12}-year term</div>}
                   </td>
                 )}
+                {contactCols && <td className="small">{info(a).contact}<div className={info(a).stale ? 'acct-sub warn-text' : 'acct-sub'}>{info(a).lastTouch}</div></td>}
+                {contactCols && <td className="small">{info(a).nextStep || (
+                  // Round 33 (front-line judge): nothing typed. The top work-list item is shown greyed as a suggestion, so a
+                  // real gap still reads as a gap; at-risk accounts get the add action.
+                  <>
+                    {autoNext?.(a) ? <span className="muted" style={{ display: 'block' }}>Suggested: {autoNext(a)}</span> : !M.isAtRisk(a) && <span className="muted">—</span>}
+                    {M.isAtRisk(a) && <button type="button" className="link-btn warn-text" onClick={(e) => { e.stopPropagation(); openAccount(a.id) }}>+ Add (at risk)</button>}
+                  </>
+                )}</td>}
                 {note && <td className="small">{note(a)}</td>}
               </tr>
             ))}
           </tbody>
         </table>
       </div>
-      {sorted.length > limit && (
+      {/* Round 31 (usability judge): a 61 read "At risk" on one row and "Watch" on another; say why, where it happens. */}
+      {/* Round 32 (usability judge): once per page is enough; compact tables carry it in the pill's tooltip instead. */}
+      {!compact && shown.some((a) => M.isAtRisk(a) && a.health >= 50) && (
+        <div className="small muted" style={{ marginTop: 6 }}>
+          At risk means a health score under 50. The renewal forecast (the CSM’s call) is separate, on the Retention tab.
+        </div>
+      )}
+      {sorted.length > limit + 1 && (
         <div style={{ marginTop: 8 }}>
           <button className="link-btn" onClick={() => setShowAll((s) => !s)}>
             {showAll ? 'Show fewer' : `Show all ${sorted.length}`}

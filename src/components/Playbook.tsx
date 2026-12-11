@@ -1,19 +1,21 @@
 // A risk signal with its playbook (RUBRIC C4): ordered steps with owners and due dates that can be
 // ticked off, and an outcome that can be recorded. Visitor changes are saved in this browser only.
-import { useState } from 'react'
+import { useMemo, useState } from 'react'
 import type { Account, Signal } from '../data/generate.ts'
-import { PLAYBOOKS, isSavePlay, ownerName, recordedSteps, type Role } from '../data/playbooks.ts'
-import { AS_OF, dateOf } from '../data/generate.ts'
+import { PLAYBOOKS, answerStep, isSavePlay, ownerName, recordedSteps, stepKind, withPlay, type Role } from '../data/playbooks.ts'
+import { AS_OF, SIGNALS, dateOf } from '../data/generate.ts'
 import { responsesFor } from '../data/voc.ts'
 import { useLocalState } from '../localState.ts'
 import { fmtDate, signalDeadline } from '../format.ts'
 import { Pill } from './ui.tsx'
+import { TOUCHES_KEY, type Touches } from './AccountActivity.tsx'
+
 
 export type Outcome = 'Saved' | 'Lost' | 'Resolved'
 /** owners / due: per-step overrides (step index → person name / day offset), set by the visitor. */
 export type PlayState = { steps?: boolean[]; outcome?: Outcome; owners?: Record<number, string>; due?: Record<number, number> }
 type Note = { text: string; at: number; kind?: string }
-const ROLES: Role[] = ['CSM', 'AE', 'Onboarding', 'CS manager', 'Support lead', 'Finance']
+const ROLES: Role[] = ['CSM', 'AE', 'CS manager', 'Support lead', 'Finance']
 const DAY_MS = 86400000
 const toInput = (day: number) => dateOf(day).toISOString().slice(0, 10)
 const fromInput = (v: string) => Math.round((new Date(v + 'T00:00:00').getTime() - AS_OF.getTime()) / DAY_MS)
@@ -21,6 +23,12 @@ export const PLAYS_KEY = 'playbooks'
 
 export function usePlays() {
   return useLocalState<Record<string, PlayState>>(PLAYS_KEY, {})
+}
+
+/** Every signal with this browser's playbook work applied (round 28b): for views that read SIGNALS unfiltered. */
+export function usePlayedSignals(): Signal[] {
+  const [plays] = usePlays()
+  return useMemo(() => SIGNALS.map((s) => withPlay(s, plays[s.id])), [plays])
 }
 
 export function playProgress(s: Signal, plays: Record<string, PlayState>) {
@@ -43,10 +51,12 @@ export function SignalPlaybook({ s, a }: { s: Signal; a: Account }) {
   const [plays, setPlays] = usePlays()
   const [open, setOpen] = useState(s.status === 'Open')
   const [editing, setEditing] = useState(false)
+  const [noting, setNoting] = useState<{ i: number; text: string } | null>(null) // the step just ticked, for an optional note
+  const [, setTouches] = useLocalState<Touches>(TOUCHES_KEY, {})
   const [confirming, setConfirming] = useState<Outcome | null>(null) // outcome chosen with steps still open
   const [, setNotes] = useLocalState<Note[]>(`notes:${a.id}`, [])
   const { done, total, steps, outcome } = playProgress(s, plays)
-  const d = signalDeadline(s)
+  const d = signalDeadline(withPlay(s, plays[s.id]))
   const save = isSavePlay(s.type)
 
   const update = (next: PlayState) => setPlays((prev) => ({ ...prev, [s.id]: { ...prev[s.id], ...next } }))
@@ -56,9 +66,24 @@ export function SignalPlaybook({ s, a }: { s: Signal; a: Account }) {
     update({ steps: steps.map((v, j) => (j === i ? !v : v)) })
     // A finished step goes on the account's activity timeline, so the record shows what was done and by whom.
     const text = `${s.type} playbook: ${PLAYBOOKS[s.type][i].text}`
-    if (doing) setNotes((prev) => [...prev, { text: `${text} (${ownerOf(i)})`, at: Date.now(), kind: 'Note' }])
-    // Unticking takes the step back off the timeline.
-    else setNotes((prev) => { const j = prev.map((n) => n.text.startsWith(text)).lastIndexOf(true); return j < 0 ? prev : prev.filter((_, k) => k !== j) })
+    const kind = stepKind(PLAYBOOKS[s.type][i].text)
+    if (doing) {
+      const at = Date.now()
+      setNotes((prev) => [...prev, { text: `${text} (${ownerOf(i)})`, at, kind }])
+      if (kind !== 'Note') setTouches((prev) => ({ ...prev, [a.id]: at }))
+      setNoting({ i, text: '' })
+    } else {
+      // Unticking takes the step back off the timeline (round 28b fix: even while its note box is open).
+      if (noting?.i === i) setNoting(null)
+      setNotes((prev) => {
+        const j = prev.map((n) => n.text.startsWith(text)).lastIndexOf(true)
+        if (j < 0) return prev
+        // The touch it logged goes too, unless something later has touched the account since.
+        const at = prev[j].at
+        setTouches((t) => { if (t[a.id] !== at) return t; const rest = { ...t }; delete rest[a.id]; return rest })
+        return prev.filter((_, k) => k !== j)
+      })
+    }
   }
   const setOwner = (i: number, name: string) => update({ owners: { ...plays[s.id]?.owners, [i]: name } })
   const setDue = (i: number, day: number) => update({ due: { ...plays[s.id]?.due, [i]: day } })
@@ -71,13 +96,18 @@ export function SignalPlaybook({ s, a }: { s: Signal; a: Account }) {
     })
 
   return (
-    <div className="play">
+    <div className="play" data-signal={s.id}>
       <div className="row">
         <div className="row-main">
           <div className="row-title">{s.type}</div>
           <div className="row-meta">Playbook: {s.action.toLowerCase()} · {done} of {total} steps done</div>
         </div>
-        {outcome ? <Pill tone={outcome === 'Lost' ? 'critical' : 'good'}>{outcome}</Pill> : <Pill tone={d.tone}>{d.text}</Pill>}
+        {outcome ? <Pill tone={outcome === 'Lost' ? 'warning' : 'good'}>{outcome}</Pill> : (() => {
+          // Round 48 (UX judge): "2d left" sat over a step marked late. A late step speaks first.
+          const lateStep = PLAYBOOKS[s.type].map((p, i) => ({ i, due: plays[s.id]?.due?.[i] ?? s.createdDay + p.hours / 24 })).find((x) => !steps[x.i] && x.due < 0)
+          if (lateStep && d.tone !== 'warning') { const n = Math.max(1, Math.round(-lateStep.due)); return <Pill tone="warning">Step {lateStep.i + 1} overdue {n} {n === 1 ? 'day' : 'days'}</Pill> }
+          return <Pill tone={d.tone}>{d.text}</Pill>
+        })()}
       </div>
       {s.type === 'Detractor' && <DetractorComment a={a} />}
       <button className="link-btn" onClick={() => setOpen((o) => !o)} aria-expanded={open}>
@@ -99,9 +129,27 @@ export function SignalPlaybook({ s, a }: { s: Signal; a: Account }) {
                       <span className="play-step-text">{p.text}</span>
                       <span className="small muted">
                         {owner}{owner === ownerName(p.owner, a) ? ` (${p.owner})` : ''} · due {fmtDate(Math.floor(due))}
-                        {late && <span className="danger-text"> · late</span>}
+                        {late && <span className="warn-text"> · late</span>}
+                        {/* Says which tick moves the signal from Unanswered to Under way. */}
+                        {i === answerStep(s.type) && <span> · {steps[i] ? 'answered the signal' : 'ticking this answers the signal'}</span>}
                       </span>
                     </label>
+                    {noting?.i === i && steps[i] && (
+                      <form
+                        className="play-step-edit"
+                        onSubmit={(e) => {
+                          e.preventDefault()
+                          const extra = noting.text.trim()
+                          const head = `${s.type} playbook: ${p.text}`
+                          if (extra) setNotes((prev) => { const j = prev.map((n) => n.text.startsWith(head)).lastIndexOf(true); return j < 0 ? prev : prev.map((n, k) => (k === j ? { ...n, text: `${n.text}: ${extra}` } : n)) })
+                          setNoting(null)
+                        }}
+                      >
+                        <input className="input input-sm" autoFocus aria-label={`What happened: ${p.text}`} placeholder={stepKind(p.text) === 'Note' ? 'What did you find? (optional)' : 'What did they say? (optional)'} value={noting.text} onChange={(e) => setNoting({ i, text: e.target.value })} />
+                        <button className="btn" type="submit">{noting.text.trim() ? 'Save note' : 'Skip'}</button>
+                        <span className="small muted">Logged as a {stepKind(p.text).toLowerCase()} on the timeline{stepKind(p.text) !== 'Note' ? '; last touch updated' : ''}.</span>
+                      </form>
+                    )}
                     {editing && (
                       <div className="play-step-edit">
                         <select className="select select-sm" aria-label={`Owner of step ${i + 1}`} value={owner} onChange={(e) => setOwner(i, e.target.value)}>

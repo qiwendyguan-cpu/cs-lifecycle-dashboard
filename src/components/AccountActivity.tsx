@@ -14,8 +14,10 @@ export const TOUCHES_KEY = 'touches'
 export type Touches = Record<string, number>
 type Filter = 'All' | ActivityGroup
 
-export function RecentChanges({ a, signals }: { a: Account; signals: Signal[] }) {
-  const changes = recentChanges(a, signals)
+export function RecentChanges({ a, signals, notes = [] }: { a: Account; signals: Signal[]; notes?: string[] }) {
+  // 48j (Head of CS): most urgent first; notes after the changes that need action.
+  const rank = (t: string) => (t === 'critical' ? 0 : t === 'warning' ? 1 : t === 'good' ? 3 : 2)
+  const changes = [...recentChanges(a, signals), ...notes.map((text) => ({ text, tone: 'neutral' as const }))].sort((x, y) => rank(x.tone) - rank(y.tone))
   return (
     <div className="section">
       <h3>What changed in the last 30 days</h3>
@@ -23,7 +25,9 @@ export function RecentChanges({ a, signals }: { a: Account; signals: Signal[] })
         <ul className="changes">
           {changes.map((c) => (
             <li key={c.text}>
-              <Pill tone={c.tone} dot={c.tone !== 'neutral'}>{c.tone === 'good' ? 'Better' : c.tone === 'neutral' ? 'Note' : c.tone === 'critical' ? 'Act' : 'Worse'}</Pill>
+              {/* Round 48: red is for At risk only; "Act now" is amber and says the urgency in words. */}
+              {/* Round 48c (UX judges): only "Act now" is amber; "Worse" is neutral with an arrow, so urgency stands out. */}
+              <Pill tone={c.tone === 'critical' ? 'warning' : c.tone === 'warning' ? 'neutral' : c.tone} dot={c.tone === 'critical' || c.tone === 'good'}>{c.tone === 'good' ? 'Better' : c.tone === 'neutral' ? 'Note' : c.tone === 'critical' ? <strong>Act now</strong> : '▼ Worse'}</Pill>
               <span>{c.text}</span>
             </li>
           ))}
@@ -92,7 +96,8 @@ export function ActivityTimeline({ a, signals }: { a: Account; signals: Signal[]
               <span className="activity-when small muted">{x.id.startsWith('note:') ? 'Today' : fmtRelDays(x.day)}</span>
               <div className="activity-body">
                 <div className="activity-line">
-                  <Pill tone={x.tone ?? 'neutral'} dot={false}>{x.kind}</Pill>
+                  {/* Round 48 (judges): the type pill names the event; colour only marks risk signals. */}
+                  <Pill tone={x.kind === 'Risk signal' ? 'warning' : 'neutral'} dot={false}>{x.kind}</Pill>
                   <span>{x.title}</span>
                 </div>
                 {(x.detail || x.who) && <div className="small muted">{[x.who, x.detail].filter(Boolean).join(' · ')}</div>}

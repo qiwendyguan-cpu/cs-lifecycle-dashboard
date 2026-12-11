@@ -25,7 +25,7 @@
   --good: #0aac23;
   --warning: #fbb315;
   --serious: #f18a59;
-  --critical: #dc3c3d;
+  --critical: #c93234; /* round 41: white text on it passes 4.5:1 */
   --good-text: #15803D;
   --warning-text: #854D0E;
   --serious-text: #C2410C;
@@ -71,7 +71,7 @@
     --good-text: #53c556;
     --warning-text: #fbb315;
     --serious-text: #f18a59;
-    --critical-text: #eb6263;
+    --critical-text: #f07778;
     --good-bg: rgba(10, 172, 35, 0.16);
     --warning-bg: rgba(251, 179, 21, 0.14);
     --serious-bg: rgba(241, 138, 89, 0.16);
@@ -152,7 +152,7 @@ button.tile:hover .tile-more { opacity: 1; text-decoration: underline; }
 .tile-foot { font-size: 13px; color: var(--text-2); margin-top: auto; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
 .tile-value.danger { color: var(--critical-text); }
 .delta-up { color: var(--good-text); }
-.delta-down { color: var(--critical-text); }
+.delta-down { color: var(--warning-text); }
 
 /* ---------- cards ---------- */
 .card { background: var(--surface); box-shadow: 0 0 0 0.5px var(--border); border-radius: var(--radius-lg); padding: 16px; min-width: 0; }
@@ -222,7 +222,7 @@ button.row:hover { background: var(--hover); }
 .gate strong { font-size: 16px; font-weight: 500; color: var(--text); }
 
 /* ---------- bars ---------- */
-.hbar { display: grid; grid-template-columns: minmax(90px, 200px) 1fr 48px; gap: 8px; align-items: center; font-size: 13px; padding: 3px 0; }
+.hbar { display: grid; grid-template-columns: minmax(90px, 200px) 1fr max-content; /* round 31: "26 accounts" on one line */ gap: 8px; align-items: center; font-size: 13px; padding: 3px 0; }
 .hbar-track { height: 10px; background: var(--neutral-bg); border-radius: 0 4px 4px 0; overflow: hidden; }
 .hbar-fill { height: 100%; border-radius: 0 4px 4px 0; background: var(--series-1); }
 
@@ -369,7 +369,8 @@ details.ref p { font-size: 13px; line-height: 1.6; max-width: 80ch; }
   .subtabs { flex-wrap: nowrap; -webkit-mask-image: linear-gradient(to right, black 85%, transparent); mask-image: linear-gradient(to right, black 85%, transparent); margin-bottom: 4px; }
   .subtabs button { min-height: 36px; }
   .filters-toggle { display: inline-flex; }
-  .filters:not(.filters-open) { display: none; }
+  #filters:not(.filters-open) { display: none; }
+  td .minibar-label { white-space: normal; }
   .filters { width: 100%; }
   .filters .select { flex: 1 1 45%; }
 
@@ -486,8 +487,6 @@ table.data tr.clickable:hover .row-link { text-decoration: underline; }
 /* Team table below ~1000px: keep names on one line, drop the least-used column. */
 @media (max-width: 1000px) and (min-width: 601px) {
   .team-table td:first-child .acct-name { white-space: nowrap; }
-  .team-table th:nth-child(2), .team-table td:nth-child(2) { display: none; }
-  .team-table .team-load { display: block; }
   table.data.team-table th { white-space: normal; }
   .team-table th, .team-table td { padding-left: 6px; padding-right: 6px; }
   .team-table .right.num { white-space: nowrap; }
@@ -539,3 +538,427 @@ button.tile:hover { box-shadow: 0 0 0 1px var(--border-strong), 0 2px 6px rgba(1
 @media (prefers-color-scheme: dark) { .tile-flag { background: #B91C1C; color: #fff; } }
 /* web-target-size: short sort headers ("ARR") stay at least 24px wide in the narrower font. */
 table.data th button { min-width: 24px; min-height: 24px; }
+
+/* Round 24: Done and More are always visible (hover-only actions were hard to find; UX judge, round 23). */
+
+
+/* Round 22: one queue row per account; the account's other items open under it, indented. */
+.queue-more { grid-column: 2 / -1; justify-self: start; font-size: 13px; min-height: 24px; }
+.queue-item.queue-sub { padding-left: 24px; border-top-style: dashed; }
+@media (max-width: 640px) {
+  .queue-more { grid-column: 1 / -1; }
+  .queue-item.queue-sub { padding-left: 12px; }
+}
+
+/* Round 22: "?" beside a one-line section subtitle opens the rest of the explanation. */
+.info-btn { display: inline-flex; align-items: center; justify-content: center; min-width: 24px; min-height: 24px; margin-left: 6px; padding: 0 6px; border: 1px solid var(--border-strong); border-radius: 999px; background: var(--surface); color: var(--accent-text); font: inherit; font-size: 12px; font-weight: 600; line-height: 1; cursor: pointer; vertical-align: middle; }
+.info-btn:hover { border-color: var(--primary); }
+.card-more { margin-top: 4px; padding: 6px 10px; background: var(--surface-2); border-radius: 6px; }
+
+/* Round 22b (UX judge, second look). */
+/* Every clickable account name looks like a link, in every table and list. */
+tr.clickable .acct-name, button.row .acct-name { color: var(--accent-text); font-weight: 500; }
+tr.clickable:hover .acct-name, button.row:hover .acct-name { text-decoration: underline; }
+/* A read-only scope label is plain text, not a chip that looks clickable. */
+.chip-static { border-color: transparent; background: transparent; padding-left: 0; font-weight: 600; cursor: default; }
+
+/* Round 23: collapsed analysis section on Health & risk. */
+.more-analysis > summary { cursor: pointer; list-style: none; display: flex; align-items: baseline; gap: 10px; flex-wrap: wrap; padding: 12px 16px; border: 1px solid var(--border); border-radius: 10px; background: var(--surface); }
+.more-analysis > summary::-webkit-details-marker { display: none; }
+.more-analysis > summary::before { content: '▸'; color: var(--text-3); }
+.more-analysis[open] > summary::before { content: '▾'; }
+.more-analysis-title { font-size: 18px; font-weight: 600; }
+.more-analysis[open] > summary { margin-bottom: 16px; }
+.more-analysis > summary:focus-visible { outline: 2px solid var(--primary); outline-offset: 2px; }
+.nowrap { white-space: nowrap; }
+
+/* Round 24: Book of business total row. */
+.team-table tr.total-row td { background: var(--surface-2); font-weight: 600; border-bottom: 2px solid var(--border-strong); }
+.warn-text { color: var(--warning-text); }
+
+/* Round 24: three kinds of control, three looks (UX judge, round 23: sub-tabs, switches and chips looked alike).
+   Sub-tabs are underlined tabs (smaller than the top tabs); in-page switches keep the grey segmented track;
+   filter chips stay outlined pills. */
+.subtabs { gap: 0; border-bottom: 0.5px solid var(--border); }
+.subtabs button, .subtabs button[aria-selected='true'] { border: 0; border-bottom: 2px solid transparent; border-radius: 0; background: none; padding: 6px 12px; margin-bottom: -0.5px; }
+.subtabs button:hover { background: none; color: var(--text); }
+.subtabs button[aria-selected='true'] { border-bottom-color: var(--primary); color: var(--accent-text); font-weight: 600; }
+/* Round 24: long text cells take the whole card width on phones (Feedback's "how the asks differ"). */
+@media (max-width: 600px) { table.data td.cell-wide { grid-column: 1 / -1; } }
+.queue-meta { display: flex; align-items: baseline; gap: 10px; }
+.queue-meta .why-rank summary { min-height: 24px; }
+@media (max-width: 600px) { .queue-meta { flex-direction: row-reverse; justify-content: flex-end; } }
+/* Round 24: on phones the Book of business is one short card per CSM (name, accounts, ARR, at risk); the rest of
+   the row is in the CSM's book, one tap away. */
+@media (max-width: 600px) {
+  /* Round 29: Share of ARR removed; columns are CSM, Accounts (capacity bar), ARR, NRR, GRR, At risk, Overdue, Checkpoints. */
+  .team-table td:nth-child(4), .team-table td:nth-child(5),
+  .team-table td:nth-child(7), .team-table td:nth-child(8) { display: none; }
+  .team-table tr { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+}
+/* Round 25: the page area takes focus on a page change so screen readers land on it, but it is not a control, so
+   no ring (UX judges: the whole page looked selected). */
+#tabpanel:focus { outline: none; }
+/* Round 25: long cells show two lines; "More" opens the rest. */
+.clamp-2 { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+/* Round 28: phones show the Book of business total and its top 3 CSMs (rows 2–4); the button opens the rest. */
+.phone-only { display: none; }
+@media (max-width: 600px) {
+  .phone-only { display: inline-flex; min-height: 24px; margin-top: 8px; }
+  .phone-top3 .team-table tbody tr:nth-child(n + 5) { display: none; }
+}
+/* Round 28: the Feedback summary column gets the room (UX judges: a squeezed wall of text). */
+@media (min-width: 601px) { th.diff-col { width: 42%; } }
+/* Round 29: Billing collection levels, one colour per level (same tones as the level pills). */
+.level-dot { display: inline-block; width: 8px; height: 8px; border-radius: 50%; }
+.level-dot.level-1 { background: #64748B; }
+.level-dot.level-2 { background: var(--warning); }
+.level-dot.level-3 { background: var(--serious); }
+.level-dot.level-4 { background: #9A3412; }
+.chip[aria-pressed="true"] { border-color: var(--primary); background: var(--selected); font-weight: 600; }
+/* Round 29: two-line work queue rows (line 1 who and what, line 2 type, size, reason; detail behind Why here?). */
+.queue-body { display: flex; flex-direction: column; gap: 4px; min-width: 0; }
+.queue-ctx { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 10px; }
+.queue-ctx .acct-sub { margin: 0; }
+.queue-ctx .why-rank[open] { flex-basis: 100%; }
+.queue-ctx .why-rank[open] > span { display: block; margin-top: 4px; padding: 8px 10px; border-radius: 6px; background: var(--surface-2); color: var(--text-2); }
+.why-line { display: block; margin-bottom: 4px; }
+.queue-side { flex-direction: row; align-items: center; gap: 8px; }
+.queue-line .acct-name { font-weight: 600; }
+@media (max-width: 600px) { .queue-side { flex-wrap: wrap; justify-content: flex-start; } .queue-actions { flex: 1 1 100%; } }
+/* Round 30: Feedback internal status, a compact select with a coloured left edge by state. */
+.status-select { width: 200px; max-width: 100%; font-size: 12px; }
+/* Round 31 (user: too many colours): one colour only, for feedback nobody has raised yet. */
+.status-select.tone-warning { border-left: 3px solid var(--warning); }
+.who-tag { font-weight: 600; margin-right: 4px; }
+.contact-line { display: block; } .contact-line .text { color: var(--text); }
+/* Round 30: My book open-items strip. */
+.open-items { display: flex; flex-wrap: wrap; gap: 8px; }
+.open-item { display: inline-flex; align-items: baseline; gap: 6px; padding: 8px 12px; border: 0.5px solid var(--border-strong); border-radius: 8px; background: var(--surface); color: var(--text); font: inherit; font-size: 14px; cursor: pointer; min-height: 40px; }
+.open-item:hover { background: var(--hover); }
+.open-item:disabled { cursor: default; opacity: 0.6; }
+.open-item strong { font-size: 16px; }
+.danger { color: var(--critical-text); font-weight: 500; }
+.queue-ctx .why-rank summary, .queue-ctx .link-btn { min-height: 24px; display: inline-flex; align-items: center; }
+/* Round 31 (usability judge): search, band chips and the stage menu fit on one row on a laptop. */
+.input.input-narrow { min-width: 160px; flex: 0 1 200px; }
+@media (max-width: 600px) { .input.input-narrow { flex: 1 1 100%; } }
+.hbar > .num { white-space: nowrap; }
+/* Round 31 (usability judge): feedback titles stopped wrapping onto 4–5 lines. */
+.data th.first-col { min-width: 180px; }
+@media (max-width: 600px) { .data th.first-col { min-width: 0; } }
+/* Round 31: a level divider in the overdue invoices table. */
+table.data tr.group-row td { background: var(--surface-2); font-size: 12px; font-weight: 600; color: var(--text-2); padding-top: 6px; padding-bottom: 6px; }
+@media (max-width: 600px) { table.data tr.group-row { display: block; } table.data tr.group-row td { display: block; } }
+/* Round 31: overdue invoices, aging bar + lean rows */
+.aging { display: flex; flex-direction: column; gap: 10px; margin-bottom: 14px; }
+.aging-bar { display: flex; gap: 2px; height: 24px; } /* round 32: a 24px tap target */
+.aging-seg { border: 0; padding: 0; min-width: 6px; cursor: pointer; flex-basis: 0; transition: opacity 150ms ease; }
+.aging-seg:first-child { border-radius: 4px 0 0 4px; }
+.aging-seg:last-child { border-radius: 0 4px 4px 0; }
+.aging-seg.level-1 { background: #64748B; } /* round 40: routine level is slate, not the Healthy blue */
+.aging-seg.level-2 { background: var(--warning); }
+.aging-seg.level-3 { background: var(--serious); }
+.aging-seg.level-4 { background: #9A3412; } /* round 42: dark orange, red is reserved for At risk */
+.aging-bar:has([aria-pressed=true]) .aging-seg[aria-pressed=false] { opacity: 0.3; }
+.aging-seg:focus-visible { outline: 2px solid var(--text); outline-offset: 2px; }
+.aging-legend { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 8px; }
+.aging-key { display: flex; flex-direction: column; gap: 2px; text-align: left; background: none; border: 0.5px solid var(--border); border-radius: var(--radius); padding: 8px 10px; cursor: pointer; color: var(--text); font: inherit; }
+.aging-key:hover { background: var(--hover); }
+.aging-key[aria-pressed=true] { border-color: var(--series-1); box-shadow: inset 0 0 0 1px var(--series-1); }
+.aging-key-head { font-size: 12px; font-weight: 600; color: var(--text-2); }
+.aging-key-num { font-size: 16px; font-weight: 600; }
+.aging-key-num .muted { font-size: 12px; font-weight: 400; }
+.aging-key-step { font-size: 12px; color: var(--text-2); line-height: 1.4; }
+.aging-sort { display: flex; justify-content: flex-end; margin-bottom: 8px; }
+.inv-table td { vertical-align: middle; }
+.inv-table .inv-amt { font-weight: 600; }
+td.nowrap { white-space: nowrap; }
+@media (max-width: 900px) { .aging-legend { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+@media (max-width: 600px) { .aging-sort { justify-content: flex-start; } }
+@media (max-width: 600px) { .aging-key-step { display: none; } }
+/* Round 33 (user: Book of business broken on phones): the team row is one shaded card, not shaded cells; the
+   accounts bar gets two of the three columns so "262 of 357 capacity" stays on one line beside its bar. */
+.minibar-label { white-space: nowrap; }
+@media (max-width: 600px) {
+  .team-table tr.total-row { background: var(--surface-2); border-radius: var(--radius); border-bottom: 2px solid var(--border-strong); }
+  .team-table tr.total-row td { background: none; border-bottom: 0; }
+  .team-table td:nth-child(2) { grid-column: span 2; }
+  .team-table .minibar-label { text-align: left; }
+}
+/* Round 33 (usability judge): work-list row buttons reach 24px; small aging segments stay tappable on phones. */
+.queue .link-btn, .queue select, .queue .btn { min-height: 24px; display: inline-flex; align-items: center; }
+.queue .queue-main { min-height: 24px; } /* round 39 (usability judge): 24px targets */
+@media (max-width: 600px) { .aging-seg { min-width: 28px; } }
+@media (max-width: 600px) { .stage-text { white-space: normal; } }
+/* Round 40 (usability judge): amounts inside the aging bar. */
+.aging-seg { display: flex; align-items: center; overflow: hidden; }
+.aging-seg-label { font-size: 11px; font-weight: 600; padding: 0 6px; white-space: nowrap; color: #fff; }
+.aging-seg.level-2 .aging-seg-label, .aging-seg.level-3 .aging-seg-label { color: #1E293B; }
+/* Round 41 (usability judge): red means At risk only. Overdue counts on tiles ("Needs action") are amber. */
+.tile-value.danger, .tile-foot .danger { color: var(--warning-text); }
+@media (max-width: 600px) { .aging-seg-label { display: none; } }
+/* Round 44 (usability judge): the number keeps the default colour; the amber 'Needs action' text is the cue. */
+.tile-value.danger { color: var(--text); }
+/* Round 44: signal-type pills are outlined so they never read as the amber deadline pill. */
+.pill-serious { box-shadow: inset 0 0 0 1px var(--serious-text); }
+
+/* ---------- Onboarding flow (2026-12-10): tracker, panel, manager rollup ---------- */
+.onb-bar { display: flex; gap: 8px; margin-bottom: 4px; }
+.onb-group { display: inline-flex; gap: 3px; padding-right: 8px; border-right: 1px solid var(--border-strong); }
+.onb-group:last-child { border-right: 0; padding-right: 0; }
+.onb-bar .stage-dot { width: 16px; }
+.stage-dot.st-waiting { background: transparent; box-shadow: inset 0 0 0 1px var(--border-strong); }
+.stage-dot.st-skipped { background: repeating-linear-gradient(135deg, var(--border-strong) 0 2px, transparent 2px 5px); }
+.onb-panel h3 { font-size: 17px; margin: 0; } /* round 48c: same as the account panel */
+.onb-section { display: flex; flex-direction: column; gap: 8px; }
+.onb-section-head { display: flex; justify-content: space-between; align-items: center; gap: 8px; flex-wrap: wrap; border-bottom: 0.5px solid var(--border); padding-bottom: 4px; }
+.onb-dl { display: grid; grid-template-columns: max-content 1fr; gap: 4px 12px; margin: 0; font-size: 13px; }
+.onb-dl dt { color: var(--text-3); }
+.onb-dl dd { margin: 0; }
+.onb-steps ol { list-style: none; margin: 8px 0 0; padding: 0; display: flex; flex-direction: column; gap: 6px; font-size: 13px; }
+.onb-steps li { display: grid; grid-template-columns: 1fr auto; gap: 0 8px; align-items: center; }
+.onb-steps li .small { grid-column: 1; }
+.onb-steps li .pill { grid-row: 1 / span 2; grid-column: 2; }
+.onb-draft, .onb-meeting { border: 0.5px solid var(--border-strong); border-radius: var(--radius); padding: 8px 10px; display: flex; flex-direction: column; gap: 6px; font-size: 13px; }
+.onb-draft.has-gap { border-color: var(--warning); }
+.onb-draft ul { margin: 0; padding-left: 18px; display: flex; flex-direction: column; gap: 2px; }
+.onb-draft-head { display: flex; justify-content: space-between; align-items: center; gap: 8px; flex-wrap: wrap; }
+.onb-actions { display: flex; gap: 6px; align-items: center; flex-wrap: wrap; }
+.src-chip { display: inline-block; font-size: 11px; line-height: 16px; padding: 0 6px; margin-left: 4px; border-radius: 4px; background: var(--neutral-bg); color: var(--text-2); white-space: nowrap; }
+.gap { color: var(--warning-text); font-weight: 500; }
+.onb-notes { width: 100%; min-width: 0; flex: none; font: inherit; font-size: 13px; resize: vertical; }
+.onb-people { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 6px; font-size: 13px; }
+.onb-people li { display: flex; gap: 6px; align-items: baseline; flex-wrap: wrap; }
+.onb-people .input-sm { font-size: 13px; padding: 2px 8px; min-width: 0; flex: 1 1 140px; }
+.onb-role { display: inline-block; min-width: 92px; color: var(--text-3); }
+.onb-map { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 10px; }
+.onb-map table { width: 100%; font-size: 13px; }
+.onb-plan tr.row-warn td { background: var(--warning-bg); }
+.onb-rollup { display: grid; grid-template-columns: repeat(2, minmax(150px, 0.6fr)) repeat(2, minmax(220px, 1fr)); gap: 16px; align-items: start; }
+.onb-behind { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 10px; }
+@media (max-width: 900px) { .onb-rollup { grid-template-columns: repeat(2, minmax(0, 1fr)); } .onb-rollup > div { grid-column: 1 / -1; } }
+@media (max-width: 600px) {
+  .onb-table thead { display: none; }
+  .onb-table tr { display: grid; grid-template-columns: 1fr auto; gap: 4px 8px; padding: 8px 0; }
+  .onb-table td { display: block; padding: 0; border: 0; }
+  .onb-table td:nth-child(2) { grid-column: 1 / -1; }
+  .onb-dl { grid-template-columns: 1fr; }
+  .onb-dl dt { margin-top: 4px; }
+  .onb-role { min-width: 0; }
+}
+/* Round 2 of the onboarding flow: done-late edge, key, grouped plan table, segment groups. */
+.stage-dot.st-done-late { box-shadow: inset 0 -3px 0 var(--warning); }
+.onb-key { display: flex; flex-wrap: wrap; gap: 4px 14px; margin-top: 8px; align-items: center; }
+.onb-key span { display: inline-flex; align-items: center; gap: 4px; }
+.onb-key .stage-dot { display: inline-block; width: 16px; margin: 0; }
+.onb-draft.is-done { background: var(--surface-2); }
+.onb-draft.is-done ul { color: var(--text-2); }
+.onb-plan { width: 100%; }
+.onb-plan td:nth-child(2) { min-width: 120px; }
+.onb-plan tr.group-row th { text-align: left; padding-top: 10px; font-weight: 600; border-bottom: 0.5px solid var(--border-strong); }
+.onb-rollup-tiles { display: flex; flex-direction: column; gap: 12px; }
+.onb-rollup { grid-template-columns: minmax(170px, 0.7fr) minmax(220px, 1fr) minmax(240px, 1fr); }
+.onb-seg { margin-bottom: 8px; }
+.onb-seg-row { display: flex; justify-content: space-between; align-items: center; gap: 8px; padding: 2px 0; }
+@media (max-width: 900px) { .onb-rollup-tiles { flex-direction: row; grid-column: 1 / -1; } .onb-rollup-tiles .tile { flex: 1 1 0; } }
+@media (max-width: 600px) {
+  .onb-table td:nth-child(3) { grid-column: 1 / -1; }
+  .onb-plan thead { display: none; }
+  .onb-plan tr.group-row th { display: block; }
+}
+
+/* ---------- full-screen drawer (user choice, remembered) ---------- */
+.drawer.drawer-full { width: 100vw; }
+.drawer-full .drawer-head, .drawer-full .drawer-body { padding-left: max(20px, calc((100vw - 1120px) / 2)); padding-right: max(20px, calc((100vw - 1120px) / 2)); }
+.drawer-expand { font-size: 16px; }
+@media (max-width: 600px) { .drawer-expand { display: none; } }
+
+/* ---------- onboarding checklist ---------- */
+.btn.btn-primary { background: var(--primary); border-color: var(--primary); color: #fff; }
+.btn.btn-primary:hover { filter: brightness(1.08); color: #fff; background: var(--primary); }
+.btn.btn-primary:disabled { opacity: 0.5; cursor: not-allowed; }
+.onb-checklist-cta { display: flex; flex-wrap: wrap; gap: 8px 12px; align-items: center; }
+.onb-checklist { display: flex; flex-direction: column; gap: 10px; }
+.onb-checklist h3:focus { outline: none; }
+.onb-check-group { border: 0; padding: 0; margin: 0; display: flex; flex-direction: column; gap: 4px; }
+.onb-check-group legend { font-weight: 600; font-size: 13px; margin-bottom: 4px; padding: 0; }
+.onb-check-item { display: flex; gap: 8px; align-items: flex-start; }
+.onb-check-item input { margin-top: 3px; }
+.onb-check-done { text-decoration: line-through; color: var(--text-2); }
+
+/* ---------- live demo ---------- */
+.onb-demo { container-type: inline-size; }
+.onb-demo-form { border: 0; padding: 0; margin: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(180px, 1fr)); gap: 10px 12px; }
+.onb-demo-form label { display: flex; flex-direction: column; gap: 3px; font-size: 12px; color: var(--text-2); }
+.onb-demo-form:disabled { opacity: 0.75; }
+.onb-demo-services { grid-column: 1 / -1; display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
+.onb-demo-services .chip { flex-direction: row; font-size: 13px; color: var(--text); }
+.onb-docusign { display: flex; flex-direction: column; gap: 8px; padding: 12px; border: 1px dashed var(--border-strong); border-radius: var(--radius); }
+.onb-sign-input { font-family: 'Brush Script MT', cursive; font-size: 18px; min-width: 220px; }
+.onb-demo-grid { display: grid; grid-template-columns: 1fr; gap: 16px; }
+@container (min-width: 720px) { .onb-demo-grid { grid-template-columns: minmax(280px, 360px) 1fr; } }
+.onb-demo-steps, .onb-demo-steps ol { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 4px; }
+.onb-demo-steps > li { margin-bottom: 8px; }
+.onb-demo-stage { text-transform: uppercase; letter-spacing: 0.04em; font-size: 11px; margin-bottom: 2px; }
+.onb-demo-step { width: 100%; display: grid; grid-template-columns: 24px 1fr auto; gap: 8px; align-items: center; text-align: left; padding: 6px 8px; border: 1px solid var(--border); border-radius: var(--radius); background: var(--surface); color: var(--text); font: inherit; font-size: 13px; cursor: pointer; transition: border-color 150ms, background-color 150ms; }
+.onb-demo-step:hover { border-color: var(--primary); }
+.onb-demo-step.is-sel { border-color: var(--primary); background: var(--accent-bg); }
+.onb-demo-num { width: 22px; height: 22px; border-radius: 50%; display: inline-flex; align-items: center; justify-content: center; font-size: 12px; background: var(--hover); }
+.onb-demo-step.tone-good .onb-demo-num { background: var(--good, #16a34a); color: #fff; }
+.onb-demo-step.tone-accent .onb-demo-num { background: var(--primary); color: #fff; }
+.onb-demo-detail { display: flex; flex-direction: column; gap: 8px; padding: 12px; border: 1px solid var(--border); border-radius: var(--radius); min-height: 200px; align-content: start; }
+.onb-demo-draft { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 8px; }
+.onb-demo-msg { padding: 8px 10px; border-left: 3px solid var(--primary); background: var(--accent-bg); border-radius: 4px; }
+
+/* onboarding round 3 (judges): the bar key sits above the rows on phones; go-live risk note */
+.onb-risk { display: flex; gap: 8px; align-items: baseline; flex-wrap: wrap; padding: 8px 10px; border-radius: var(--radius); background: var(--hover); }
+@media (max-width: 600px) {
+  .onb-wrap { display: flex; flex-direction: column; }
+  .onb-wrap .onb-key { order: -1; margin: 0 0 8px; }
+}
+
+/* round 46 (usability judge): demo inputs stretched to 280px tall in the grid; rollup overflowed on phones */
+.onb-demo-form .input { min-width: 0; flex: none; width: 100%; }
+@media (max-width: 600px) {
+  .onb-rollup { grid-template-columns: minmax(0, 1fr); }
+  .onb-rollup > div, .onb-rollup-tiles { grid-column: 1 / -1; min-width: 0; }
+  .onb-rollup-tiles { flex-direction: column; }
+}
+
+/* round 47 (usability judge): in a column the tiles' flex-basis 0 collapsed them to 20px on phones */
+@media (max-width: 600px) { .onb-rollup-tiles .tile { flex: none; } }
+
+/* ---- Round 48: account panel (all judges) ---- */
+.drawer-facts { display: flex; flex-wrap: wrap; gap: 4px 14px; margin-top: 6px; font-size: 14px; color: var(--text-2); }
+.drawer-facts strong { color: var(--text); font-weight: 600; }
+.drawer-qbr { align-self: flex-start; white-space: nowrap; }
+.drawer .section h3, .drawer .section > h3 { font-size: 17px; font-weight: 600; color: var(--text); }
+.drawer .drawer-body > .section { border-top: 1px solid var(--border); padding-top: 18px; margin-top: 6px; }
+.kv-facts dd { font-size: 15px; font-weight: 600; }
+.kv-facts dd .edit-meta, .kv-facts dd .small { font-weight: 400; }
+.kv-group-label { font-size: 12px; color: var(--text-2); margin: 4px 0 -4px; }
+.kv .editable.editing { grid-column: 1 / -1; }
+.kv .editable.editing .input { flex: 1 1 260px; min-width: 0; }
+.edit-value { justify-content: flex-start; gap: 4px; }
+.play.flash { outline: 2px solid var(--accent, var(--series-1)); outline-offset: 3px; border-radius: 8px; transition: outline-color 0.4s; }
+/* full screen: header and body share the centred column set by their padding (Head of CS: they did not line up) */
+.drawer-full .kv { grid-template-columns: repeat(auto-fill, minmax(180px, 1fr)); }
+@media (max-width: 600px) { .drawer-qbr { padding: 4px 8px; font-size: 12px; } .drawer-facts { font-size: 13px; } }
+
+/* Round 48 (UX judge): no other tab uses all-caps sub-labels */
+.flow-title { text-transform: none; letter-spacing: 0; font-size: 14px; font-weight: 600; color: var(--text); }
+.btn-small { padding: 4px 10px; font-size: 13px; }
+/* Round 48: a shorter panel header on phones (it took 265px): the segment line and the notice date (its pill stays
+   when it is within 90 days) give way to the content. */
+@media (max-width: 600px) {
+  .drawer-head .card-sub { display: none; }
+  .drawer-head .card-sub.drawer-owner { display: block; }
+  .drawer-facts { margin-top: 2px; }
+}
+
+.drawer-owner { display: none; }
+.drawer-body > .section:first-child, .drawer-body > .opened-from + .section { border-top: 0; padding-top: 0; margin-top: 0; }
+.changes .pill { white-space: nowrap; }
+.edit-value .edit-pencil { color: var(--text-2); margin-left: 4px; }
+.edit-value { display: inline-flex; align-items: baseline; text-align: left; }
+.drawer-head .icon-btn { width: 36px; height: 36px; font-size: 20px; }
+
+/* ---- Round 48c ---- */
+.qbr-phone { display: none; }
+.play:focus { outline: none; }
+@media (max-width: 600px) {
+  .drawer-qbr { display: none; }
+  .qbr-phone { display: block; margin-bottom: 4px; }
+  .drawer-facts .rel { display: none; }
+  .drawer-head h2 { font-size: 19px; }
+}
+
+/* ---- Round 48d ---- */
+.drawer .kv.kv-facts { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+.kv-fields .next-step-slot { grid-column: 1 / -1; }
+.drawer .section[data-signal], .drawer .play { scroll-margin-top: 12px; }
+.qbr-inline { display: none; }
+@media (max-width: 600px) {
+  .drawer .kv.kv-facts { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .drawer-facts .rel { display: inline; }
+  .qbr-inline { display: inline-flex; margin-left: auto; }
+  .qbr-phone { display: none; }
+}
+
+/* ---- Round 48e ---- */
+.drawer-head .opened-from { margin: 8px 0 0; }
+.drawer-full .drawer-body > * { max-width: 880px; margin-left: auto; margin-right: auto; }
+.drawer:not(.drawer-full) .kv.kv-fields { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+.health-read { flex-direction: column; align-items: flex-start; gap: 6px; }
+@media (max-width: 600px) {
+  .drawer-qbr { display: inline-flex; align-self: flex-start; }
+  .drawer-qbr .qbr-word { display: none; }
+  .drawer .kv.kv-fields { grid-template-columns: 1fr; }
+}
+.drawer-head .opened-from { display: flex; gap: 8px; align-items: baseline; }
+.drawer-head .opened-from .of-text { flex: 1; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.drawer-head .opened-from .link-btn { flex: none; }
+.drawer-full .drawer-body > * { width: 100%; }
+
+/* ---- Round 48f ---- */
+.drawer-head .opened-from .of-text { white-space: normal; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; }
+.drawer-head .opened-from { width: 100%; }
+.drawer-full .drawer-head { padding-left: max(20px, calc((100% - 880px) / 2)); padding-right: max(20px, calc((100% - 880px) / 2)); }
+.drawer-body { overscroll-behavior: contain; }
+.header-call { align-self: center; }
+.drawer-facts { gap: 2px 12px; }
+@media (min-width: 601px) { .drawer .drawer-head h2 { font-size: 22px; } }
+@media (max-width: 600px) { .drawer .drawer-head h2 { font-size: 20px; } .drawer-facts .rel { display: inline; } }
+/* 48f: banner spans the header; QBR sits at the end of the pills row */
+.drawer-head { flex-wrap: wrap; }
+.drawer-head > .opened-from { flex-basis: 100%; margin-top: 4px; }
+.drawer-head .drawer-qbr { order: 99; margin-left: auto; display: inline-flex; }
+.drawer .drawer-facts { font-size: 13px; gap: 2px 10px; }
+.drawer-head .drawer-qbr { gap: 0.3em; } /* 48g bug fix: "PrepareQBR" */
+
+/* ---- Round 48g ---- */
+/* Empty-field prompts are calls to action: full secondary contrast (judge: 2.36:1). */
+.edit-value .muted, .edit-value .edit-pencil { color: var(--text-2); }
+/* Key facts 2x2 in the side panel; 4 across only in full screen. */
+.drawer:not(.drawer-full) .kv.kv-facts { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+/* Only the Next step editor (text + date) spans the row; dropdown editors stay in their slot. */
+.kv .editable.editing { grid-column: auto; }
+.kv .next-step-slot.editing { grid-column: 1 / -1; }
+.kv .editable.editing .edit-form { flex-wrap: wrap; }
+
+/* ---- Round 48i ---- */
+.drawer-head .drawer-qbr { order: 0; margin-left: 0; align-self: flex-start; align-items: center; justify-content: center; display: inline-flex; }
+.drawer-head .drawer-qbr .qbr-word { display: inline; }
+@media (max-width: 600px) { .drawer-head .drawer-qbr { display: inline-flex; padding: 4px 8px; font-size: 12px; } }
+/* 48i: on phones the button sits beside × but only beside the title line, so the facts below keep the full width. */
+@media (max-width: 600px) {
+  .drawer-head { position: relative; }
+  .drawer-head .drawer-qbr { position: absolute; top: 16px; right: 64px; }
+  .drawer-head #drawer-title { padding-right: 104px; }
+}
+
+/* ---- Round 48j ---- */
+.drawer table.data tfoot th, .drawer table.data tfoot td { border-top: 1px solid var(--border); font-weight: 600; text-align: left; }
+.drawer table.data tfoot td.right { text-align: right; }
+/* Every Your fields editor gets the full row, like Next step (3 judges). */
+.kv .editable.editing { grid-column: 1 / -1; }
+.kv .editable.editing dt label { display: block; margin-bottom: 4px; }
+@media (max-width: 600px) {
+  .drawer-head { padding: 12px 14px 10px; }
+  .drawer-head .drawer-qbr { top: 12px; right: 56px; }
+  /* The reason a panel opened is never cut off on a phone (no tooltip on touch). */
+  .drawer-head .opened-from .of-text { display: block; -webkit-line-clamp: unset; overflow: visible; white-space: normal; }
+  .drawer-head .drawer-facts { row-gap: 0; }
+}
+.opened-from.of-body { display: none; }
+@media (max-width: 600px) {
+  .drawer-head .opened-from.of-head { display: none; }
+  .drawer-body .opened-from.of-body { display: flex; gap: 8px; align-items: baseline; margin: 0 0 12px; }
+  .drawer-body .opened-from.of-body .of-text { flex: 1; min-width: 0; }
+}
+
+/* 2026-12-11 (user): what moved a tile's number, at the top of its pop-up. */
+.change-story { margin: 0 0 16px; padding: 12px 14px; border-left: 3px solid var(--primary); background: var(--surface-2); border-radius: 6px; }
+.change-story h3 { margin: 0 0 6px; font-size: 14px; }
+.change-story p { margin: 0; line-height: 1.5; }

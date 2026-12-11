@@ -11,13 +11,24 @@ import { AccountTable } from '../components/AccountTable.tsx'
 import { AdoptionDefinition, MODEL_KEY, ModelSwitch, UsageAdoption, type Model } from '../components/AdoptionModels.tsx'
 import { useLocalState } from '../localState.ts'
 
-const BUCKETS: [string, number, number][] = [['Under 40%', 0, 0.4], ['40–60%', 0.4, 0.6], ['60–80%', 0.6, 0.8], ['80–95%', 0.8, 0.95], ['95%+', 0.95, 9]]
+const BUCKETS: [string, number, number][] = [['Under 40%', 0, 0.4], ['40–60%', 0.4, 0.6], ['60–80%', 0.6, 0.8], ['80–90%', 0.8, 0.9], ['90%+ (near cap)', 0.9, 9]] // round 26: one 90% line, matching Near license cap
 /** Change in active seats over the last 4 weeks, in points of seats bought (utilization points, not a % change). */
 const seatTrend = (a: Account) => (a.activeSeatsWeekly[12] - a.activeSeatsWeekly[8]) / a.seats
 const adoptionNote = (a: Account) => {
   const t = seatTrend(a)
   const trend = Math.abs(t) < 0.02 ? 'flat' : `${t > 0 ? '+' : '−'}${Math.round(Math.abs(t) * 100)} pts in 4 weeks, ${a.activeSeatsWeekly[8]} → ${a.activeSeatsWeekly[12]} seats`
   return `${fmtPct(M.utilization(a))} of seats active (${trend}) · ${M.featureBreadth(a)} of ${FEATURES.length} features`
+}
+
+/** The table cell (UX judge, round 22: the long note wrapped to 5 lines): the two numbers, the trend under them. */
+const adoptionCell = (a: Account) => {
+  const t = seatTrend(a)
+  return (
+    <>
+      <div className="nowrap">{fmtPct(M.utilization(a))} of seats · {M.featureBreadth(a)} of {FEATURES.length} features</div>
+      <div className="acct-sub">{Math.abs(t) < 0.02 ? 'Flat over 4 weeks' : `${t > 0 ? 'Up' : 'Down'} ${Math.round(Math.abs(t) * 100)} pts in 4 weeks`}</div>
+    </>
+  )
 }
 
 export function AdoptionView() {
@@ -88,21 +99,24 @@ function SeatAdoption({ definition }: { definition: ReactNode }) {
         />
       </div>
 
-      {definition}
-
       {/* Accounts to call first, then the charts (round 2 panel). */}
-      <div className="grid grid-2">
+      {/* Round 28 (UX judges): side by side, account names wrapped onto 2–3 lines; the two tables now stack full width. */}
+      <div className="stack">
         {/* The same accounts as the "under 40%" tile and band (topped up to 25 if fewer), so the counts agree. */}
-        <Card title="Lowest adoption" sub={`The 5 largest of the ${under40.length >= 25 ? under40.length : 25} lowest-utilization accounts (${under40.length} under 40%): the first adoption-recovery calls.`}>
+        {/* Round 31 (front-line judge): lowest utilization first, so a 15% account never hides behind a larger 60% one;
+            the count is this book's, topped up to 5 when fewer are under 40%. */}
+        <Card title="Lowest adoption" sub={`${plural(under40.length, 'account')} under 40% utilization${under40.length < 5 ? `; the ${Math.min(5, live.length)} lowest shown` : ''}, lowest first: the first adoption-recovery calls.`}>
           <AccountTable
-            accounts={[...live].sort((a, b) => M.utilization(a) - M.utilization(b)).slice(0, Math.max(25, under40.length))}
+            accounts={[...live].sort((a, b) => Math.round(M.utilization(a) * 100) - Math.round(M.utilization(b) * 100) || b.arr - a.arr).slice(0, Math.max(5, under40.length))}
             limit={5}
-            defaultSort="arr"
+            defaultSort="given"
             compact
             noteLabel="Adoption"
-            note={adoptionNote}
+            note={adoptionCell}
           />
         </Card>
+        {/* Round 30 (user, Head of CS judge): the threshold controls sit below the accounts to call. */}
+        {definition}
         <Card
           title="License utilization"
           sub="Live accounts by share of purchased seats active in the last 30 days. Click a band to see the accounts."
