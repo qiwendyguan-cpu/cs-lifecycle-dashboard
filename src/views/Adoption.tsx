@@ -105,7 +105,7 @@ function SeatAdoption({ definition }: { definition: ReactNode }) {
         {/* The same accounts as the "under 40%" tile and band (topped up to 25 if fewer), so the counts agree. */}
         {/* Round 31 (front-line judge): lowest utilization first, so a 15% account never hides behind a larger 60% one;
             the count is this book's, topped up to 5 when fewer are under 40%. */}
-        <Card title="Lowest adoption" sub={`${plural(under40.length, 'account')} under 40% utilization${under40.length < 5 ? `; the ${Math.min(5, live.length)} lowest shown` : ''}, lowest first: the first adoption-recovery calls.`}>
+        <Card title="Lowest adoption" sub={!under40.length ? `No account is under 40% utilization; the ${Math.min(5, live.length)} lowest shown, lowest first.` : `${plural(under40.length, 'account')} under 40% utilization${under40.length < 5 ? `; the ${Math.min(5, live.length)} lowest shown, lowest first.` : ', lowest first: the first adoption-recovery calls.'}`}>
           <AccountTable
             accounts={[...live].sort((a, b) => Math.round(M.utilization(a) * 100) - Math.round(M.utilization(b) * 100) || b.arr - a.arr).slice(0, Math.max(5, under40.length))}
             limit={5}

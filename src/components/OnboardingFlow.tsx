@@ -147,7 +147,7 @@ export function NewAccountsTracker() {
     <Card
       title="New accounts"
       actions={<button className="btn btn-primary" onClick={() => openView({ title: 'Live demo: a new deal signs', subtitle: 'Simulated end to end: DocuSign, CRM, routing, handoff draft, booking', wide: true, body: () => <OnboardingDemo /> })}>▶ Live demo</button>}
-      sub={`${plural(records.length, 'account')} in onboarding (not live yet) or adding a service this month: ${late.length} late, ${unreviewed} ${unreviewed === 1 ? 'handoff draft' : 'handoff drafts'} not yet reviewed (as on Overview). Steps 1–5 run automatically at signature; you own steps 6–8 and the customer owns the action plan. Click a row to open the onboarding panel.`}
+      sub={`${plural(records.length, 'account')}, ${late.length || 'none'} late, in onboarding (not live yet) or adding a service this month: ${unreviewed} ${unreviewed === 1 ? 'handoff draft' : 'handoff drafts'} not yet reviewed (as on Overview). Steps 1–5 run automatically at signature; you own steps 6–8 and the customer owns the action plan. Click a row to open the onboarding panel.`}
     >
       {records.length === 0 ? (
         <div className="empty">No new accounts or new services in your book right now.</div>
@@ -175,9 +175,9 @@ export function NewAccountsTracker() {
                     </td>
                     <td>
                       {next
-                        ? <Pill tone={next.late ? 'warning' : 'accent'}>{next.dueDay === null ? next.text : `${next.text} · ${next.late ? 'late, ' : ''}due ${shortDate(next.dueDay)}`}</Pill>
+                        ? <div className="onb-next"><span>{next.text}</span>{next.dueDay !== null && <Pill tone={next.late ? 'warning' : 'accent'} dot={false}>{next.late ? 'Late, due' : 'Due'} {shortDate(next.dueDay)}</Pill>}</div>
                         : r.mapOnTrack ? <Pill tone="good">Action plan on track</Pill> : r.mapOnTrack === false ? <Pill tone="warning">{r.overdueTasks.length ? 'Late: chase the customer' : 'Go-live trending late: review the plan'}</Pill> : <Pill tone="neutral">Waiting on the AE</Pill>}
-                      {(() => { const rs = r.lateReasons.filter((x) => !(x.startsWith('Draft not reviewed') && draftDone(r, mine))).map((x) => (x.startsWith('Draft not reviewed') && onlyQuestionsLeft(r, mine) ? `Draft: ${plural(questionsOut(r, mine), 'question')} waiting on ${r.account.ae}` : x)); return rs.length ? <div className="small muted">{rs.join('; ')}</div> : null })()}
+                      {(() => { const rs = r.lateReasons.filter((x) => !(x.startsWith('Draft not reviewed') && (draftDone(r, mine) || next?.text === 'Review the handoff draft'))).map((x) => (x.startsWith('Draft not reviewed') && onlyQuestionsLeft(r, mine) ? `Draft: ${plural(questionsOut(r, mine), 'question')} waiting on ${r.account.ae}` : x)); return rs.length ? <div className="small muted">{rs.join('; ')}</div> : null })()}
                     </td>
                   </tr>
                 )

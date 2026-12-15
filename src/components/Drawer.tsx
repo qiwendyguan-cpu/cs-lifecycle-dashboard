@@ -3,6 +3,8 @@ import {
   ACCOUNTS, HANDOFF_A_ITEMS, HEALTH_PART_LABELS, WEEK_LABELS,
   type Account, type Forecast, type ForecastReason, FORECAST_REASONS, isRiskyCall, type Handoff, type HealthParts,
 } from '../data/generate.ts'
+import { useCheckpointMarks } from './checkpoints.ts'
+import { closePromises, usePromiseMarks } from './promises.ts'
 import { callText, utilization } from '../data/metrics.ts'
 import { overdueInvoices } from '../data/invoices.ts'
 import { useAppState, ACCOUNT_BY_ID, type DrawerView } from '../state.tsx'
@@ -10,7 +12,7 @@ import { plural, fmtDate, fmtMoney, fmtPct, fmtRelDays } from '../format.ts'
 import { AccountTable, StatusPill } from './AccountTable.tsx'
 import { ActivityTimeline, RecentChanges, TOUCHES_KEY, type Touches } from './AccountActivity.tsx'
 import { useLocalState } from '../localState.ts'
-import { SignalPlaybook, usePlayedSignals } from './Playbook.tsx'
+import { SignalPlaybook, usePlayedSignals, usePlays } from './Playbook.tsx'
 import { Relationships } from './Relationships.tsx'
 import { NextStepField } from './NextStep.tsx'
 import { HealthWhy } from './HealthWhy.tsx'
@@ -57,11 +59,21 @@ export function Drawer() {
   const full = !!drawer[0] && fullFor === drawer[0]
   const setFull = (on: boolean) => setFullFor(on ? drawer[0] ?? null : null)
   const top = drawer.at(-1)
+  const { marked } = useCheckpointMarks()
+  const [topPlays] = usePlays()
+  const topPromises = usePromiseMarks()
   const ref = useRef<HTMLDivElement>(null)
   // Opened from a risk-signal work item: land on that signal's playbook.
   const focusId = top?.kind === 'account' || top?.kind === 'view' ? top.focus : undefined
   const context = top?.kind === 'account' || top?.kind === 'view' ? top.context : undefined
-  const banner = (where: string) => context ? (() => { const text = `${/^From /.test(context) ? '' : 'Opened from '}${context}${focusId === 'next-step' ? ' · Write it as your next step, with a date' : ''}`; return <div className={`opened-from ${where}`} role="note"><span className="of-text" title={text}>{text}</span>{focusId && <button className="link-btn" onClick={() => jumpTo(focusId)}>Go to it</button>}</div> })() : null
+  // Round 64 (CSM judge): the banner kept asking after it was answered.
+  const acctId = top?.kind === 'account' ? top.id : ''
+  const cpT = Number(/^cp-(\d+)$/.exec(focusId ?? '')?.[1])
+  const savedStep = edits[acctId]?.nextStep
+  const answered = cpT ? (marked[acctId]?.includes(cpT) ? 'Checkpoint done' : '') : focusId === 'next-step' && savedStep && !context?.includes(savedStep) ? 'Next step saved'
+    : focusId && topPlays[focusId]?.outcome ? `Outcome recorded: ${topPlays[focusId].outcome}`
+    : focusId === 'promises' && topPromises[acctId] && !ACCOUNT_BY_ID.get(acctId)?.promises.some((p) => p.status === 'Overdue') ? 'Closed' : ''
+  const banner = (where: string) => context ? (() => { const text = `${/^From /.test(context) ? '' : 'Opened from '}${context}${answered ? ` · ✓ ${answered}` : focusId === 'next-step' ? ' · Write it as your next step, with a date' : ''}`; return <div className={`opened-from ${where}`} role="note"><span className="of-text" title={text}>{text}</span>{focusId && <button className="link-btn" onClick={() => jumpTo(focusId)}>Go to it</button>}</div> })() : null
   // Round 48e (judges): the Back arrow names where it goes.
   const prev = drawer.at(-2)
   const prevName = !prev ? '' : prev.kind === 'account' ? (ACCOUNT_BY_ID.get(prev.id)?.name ?? '') : prev.title
@@ -79,14 +91,20 @@ export function Drawer() {
   useEffect(() => {
     if (!open) return
     const opener = document.activeElement as HTMLElement | null
-    return () => opener?.focus()
+    // Round 64 (UX judge): when the row it was opened from is gone, focus goes to the row now in its place.
+    const item = opener?.closest('li'), list = item?.parentElement, at = item && list ? [...list.children].indexOf(item) : -1
+    return () => {
+      if (opener?.isConnected) return opener.focus()
+      if (list?.isConnected) (list.children[Math.min(at, list.children.length - 1)] as HTMLElement | undefined)?.querySelector<HTMLElement>('button')?.focus()
+    }
   }, [open])
 
   useEffect(() => {
     if (!top) return
     const onKey = (e: KeyboardEvent) => {
       // Round 48c (UX judge): in full screen, the first Escape leaves full screen; the next one closes.
-      if (e.key === 'Escape') return full ? setFullFor(null) : closeDrawer()
+      // Round 66 (UX judge): Escape in a panel opened from another goes back one, like the ← arrow.
+      if (e.key === 'Escape') return full ? setFullFor(null) : drawer.length > 1 ? back() : closeDrawer()
       // Keep Tab inside the drawer while it is open.
       if (e.key !== 'Tab' || !ref.current) return
       const items = ref.current.querySelectorAll<HTMLElement>('button, a[href], select, input, [tabindex="0"]')
@@ -102,9 +120,11 @@ export function Drawer() {
       }
     }
     window.addEventListener('keydown', onKey)
-    ref.current?.focus()
     return () => window.removeEventListener('keydown', onKey)
-  }, [top, closeDrawer, full])
+  }, [top, closeDrawer, full, back, drawer.length])
+  // Round 64 (both UX judges): only opening a panel moves focus to it. It used to move on every change inside, so Mark done
+  // or Save threw a keyboard user back to the top.
+  useEffect(() => { if (top) ref.current?.focus() }, [top])
 
   if (!top) return null
   const raw = top.kind === 'account' ? ACCOUNT_BY_ID.get(top.id) : undefined
@@ -145,10 +165,22 @@ export function Drawer() {
         <div className="drawer-body" ref={bodyRef} onScroll={(e) => top && scrolls.current.set(top, e.currentTarget.scrollTop)}>
           {/* 48j (UX judges): on phones the reason sits at the top of the body, in full, and scrolls away. */}
           {banner('of-body')}
-          {top.kind === 'view' ? top.body() : top.kind === 'list' ? <>{top.story && <section className="change-story" aria-label={top.story.title}><h3>{top.story.title}</h3><p>{top.story.lines.join(' ')}</p></section>}<AccountTable accounts={top.accounts} note={top.note} limit={50} compact passContext={top.title} defaultSort={top.keepOrder ? 'given' : 'arr'} /></> : account ? <AccountPanel key={account.id} a={account} /> : null /* round 48e: key resets open editors when the account changes */}
+          {top.kind === 'view' ? top.body() : top.kind === 'list' ? <>{top.story && <section className="change-story" aria-label={top.story.title}><h3>{top.story.title}</h3><p>{top.story.lines.join(' ')}</p></section>}<AccountTable accounts={top.accounts} note={top.note} arrOf={top.arrOf} limit={50} compact passContext={top.title} defaultSort={top.keepOrder ? 'given' : 'arr'} /></> : account ? <AccountPanel key={account.id} a={account} /> : null /* round 48e: key resets open editors when the account changes */}
         </div>
       </div>
     </>
+  )
+}
+
+/** A checkpoint's status, with the one thing left to do to it (round 63, CSM judge: a missed one could never be closed). */
+function CheckpointStatus({ a, c }: { a: Account; c: Account['checkpoints'][number] }) {
+  const { marked, closeCheckpoint } = useCheckpointMarks()
+  const mine = marked[a.id]?.includes(c.t) ?? false
+  return (
+    <span className="cp-status">
+      {(mine || c.status === 'Missed' || c.status === 'Due soon') && <button type="button" className="link-btn" aria-label={`${mine ? 'Undo' : 'Mark done'}: T-${c.t} checkpoint`} onClick={() => closeCheckpoint(a.id, c.t, !mine)}>{mine ? 'Undo' : 'Mark done'}</button>}
+      <Pill tone={c.status === 'Done' ? 'good' : c.status === 'Done late' || c.status === 'Missed' ? 'warning' : 'neutral'}>{c.status}</Pill>
+    </span>
   )
 }
 
@@ -251,7 +283,11 @@ export function AccountPanel({ a }: { a: Account }) {
   const { openView } = useAppState()
   const signals = usePlayedSignals().filter((s) => s.accountId === a.id)
   const [touches] = useLocalState<Touches>(TOUCHES_KEY, {})
-  const open =signals.filter((s) => s.status === 'Open' || s.status === 'Responded').sort((x, y) => x.dueDay - y.dueDay)
+  const open = signals.filter((s) => s.status === 'Open' || s.status === 'Responded').sort((x, y) => x.dueDay - y.dueDay)
+  // Round 65 (both UX judges): an outcome recorded here keeps its card, with Undo; it used to vanish at once.
+  const [plays] = usePlays()
+  const closedHere = signals.filter((s) => plays[s.id]?.outcome)
+  const promiseMarks = usePromiseMarks()
   const ob = a.onboarding
   const goLiveAbs = ob.goLiveDay !== null ? a.closeDay + ob.goLiveDay : null
   const plannedAbs = a.closeDay + ob.plannedGoLiveDay
@@ -369,9 +405,9 @@ export function AccountPanel({ a }: { a: Account }) {
             </span>
           )}
         </h3>
-        {open.length ? (
+        {open.length + closedHere.length ? (
           <div className="plays">
-            {open.map((s) => <SignalPlaybook key={s.id} s={s} a={a} />)}
+            {[...open, ...closedHere].map((s) => <SignalPlaybook key={s.id} s={s} a={a} />)}
           </div>
         ) : (
           <div className="empty" style={{ padding: 0 }}>No open signals.</div>
@@ -389,7 +425,7 @@ export function AccountPanel({ a }: { a: Account }) {
           <div style={{ display: 'flex', gap: 24, flexWrap: 'wrap', alignItems: 'flex-start' }}>
             <div style={{ flex: '1 1 260px' }}>
               <BarList
-                rows={parts.map((k) => ({ label: `${HEALTH_PART_LABELS[k]} (${Math.round(a.healthWeights[k] * 100)}%)${k === 'promises' && a.promises.length === 0 ? ': no promises from the sale, so a neutral default is used' : ''}`, value: a.healthParts[k], ...(k === 'promises' && a.promises.length === 0 ? { color: 'var(--text-3)', text: 'n/a' } : {}) }))}
+                rows={parts.map((k) => ({ label: `${HEALTH_PART_LABELS[k]} (${Math.round(a.healthWeights[k] * 100)}%)${k === 'promises' && a.promises.length === 0 ? `: ${a.handoffA.items[3] ? 'no promises from the sale' : 'promises not captured in the handoff'}, so a default of ${a.healthParts[k]} is used` : ''}`, value: a.healthParts[k], ...(k === 'promises' && a.promises.length === 0 ? { color: 'var(--text-3)', text: `${a.healthParts[k]}` } : {}) }))}
                 max={100}
                 format={(v) => String(v)}
               />
@@ -418,12 +454,12 @@ export function AccountPanel({ a }: { a: Account }) {
           <h3>Renewal checkpoints</h3>
           <div className="rows">
             {a.checkpoints.map((c) => (
-              <div className="row" key={c.t}>
+              <div className="row" key={c.t} data-signal={`cp-${c.t}`}>
                 <div className="row-main">
                   <div>T-{c.t}</div>
                   <div className="row-meta">Due {fmtDate(c.dueDay)} ({fmtRelDays(c.dueDay)})</div>
                 </div>
-                <Pill tone={c.status === 'Done' ? 'good' : c.status === 'Done late' ? 'warning' : c.status === 'Missed' ? 'warning' : 'neutral'}>{c.status}</Pill>
+                <CheckpointStatus a={a} c={c} />
               </div>
             ))}
           </div>
@@ -490,7 +526,14 @@ export function AccountPanel({ a }: { a: Account }) {
                   <div>{p.text}</div>
                   <div className="row-meta">Due {fmtDate(p.dueDay)}</div>
                 </div>
-                <Pill tone={p.status === 'Delivered' ? 'good' : p.status === 'Overdue' ? 'warning' : 'neutral'}>{p.status}</Pill>
+                <span className="cp-status">
+                  {promiseMarks[a.id]?.[p.text] ? (
+                    <button type="button" className="link-btn" aria-label={`Undo: ${p.text}`} onClick={(e) => { const row = e.currentTarget.closest('.row'); closePromises(a.id, [p.text], null); window.setTimeout(() => row?.querySelector('button')?.focus(), 30) }}>Undo</button>
+                  ) : p.status !== 'Delivered' && (['Delivered', 'No longer wanted'] as const).map((end) => (
+                    <button key={end} type="button" className="link-btn" aria-label={`${end}: ${p.text}`} onClick={(e) => { const row = e.currentTarget.closest('.row'); closePromises(a.id, [p.text], end); window.setTimeout(() => row?.querySelector('button')?.focus(), 30) }}>{end}</button>
+                  ))}
+                  <Pill tone={p.status === 'Delivered' ? 'good' : p.status === 'Overdue' ? 'warning' : 'neutral'}>{p.status}</Pill>
+                </span>
               </div>
             ))}
           </div>

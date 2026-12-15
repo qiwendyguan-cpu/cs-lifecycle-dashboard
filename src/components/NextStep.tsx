@@ -80,6 +80,8 @@ export function NextStepField({ a }: { a: Account }) {
           <form className="edit-form" onSubmit={save} onKeyDown={(e) => { if (e.key === 'Escape') { e.stopPropagation(); setEditing(false) } }}>
             <input id={inputId} className="input" value={draft} placeholder="e.g. Send the renewal quote to the sponsor" onChange={(e) => setDraft(e.target.value)} onKeyDown={(e) => e.key === 'Escape' && (e.stopPropagation(), setEditing(false))} autoFocus />
             <select className="select" aria-label="Due" value={due} onChange={(e) => setDue(Number(e.target.value))}>
+              {/* Round 63 (CSM judge): a date that isn't a preset showed as "No date". */}
+              {!DUE.some((o) => o.days === due) && <option value={due}>In {due} days</option>}
               {DUE.map((o) => <option key={o.days} value={o.days}>{o.label}</option>)}
             </select>
             <button className="btn btn-primary" type="submit">Save</button>

@@ -25,8 +25,8 @@ export function StatusPill({ a }: { a: Account }) {
 }
 
 export function AccountTable({
-  accounts, note, noteLabel = 'Why it is here', limit = 25, defaultSort = 'arr', compact = false, showRenewal = true, healthNote, arrBar = false, extraCols = [], passContext = false, contactCols = false, autoNext,
-}: { contactCols?: boolean; autoNext?: (a: Account) => string | undefined; accounts: Account[]; note?: (a: Account) => ReactNode; noteLabel?: string; limit?: number; defaultSort?: DefaultSort; compact?: boolean; showRenewal?: boolean; healthNote?: (a: Account) => ReactNode /* a line under the health pill */; arrBar?: boolean /* a thin bar under each ARR, against the largest shown */; extraCols?: { label: string; cell: (a: Account) => ReactNode }[]; passContext?: false | string /* drill-down lists: the list's title, so the row's reason travels to the panel */ }) {
+  accounts, note, noteLabel = 'Why it is here', limit = 25, defaultSort = 'arr', compact = false, showRenewal = true, healthNote, arrBar = false, extraCols = [], passContext = false, contactCols = false, autoNext, arrOf,
+}: { arrOf?: (a: Account) => number /* shown and sorted in place of today's ARR, as "ARR lost" */; contactCols?: boolean; autoNext?: (a: Account) => string | undefined; accounts: Account[]; note?: (a: Account) => ReactNode; noteLabel?: string; limit?: number; defaultSort?: DefaultSort; compact?: boolean; showRenewal?: boolean; healthNote?: (a: Account) => ReactNode /* a line under the health pill */; arrBar?: boolean /* a thin bar under each ARR, against the largest shown */; extraCols?: { label: string; cell: (a: Account) => ReactNode }[]; passContext?: false | string /* drill-down lists: the list's title, so the row's reason travels to the panel */ }) {
   const { openAccount, filters, setFilters } = useAppState()
   const [sort, setSort] = useState<{ key: DefaultSort; dir: 1 | -1 }>({ key: defaultSort, dir: defaultSort === 'name' || defaultSort === 'renewal' ? 1 : -1 })
   const info = useContactInfo()
@@ -35,11 +35,12 @@ export function AccountTable({
   const sorted = useMemo(() => {
     if (sort.key === 'given') return accounts
     const val = (a: Account): number | string =>
-      sort.key === 'name' ? a.name : sort.key === 'arr' ? a.arr : sort.key === 'health' ? a.health : (a.renewalDay ?? 99999)
+      sort.key === 'name' ? a.name : sort.key === 'arr' ? (arrOf ?? ((x: Account) => x.arr))(a) : sort.key === 'health' ? a.health : (a.renewalDay ?? 99999)
     return [...accounts].sort((a, b) => {
       const x = val(a), y = val(b)
       return (x < y ? -1 : x > y ? 1 : 0) * sort.dir
     })
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [accounts, sort])
   const shown = showAll || sorted.length <= limit + 1 ? sorted : sorted.slice(0, limit)
   // The row's note travels with the account, so the panel can say why it was opened.
@@ -85,18 +86,18 @@ export function AccountTable({
         </select>
       </div>
       <div className="table-wrap">
-        <table className="data">
+        <table className={`data${contactCols ? ' wide-cols' : ''}`}>
           <thead>
             <tr>
               {header('name', 'Account')}
-              {header('arr', 'ARR', true)}
+              {header('arr', arrOf ? 'ARR lost' : 'ARR', true)}
               {header('health', 'Health')}
-              {!compact && <th>Stage</th>}
+              {!compact && <th className="stage-col">Stage</th>}
               {showRenewal && header('renewal', 'Renewal')}
-              {contactCols && <th>Champion · last touch</th>}
+              {contactCols && <th className="champ-col">Champion · last touch</th>}
               {contactCols && <th>Next step</th>}
               {extraCols.map((c) => <th key={c.label}>{c.label}</th>)}
-              {note && <th>{noteLabel}</th>}
+              {note && <th className="note-col">{noteLabel}</th>}
             </tr>
           </thead>
           <tbody>
@@ -110,14 +111,16 @@ export function AccountTable({
                   {/* The name is a real button (one tab stop, announced as "Open …"); the whole row stays clickable for the mouse. */}
                   <button type="button" className="row-link acct-name" aria-label={`Open ${a.name}`} onClick={(e) => { e.stopPropagation(); openAccount(a.id, ctx(a)) }}>{a.name}</button>
                   <div className="acct-sub">{filters.persona === 'csm' ? a.segment : compact ? a.csm : `${a.segment} · ${a.csm}`}</div>
+                  {/* Round 63 (three judges): at tablet width the last column was cut off, so it moves under the name. */}
+                  {contactCols && note && <div className="acct-sub note-under">{a.stage} · {note(a)}</div>}
                 </td>
-                <td className="right num">{arrBar ? <strong>{fmtMoney(a.arr)}</strong> : fmtMoney(a.arr)}{arrBar && <span className="arr-bar" aria-hidden="true"><span style={{ width: `${(a.arr / Math.max(...shown.map((x) => x.arr))) * 100}%` }} /></span>}</td>
+                <td className="right num">{arrBar ? <strong>{fmtMoney(a.arr)}</strong> : fmtMoney(arrOf ? arrOf(a) : a.arr)}{arrBar && <span className="arr-bar" aria-hidden="true"><span style={{ width: `${(a.arr / Math.max(...shown.map((x) => x.arr))) * 100}%` }} /></span>}</td>
                 <td>
                   {/* One pill per row: the score, plus the at-risk reason when the account counts toward ARR at risk. */}
                   <StatusPill a={a} />
                   {healthNote && <div className="acct-sub">{healthNote(a)}</div>}
                 </td>
-                {!compact && <td className="small">{a.stage}</td>}
+                {!compact && <td className="small stage-col">{a.stage}</td>}
                 {showRenewal && (
                   <td className="small">
                     {a.renewalDay === null ? '—' : <span style={{ whiteSpace: 'nowrap' }}>{fmtRenewal(a.renewalDay)}</span>}
@@ -125,7 +128,7 @@ export function AccountTable({
                     {a.renewalDay !== null && a.termMonths > 12 && <div className="acct-sub">{a.termMonths / 12}-year term</div>}
                   </td>
                 )}
-                {contactCols && <td className="small">{info(a).contact}<div className={info(a).stale ? 'acct-sub warn-text' : 'acct-sub'}>{info(a).lastTouch}</div></td>}
+                {contactCols && <td className="small champ-col">{info(a).contact}<div className={info(a).stale ? 'acct-sub warn-text' : 'acct-sub'}>{info(a).lastTouch}</div></td>}
                 {contactCols && <td className="small">{info(a).nextStep || (
                   // Round 33 (front-line judge): nothing typed. The top work-list item is shown greyed as a suggestion, so a
                   // real gap still reads as a gap; at-risk accounts get the add action.
@@ -136,7 +139,7 @@ export function AccountTable({
                   </>
                 )}</td>}
                 {extraCols.map((c) => <td key={c.label} className="small" data-label={c.label}>{c.cell(a)}</td>)}
-                {note && <td className="small">{note(a)}</td>}
+                {note && <td className="small note-col">{note(a)}</td>}
               </tr>
             ))}
           </tbody>

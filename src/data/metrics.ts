@@ -17,6 +17,8 @@ export const median = (xs: number[]) => {
 }
 export const ratio = (a: number, b: number) => (b ? a / b : 0)
 export const activeAccounts = (accts: Account[]) => accts.filter((a) => a.stage !== 'Churned')
+/** Active accounts with a health score: one signed days ago has none yet, so it is in no band or average (round 63). */
+export const scoredAccounts = (accts: Account[]) => accts.filter(isScored)
 export const utilization = (a: Account) => ratio(a.activeSeats, a.seats)
 
 // ---------- retention ----------
@@ -60,7 +62,8 @@ export const totalArr = (accts: Account[]) => sum(accts.map((a) => a.arr))
 // ---------- risk ----------
 // 2026-12-10 (user): industry standard. The band comes from the health score alone: At risk under 50, Watch 50–69,
 // Healthy 70+. The renewal forecast (the CSM call) is separate, on the Renewal tab.
-export const isAtRisk = (a: Account) => a.stage !== "Churned" && a.health < 50
+export const isScored = (a: Account) => a.stage !== 'Churned' && a.stage !== 'Contract signed'
+export const isAtRisk = (a: Account) => isScored(a) && a.health < 50
 /** Short pill label for an at-risk account. */
 export const riskReason = (_a: Account) => "At risk"
 /** Where the score and the CSM call disagree: the accounts a manager should ask about. */
@@ -217,7 +220,7 @@ const HEALTH_BOARD_START = new Date(2026, 9, 5)
 /** Today's active accounts in each health band, by week (named by its Monday), month or quarter, from real weekly scores
  *  only. A month or quarter shows its last weekly score. An account counts from the week it signed. */
 export function healthTrend(accts: Account[], grain: Grain = 'week') {
-  const live = activeAccounts(accts)
+  const live = scoredAccounts(accts)
   const rows = WEEK_LABELS.map((_, w) => {
     const d = dateOf((w - 12) * 7)
     const monday = new Date(d.getFullYear(), d.getMonth(), d.getDate() - ((d.getDay() + 6) % 7))
@@ -275,7 +278,7 @@ export function signalStats(signals: Signal[], accts: Account[]) {
   const open = mine.filter((s) => s.status === 'Open')
   const responded = mine.filter((s) => s.respondedDay !== null)
   const due = mine.filter((s) => s.respondedDay !== null || s.dueDay < 0)
-  const closedSave = mine.filter((s) => s.status === 'Saved' || s.status === 'Lost')
+  const closedSave = mine.filter((s) => !s.recordedHere).filter((s) => s.status === 'Saved' || s.status === 'Lost')
   const openIds = new Set(mine.filter((s) => s.status === 'Open' || s.status === 'Responded').map((s) => s.accountId))
   return {
     total: mine.length,
@@ -290,7 +293,7 @@ export function saveRateByAction(signals: Signal[]) {
   const actions = [...new Set(SIGNAL_RULES.filter((r) => r.save).map((r) => r.action))]
   return actions
     .map((action) => {
-      const closed = signals.filter((s) => s.action === action && (s.status === 'Saved' || s.status === 'Lost'))
+      const closed = signals.filter((s) => !s.recordedHere && s.action === action && (s.status === 'Saved' || s.status === 'Lost'))
       return { action, closed: closed.length, rate: ratio(closed.filter((s) => s.status === 'Saved').length, closed.length) }
     })
     .filter((r) => r.closed > 0)
@@ -337,7 +340,7 @@ export function csmBooks(accts: Account[], signals: Signal[]) {
       coverage: c.coverage,
       accounts: book.length,
       arr: totalArr(book),
-      avgHealth: Math.round(ratio(sum(book.map((a) => a.health)), book.length)),
+      avgHealth: Math.round(ratio(sum(scoredAccounts(book).map((a) => a.health)), scoredAccounts(book).length)),
       atRisk: book.filter(isAtRisk).length,
       overdueSignals: s.overdue,
       benchmark: BOOK_BENCHMARK[c.coverage],
@@ -434,6 +437,8 @@ export const RETENTION_BENCHMARK = { NRR: 101, GRR: 91, source: 'SaaS Capital 20
 /** Round 31 (judges: 3 vs 4 accounts in My book): renewals to work now. Renewing within the window, or with a notice
  *  deadline inside it. One definition for the My book tile, the My renewals card and the checkpoint table. */
 export const noticeDayOf = (a: Account): number | null => contractFor(a).noticeDay
+/** The notice deadline while it is ahead, then the renewal. */
+export const nextDeadline = (a: Account) => { const n = noticeDayOf(a); return n !== null && n >= 0 ? n : a.renewalDay! }
 export const renewalToWork = (a: Account, window = RENEWAL_WINDOW) => {
   if (a.stage === 'Churned' || a.renewalDay === null || a.renewalDay < 0) return false
   if (a.renewalDay <= window) return true

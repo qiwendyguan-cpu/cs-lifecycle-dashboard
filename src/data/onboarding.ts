@@ -529,6 +529,7 @@ export function lastTouchFor(a: Account): { days: number; via: string | null } {
 // Round 52 (CSM judge): it is due on that first missed date, so the signal, the work list and the tracker agree.
 {
   const late = new Map<string, number>()
+  const startedIds = new Set<string>() // kickoff held; before it there is no implementation to unblock (round 64)
   for (const r of onboardingRecords(ACCOUNTS.filter((a) => a.stage === 'Onboarding' || a.stage === 'Contract signed'))) {
     if (!r.late || r.dealType !== 'New customer') continue
     const days = [
@@ -536,6 +537,7 @@ export function lastTouchFor(a: Account): { days: number; via: string | null } {
       ...r.steps.filter((s) => s.status === 'Late').map((s) => s.dueDay!),
       ...(r.draftReviewedDay === null && r.draftReviewDue < 0 ? [r.draftReviewDue] : []),
     ].filter((d) => d !== null && d < 0)
+    if (r.steps.some((s) => s.key === 'kickoff' && s.doneDay !== null)) startedIds.add(r.account.id)
     late.set(r.account.id, Math.max(-60, Math.min(...days, -0.5)))
   }
   const rule = SIGNAL_RULES.find((x) => x.type === 'Onboarding late')!
@@ -546,6 +548,6 @@ export function lastTouchFor(a: Account): { days: number; via: string | null } {
   let seq = 0
   for (const [id, day] of late) {
     const a = ACCOUNTS.find((x) => x.id === id)!
-    SIGNALS.push({ id: `SIG-OL${String(++seq).padStart(3, '0')}`, accountId: id, type: 'Onboarding late', owner: a.csm, action: rule.action, createdDay: day, dueDay: day, respondedDay: null, status: 'Open' })
+    SIGNALS.push({ id: `SIG-OL${String(++seq).padStart(3, '0')}`, accountId: id, type: 'Onboarding late', owner: a.csm, action: startedIds.has(id) ? rule.action : 'Finish the handoff', createdDay: day, dueDay: day, respondedDay: null, status: 'Open' })
   }
 }

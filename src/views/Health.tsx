@@ -17,10 +17,6 @@ import { WEEK_LABELS } from '../data/generate.ts'
 
 const SEGMENTS = ['Enterprise', 'Mid-Market', 'Commercial'] as const
 
-const weakestPart = (a: Account) => {
-  const [k] = (Object.entries(a.healthParts) as [keyof HealthParts, number][]).sort((x, y) => x[1] - y[1])[0]
-  return HEALTH_PART_LABELS[k].toLowerCase()
-}
 /** Short enough for a half-width table: "−16 (79→63), mostly product usage −9". */
 const moveNote = (a: Account) => {
   const d = M.healthChange4w(a)
@@ -37,7 +33,7 @@ const moveNote = (a: Account) => {
  *  cards sit in the page's one More analysis fold (RiskSummary). */
 export function HealthView({ manager = false }: { manager?: boolean }) {
   const { accounts, openList, filters } = useAppState()
-  const live = M.activeAccounts(accounts)
+  const live = M.scoredAccounts(accounts)
   // 2026-12-15 (user): weekly, monthly or quarterly, from the first Monday of October; only weeks the data has.
   const [grain, setGrain] = useState<M.Grain>('week')
   const weekly = M.healthTrend(accounts)
@@ -108,7 +104,7 @@ export function HealthView({ manager = false }: { manager?: boolean }) {
           label="ARR at risk (health under 50)"
           value={fmtMoney(M.totalArr(atRisk))}
           foot={`${plural(atRisk.length, 'account')} · health score only, not the forecast`}
-          onClick={() => openList({ title: 'At risk (health under 50)', subtitle: 'Health score under 50', accounts: atRisk, note: (a) => `Weakest: ${weakestPart(a)}` })}
+          onClick={() => openList(D.atRiskList(accounts))}
         />
         <Tile
           label="Newly at risk"

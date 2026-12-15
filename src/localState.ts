@@ -50,3 +50,6 @@ export function useLocalState<T>(key: string, fallback: T): [T, (next: T | ((pre
 
 /** Read without subscribing (for plain functions such as the work-queue builder). */
 export const readLocal = <T,>(key: string, fallback: T): T => read(key, fallback)
+
+/** Change a value from a plain function; every component using the key updates. */
+export const updateLocal = <T,>(key: string, fallback: T, next: (prev: T) => T) => write(key, next(read(key, fallback)))

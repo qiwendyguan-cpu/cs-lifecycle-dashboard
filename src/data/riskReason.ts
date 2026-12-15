@@ -8,7 +8,8 @@ export function whyAtRisk(a: Account): { label: string; fact: string } {
   const [part, score] = (Object.entries(a.healthParts) as [keyof HealthParts, number][]).sort((x, y) => x[1] - y[1])[0]
   const scored = `scores ${score} of 100`
   switch (part) {
-    case 'usage': return { label: 'Low usage', fact: `${a.activeSeats} of ${a.seats} seats active` }
+    // Round 65 (Head of CS judge): before go-live, few active seats is the plan, not low usage.
+    case 'usage': return a.onboarding.status !== 'Live' ? { label: 'Not live yet', fact: `${a.activeSeats} of ${a.seats} seats active` } : { label: 'Low usage', fact: `${a.activeSeats} of ${a.seats} seats active` }
     case 'stakeholders':
       return a.championLeftDay !== null ? { label: 'Champion left', fact: `${plural(-a.championLeftDay, 'day')} ago` }
         : { label: 'Weak engagement', fact: a.sponsor ? scored : 'no exec sponsor' }

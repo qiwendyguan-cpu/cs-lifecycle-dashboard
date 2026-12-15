@@ -3,7 +3,8 @@
 // &account=<id> (UX judge, round 20), so a link opens on that account; lists and other panels stay in memory.
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { applyEdits, EDITS_KEY, type EditStore } from './data/edits.ts'
-import { ACCOUNTS, SIGNALS, CSMS, type Account, type Segment, type Region, type Signal } from './data/generate.ts'
+import { PROMISES_KEY, type PromiseMarks } from './data/generate.ts'
+import { ACCOUNTS, CHECKPOINTS_KEY, SIGNALS, CSMS, type Account, type Segment, type Region, type Signal } from './data/generate.ts'
 import { withPlay } from './data/playbooks.ts'
 import { useLocalState } from './localState.ts'
 
@@ -103,7 +104,7 @@ function replaceHash(tab: TabId, f: Filters, account: string | null) {
 }
 
 export type DrawerView =
-  | { kind: 'list'; title: string; subtitle?: string; accounts: Account[]; note?: (a: Account) => ReactNode; keepOrder?: boolean /* show in the order given, not by ARR */; story?: { title: string; lines: string[] } /* what moved the number, above the list */ }
+  | { kind: 'list'; title: string; subtitle?: string; accounts: Account[]; note?: (a: Account) => ReactNode; keepOrder?: boolean /* show in the order given, not by ARR */; arrOf?: (a: Account) => number /* ARR lost, for churned accounts whose ARR is now 0 */; story?: { title: string; lines: string[] } /* what moved the number, above the list */ }
   | { kind: 'account'; id: string; context?: string /* why it was opened, e.g. the invoice row it came from */; focus?: string /* a signal id to scroll to */ }
   /** Any other panel (a handoff, QBR prep, a feature request): its own step in Back history. */
   | { kind: 'view'; title: string; subtitle?: string; wide?: boolean; body: () => ReactNode; context?: string; focus?: string }
@@ -279,6 +280,8 @@ export function StateProvider({ children }: { children: ReactNode }) {
 
   // Inline edits made in this browser (forecast, champion, sponsor) apply everywhere.
   const [edits] = useLocalState<EditStore>(EDITS_KEY, {})
+  const [checkpoints] = useLocalState<Record<string, number[]>>(CHECKPOINTS_KEY, {}) // a checkpoint marked done updates every list
+  const [promises] = useLocalState<PromiseMarks>(PROMISES_KEY, {})
   const accounts = useMemo(
     () =>
       ACCOUNTS.filter(
@@ -287,7 +290,8 @@ export function StateProvider({ children }: { children: ReactNode }) {
           (filters.region === 'All' || a.region === filters.region) &&
           (filters.csm === 'All' || a.csm === filters.csm),
       ).map((a) => applyEdits(a, edits[a.id])),
-    [filters.segment, filters.region, filters.csm, edits],
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [filters.segment, filters.region, filters.csm, edits, checkpoints, promises],
   )
   // An outcome recorded in this browser (Saved, Lost, Resolved) closes the signal everywhere: feed, tiles,
   // counts and the work queue all read this one list.

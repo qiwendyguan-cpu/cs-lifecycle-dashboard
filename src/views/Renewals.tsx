@@ -2,6 +2,7 @@
 // checkpoints happening on time, and why do customers leave?
 import { useState } from 'react'
 import { AS_OF, isRiskyCall, type Account, type Checkpoint, type Forecast } from '../data/generate.ts'
+import { outstandingCheckpoint } from '../data/generate.ts'
 import * as M from '../data/metrics.ts'
 import * as D from '../data/drill.ts'
 import { ACCOUNT_BY_ID, useAppState } from '../state.tsx'
@@ -27,7 +28,7 @@ const calDay = (i: number) => Math.round((calDate(i).getTime() - new Date(AS_OF.
 /** Median for private B2B SaaS companies (SaaS Capital, 2025). Sources are listed on the About tab. */
 const BENCHMARK = M.RETENTION_BENCHMARK
 const CP_TONE: Record<Checkpoint['status'], Tone> = { Done: 'good', 'Done late': 'warning', Missed: 'warning', 'Due soon': 'accent', Upcoming: 'neutral' }
-const CP_SHORT: Record<Checkpoint['status'], string> = { Done: 'Done', 'Done late': 'Late', Missed: 'Missed', 'Due soon': 'Due', Upcoming: 'Later' }
+const CP_SHORT: Record<Checkpoint['status'], string> = { Done: 'Done', 'Done late': 'Done late', Missed: 'Missed', 'Due soon': 'Due soon', Upcoming: 'Upcoming' }
 const CP_NAME: Record<Checkpoint['t'], string> = { 120: 'Value review', 90: 'Exec sponsor', 60: 'Proposal', 30: 'Signature' }
 
 export function RenewalsView() {
@@ -66,6 +67,7 @@ export function RenewalsView() {
   const noticeSoon = upcoming.filter((a) => { const n = M.noticeDayOf(a); return n !== null && n >= 0 && n <= 30 && a.renewalDay! > 30 }).length
   const { open: work } = useWorkItems()
   const renewalWork = work.filter((i) => i.kind === 'Renewal')
+  const nextSteps = renewalWork.filter((i) => i.id.startsWith('task:')).length
   const cpWork = renewalWork.filter((i) => i.id.startsWith('cp:')).length
   // Round 28b fix: this list keeps the renewal-window definition Overview uses (same count everywhere). At-risk accounts
   // that renew later but must be decided sooner (notice deadline within 90 days) are named in the subtitle and lead
@@ -73,7 +75,8 @@ export function RenewalsView() {
   // Round 37 (usability judge): in My book every card on this tab uses the same renewals-to-work base as the tiles.
   const atRiskRenewals = (mine ? toWork : upcoming).filter(riskyHere).sort((a, b) => b.arr - a.arr)
   const noticeIn = mine ? [] : M.activeAccounts(accounts).filter((a) => a.renewalDay !== null && a.renewalDay > 120 && M.isAtRisk(a) && (() => { const n = contractFor(a).noticeDay; return n !== null && n >= 0 && n <= M.RENEWAL_WINDOW })())
-  const laterCalls = mine ? M.activeAccounts(accounts).filter((a) => isRiskyCall(a.forecast) && !toWork.includes(a) && a.renewalDay !== null).sort((a, b) => a.renewalDay! - b.renewalDay!) : []
+  // Round 63 (Head of CS judge: Zephyrine, $306K, Expected to churn with notice in 91 days, was nowhere on the manager's page).
+  const laterCalls = M.activeAccounts(accounts).filter((a) => isRiskyCall(a.forecast) && !(mine ? toWork : [...upcoming, ...noticeIn]).includes(a) && a.renewalDay !== null).sort((a, b) => (mine ? a.renewalDay! - b.renewalDay! : b.arr - a.arr))
   const laterToWork = mine ? toWork.filter((a) => !upcoming.includes(a)) : []
 
   const monthCard = (
@@ -111,15 +114,15 @@ export function RenewalsView() {
             value={fmtMoney(mine ? M.totalArr(toWork) : fc.renewing)}
             foot={mine ? `${plural(toWork.length, 'account')}${toWork.length > upcoming.length ? `: ${upcoming.length} renewing (${fmtMoney(fc.renewing)}), ${laterToWork.length} later with a notice deadline (${fmtMoney(M.totalArr(laterToWork))})` : ''}` : plural(fc.accounts, 'account')}
             onClick={() =>
-              openList({
-                title: mine ? 'Renewals to work, next 120 days' : 'Renewing in the next 120 days',
+              openList(mine ? D.renewalsToWorkList(toWork) : {
+                title: 'Renewing in the next 120 days',
                 subtitle: 'Sorted by renewal date', keepOrder: true,
-                accounts: [...(mine ? toWork : upcoming)].sort((a, b) => a.renewalDay! - b.renewalDay!),
+                accounts: [...upcoming].sort((a, b) => a.renewalDay! - b.renewalDay!),
                 note: (a) => `call: ${forecastLabel(a)} · ${fmtRelDays(a.renewalDay!)}`,
               })
             }
           />
-        <Tile label="Risk-adjusted renewals" value={fmtMoney(radj.riskAdjusted)} foot={`${fmtPct(M.ratio(radj.riskAdjusted, radj.renewing))} of ${fmtMoney(radj.renewing)}${mine ? ', renewals to work' : ''} · ${M.FORECAST_WEIGHTS_TEXT}`} onClick={() => openList(D.riskAdjustedList(mine ? toWork : upcoming, mine))} />
+        <Tile label="Risk-adjusted renewals" value={fmtMoney(radj.riskAdjusted)} foot={`${fmtPct(M.ratio(radj.riskAdjusted, radj.renewing))} of ${fmtMoney(radj.renewing)}${mine ? ', renewals to work' : ''}`} onClick={() => openList(D.riskAdjustedList(mine ? toWork : upcoming, mine))} />
         {/* New to this tab (NRR and GRR, with their trend, are on Overview). */}
         <Tile
           label="Renewing in 30 days"
@@ -133,7 +136,7 @@ export function RenewalsView() {
         <Tile
           label="Renewal tasks open"
           value={renewalWork.length}
-          foot={`${cpWork} checkpoints · ${renewalWork.filter((i) => i.id.startsWith('fc:')).length} risky calls · ${renewalWork.filter((i) => i.id.startsWith('rc:')).length} to confirm`}
+          foot={`${cpWork} checkpoints · ${renewalWork.filter((i) => i.id.startsWith('fc:')).length} risky calls · ${renewalWork.filter((i) => i.id.startsWith('rc:')).length} to confirm${nextSteps ? ` · ${plural(nextSteps, 'next step')}` : ''}`}
           onClick={() => openList({ title: 'Open renewal tasks', subtitle: 'The Renewals items in the work list, most urgent first', keepOrder: true, accounts: [...new Map(renewalWork.map((i) => [i.accountId, ACCOUNT_BY_ID.get(i.accountId)!])).values()], note: (a) => renewalWork.filter((i) => i.accountId === a.id).map((i) => i.title).join(' · ') })}
         />
       </div>
@@ -159,9 +162,9 @@ export function RenewalsView() {
             note={(a) => { const n = contractFor(a).noticeDay; const when = n !== null && n >= 0 ? `Notice deadline ${fmtRelDays(n)}, renews ${fmtRelDays(a.renewalDay!)}` : `Renews ${fmtRelDays(a.renewalDay!)}`; return (a.forecast ? `${when} · call: ${M.callText(a)}${a.forecastReason ? ` (${a.forecastReason.toLowerCase()})` : ''}` : when) }}
           />}
           {/* Round 39 (front-line CSM judge): the CSM's own In doubt / Expected to churn calls renewing after the window. */}
-          {mine && laterCalls.length > 0 && (
-            <button type="button" className="link-btn" style={{ marginTop: 8 }} onClick={() => openList({ title: 'Your In doubt or Expected to churn calls, renewing later', subtitle: 'Outside the 120-day window, soonest first', keepOrder: true, accounts: laterCalls, note: (a) => `call: ${forecastLabel(a)} · health ${a.health} · renews ${fmtRelDays(a.renewalDay!)}` })}>
-              Also called In doubt or Expected to churn, renewing later: {laterCalls.map((a) => a.name).slice(0, 2).join(', ')}{laterCalls.length > 2 ? ` +${laterCalls.length - 2}` : ''} ›
+          {laterCalls.length > 0 && (
+            <button type="button" className="link-btn" style={{ marginTop: 8 }} onClick={() => openList({ title: `${mine ? 'Your ' : ''}In doubt or Expected to churn calls, renewing later`, subtitle: `Outside the 120-day window, ${mine ? 'soonest' : 'largest ARR'} first`, keepOrder: true, accounts: laterCalls, note: (a) => `call: ${forecastLabel(a)} · health ${a.health} · renews ${fmtRelDays(a.renewalDay!)}` })}>
+              Also called In doubt or Expected to churn, renewing later ({fmtMoney(M.totalArr(laterCalls))}): {laterCalls.map((a) => a.name).slice(0, 2).join(', ')}{laterCalls.length > 2 ? ` +${laterCalls.length - 2}` : ''} ›
             </button>
           )}
         </Card>
@@ -192,23 +195,29 @@ export function RenewalsView() {
   )
 }
 
+// The next date that matters (metrics.ts) orders this table and My renewals alike.
+const nextDate = M.nextDeadline
+const noticeAhead = (a: Account, days = 30) => { const n = M.noticeDayOf(a); return n !== null && n >= 0 && n <= days }
 function CheckpointCard() {
   const { accounts, openAccount } = useAppState()
   const rows = M.activeAccounts(accounts)
     // Round 31 (front-line judge): a renewal whose notice deadline falls in the window is in this table too.
     .filter((a) => M.renewalToWork(a))
-    .sort((a, b) => a.renewalDay! - b.renewalDay!)
-  const byNotice = (a: Account) => a.renewalDay! > 120
+    .sort((a, b) => nextDate(a) - nextDate(b))
+  // Round 65 (CSM judge: Deltaview, notice tomorrow, left the table once its T-60 was done): a notice deadline within 30 days keeps the row.
+  const byNotice = (a: Account) => a.renewalDay! > 120 || noticeAhead(a)
+  // Round 66 (three judges): attention means there is work for it. A Commit call needs none, nor does a notice date months out.
+  const attention = (a: Account) => !!outstandingCheckpoint(a) || a.checkpoints.some((c) => c.status === 'Due soon') || (noticeAhead(a) && a.forecast !== 'Commit')
   // Renewals with a missed or due-soon checkpoint first; the rest one click away.
   const [showAll, setShowAll] = useState(false)
-  const needs = rows.filter((a) => byNotice(a) || a.checkpoints.some((c) => c.status === 'Missed' || c.status === 'Due soon'))
+  const needs = rows.filter(attention)
   const shown = showAll ? rows : needs.slice(0, 10)
   return (
-    <Card title="Renewal checkpoints" sub={`${plural(rows.length, 'renewal')} to work in the next 120 days (renewing, or a notice deadline), ${needs.length ? needs.length : 'none'} with a checkpoint missed or due soon or a notice deadline coming${showAll || !needs.length ? '' : needs.length > 10 ? ' (first 10 shown)' : ' (shown)'}, soonest first; ${fmtPct(M.checkpointOnTime(accounts))} of past checkpoints done on time. Value review at 120 days out, exec sponsor at 90, proposal at 60, signature at 30.`}>
+    <Card title="Renewal checkpoints" sub={`${needs.length ? `${needs.length} of ${plural(rows.length, 'renewal')} to work ${needs.length === 1 ? 'needs' : 'need'} attention, soonest deadline first` : 'No renewal needs attention now'}. Attention means a checkpoint missed or due soon, or a notice deadline within 30 days on a renewal not called Commit; the rest are behind Show all. ${fmtPct(M.checkpointOnTime(accounts))} of past checkpoints done on time. Value review at 120 days out, exec sponsor at 90, proposal at 60, signature at 30.`}>
       {shown.length === 0 ? (
         <div className="empty">{rows.length ? 'No checkpoint missed or due soon.' : 'No renewals in the next 120 days for this filter.'}</div>
       ) : (
-        <div className="table-wrap" style={{ maxHeight: 420, overflowY: 'auto' }}>
+        <div className="table-wrap">
           <table className="data">
             <thead>
               <tr>
@@ -248,7 +257,7 @@ function CheckpointCard() {
           {showAll ? 'Show fewer' : `Show all ${rows.length} renewals`}
         </button>
       )}
-      <div className="small muted" style={{ marginTop: 6 }}>Late = done after its date · Due = due within 14 days · Later = not due yet.</div>
+      <div className="small muted" style={{ marginTop: 6 }}>Done late = done after its date · Due soon = due within 14 days.</div>
     </Card>
   )
 }
@@ -272,7 +281,7 @@ function ChurnCard() {
             label: (
               <button
                 className="link-btn"
-                onClick={() => openList({ title: `Churned: ${r.reason}`, subtitle: 'Last 12 months', accounts: churned.filter((a) => (a.churnReason ?? 'Unknown') === r.reason), note: (a) => `Left ${a.churnDay !== null ? fmtRelDays(a.churnDay) : 'this year'} · ${fmtMoney(a.arrHistory[12])} a year ago` })}
+                onClick={() => openList({ title: `Churned: ${r.reason}`, subtitle: 'Last 12 months, largest ARR lost first', arrOf: (a) => a.arrHistory[12], accounts: churned.filter((a) => (a.churnReason ?? 'Unknown') === r.reason), note: (a) => `Left ${a.churnDay !== null ? fmtRelDays(a.churnDay) : 'this year'}` })}
               >
                 {r.reason} ({r.accounts})
               </button>

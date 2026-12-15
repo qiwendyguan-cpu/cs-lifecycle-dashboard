@@ -5,7 +5,7 @@ import { useState } from 'react'
 import * as M from '../data/metrics.ts'
 import * as D from '../data/drill.ts'
 import { useAppState } from '../state.tsx'
-import { fmtMoney, fmtPct, plural } from '../format.ts'
+import { fmtRelDays, fmtMoney, fmtPct, plural } from '../format.ts'
 import { BarList, Card, Tile } from '../components/ui.tsx'
 import { Waterfall } from '../components/charts.tsx'
 import { AccountTable } from '../components/AccountTable.tsx'
@@ -14,12 +14,13 @@ import { dateOf } from '../data/generate.ts'
 /** Round 31 (Head of CS judge: Expansion had no "who needs help"): open deals that are behind for their close
  *  date (still Identified or Qualified with 30 days or less to go) or sit on an at-risk account. Largest first. */
 function DealsNeedingHelp() {
-  const { accounts, openAccount } = useAppState()
+  const { accounts, openAccount, filters } = useAppState()
   const rows = M.activeAccounts(accounts).flatMap((a) => a.opportunities.map((o) => {
     const behind = o.closeDay <= 30 && (o.stage === 'Identified' || o.stage === 'Qualified')
     const risky = M.isAtRisk(a)
-    const why = [behind ? `still ${o.stage.toLowerCase()}, closes in ${o.closeDay} days` : null, risky ? M.riskReason(a).replace('At risk · ', 'account at risk: ') : null].filter(Boolean).join(' · ')
-    const next = risky ? `${a.csm}: settle the risk before pushing the deal` : `${a.csm} + ${a.ae}: get to proposal or move the date`
+    const why = [behind ? `Still ${o.stage.toLowerCase()}, closes in ${o.closeDay} days` : null, risky ? M.riskReason(a).replace('At risk · ', 'Account at risk: ') : null].filter(Boolean).join(' · ')
+    const who = filters.persona === 'csm' ? 'You' : a.csm // round 62: My book says "you"
+    const next = risky ? `${who}: settle the risk before pushing the deal` : `${who} + ${a.ae}: get to proposal or move the date`
     return { a, o, behind, risky, why, next }
   })).filter((r) => r.behind || r.risky).sort((x, y) => y.o.amount - x.o.amount)
   const [all, setAll] = useState(false)
@@ -82,7 +83,7 @@ export function ExpansionView() {
           label="Closing in 90 days"
           value={fmtMoney(M.sum(closing.map((o) => o.amount)))}
           foot={plural(closing.length, 'opportunity', 'opportunities')}
-          onClick={() => openList({ title: 'Expansion closing in 90 days', subtitle: 'Open opportunities by expected close date', accounts: [...new Set(closing.map((o) => o.accountId))].map((id) => live.find((a) => a.id === id)!).filter(Boolean), note: oppNote })}
+          onClick={() => openList({ title: 'Expansion closing in 90 days', subtitle: 'Soonest expected close first', keepOrder: true, accounts: [...new Set([...closing].sort((x, y) => x.closeDay - y.closeDay).map((o) => o.accountId))].map((id) => live.find((a) => a.id === id)!).filter(Boolean), note: (a) => closing.filter((o) => o.accountId === a.id).sort((x, y) => x.closeDay - y.closeDay).map((o) => `${o.type} ${fmtMoney(o.amount)}, ${o.stage.toLowerCase()}, closes ${fmtRelDays(o.closeDay)}`).join(' · ') })}
         />
       </div>
 
@@ -140,7 +141,7 @@ export function ExpansionView() {
           defaultSort="arr"
           limit={10}
           noteLabel="Seats and open opportunity"
-          note={(a) => `${a.activeSeats} of ${a.seats} seats${a.activeSeats > a.seats ? " (over cap)" : ""} · ${oppNote(a)} · ${a.csm}`}
+          note={(a) => `${a.activeSeats} of ${a.seats} seats${a.activeSeats > a.seats ? " (over cap)" : ""} · ${oppNote(a)}`}
         />
       </Card>}
 

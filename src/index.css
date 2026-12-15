@@ -1013,3 +1013,63 @@ td.nowrap { white-space: nowrap; }
   .sb-panels { row-gap: 0; }
   .sb-panels > div { display: grid; grid-row: span 3; grid-template-rows: subgrid; align-content: start; }
 }
+
+/* Round 62 (My book): the queue's second and third lines run the full width under the name, instead of sharing a
+   narrow column with the deadline and the menu. */
+@media (min-width: 601px) {
+  .queue-item { gap: 4px 12px; padding: 14px 0; }
+  .queue-body { display: contents; }
+  .queue-body > .queue-main { grid-column: 2; }
+  .queue-body > .queue-ctx, .queue-body > .contact-line { grid-column: 2 / -1; }
+  .queue-side { grid-column: 3; grid-row: 1; }
+  .queue-item > .outcome-ask { grid-column: 2 / -1; }
+}
+/* The tracker's account column keeps a readable width and its next-step pill wraps instead of being cut off. */
+@media (min-width: 601px) { .onb-table td:first-child { min-width: 180px; } }
+.onb-next { display: flex; flex-wrap: wrap; align-items: center; gap: 2px 8px; }
+/* Seven sub-tabs fit on one row from tablet width up, so none starts cut off. */
+@media (min-width: 601px) and (max-width: 900px) { .subtabs button, .subtabs button[aria-selected='true'] { padding: 6px 8px; } }
+/* Where the title wraps under the name, it gets the full width too; the deadline and menu sit on the name's line. */
+@media (min-width: 601px) and (max-width: 1150px) {
+  .queue-body > .queue-main { grid-column: 2 / -1; grid-row: 1; }
+  .queue-main .queue-line { flex-direction: column; align-items: flex-start; gap: 4px; }
+  .queue-main .acct-name { min-height: 32px; max-width: calc(100% - 310px); display: inline-flex; align-items: center; }
+  .queue-side { z-index: 1; }
+}
+
+/* Round 63 */
+.why-rank, .why-rank[open] { max-width: none; text-align: left; }
+.queue-ctx .why-rank[open] { order: 9; }
+.cp-status { display: inline-flex; align-items: center; gap: 10px; }
+.note-under { display: none; }
+@media (min-width: 601px) and (max-width: 1000px) { .wide-cols .note-col, .wide-cols .stage-col { display: none; } .wide-cols .note-under { display: block; } .wide-cols td:first-child { min-width: 150px; } }
+@media (min-width: 601px) and (max-width: 760px) { .wide-cols .champ-col { display: none; } }
+@media (max-width: 600px) {
+  .open-item { width: 100%; text-align: left; align-items: baseline; }
+  .open-item-text > .muted { display: block; }
+  .open-item-dot { display: none; }
+  .subtabs:has(button:last-child[aria-selected='true']) { -webkit-mask-image: none; mask-image: none; }
+  .toast { left: 16px; right: 16px; transform: none; max-width: none; justify-content: space-between; }
+}
+
+/* Round 64 */
+.tile-value.danger { font-weight: 600; }
+.toast-x { text-decoration: none !important; min-width: 24px; }
+@media (min-width: 601px) and (max-width: 900px) { table.data:has(.diff-col) .pill { white-space: normal; } }
+@media (max-width: 600px) { .queue-ctx .why-rank[open] { order: 0; } }
+.table-wrap { position: relative; } /* keeps hidden (sr-only) header text inside the scroll box, so the page never scrolls sideways */
+
+/* Round 65 */
+.play-closed { margin: 4px 0; }
+.play .row-title { white-space: normal; }
+@media (max-width: 600px) { [data-signal='promises'] .row { flex-wrap: wrap; } [data-signal='promises'] .cp-status { flex-wrap: wrap; } }
+/* Red is only for At risk: the adoption split runs green, grey, amber, like its labels. */
+.level-bar .level-1 { background: var(--text-3); }
+.level-bar .level-2 { background: var(--warning-text); }
+@media (max-width: 600px) { [data-signal='promises'] .row-main { flex: 1 1 100%; } }
+@media (max-width: 900px) { .onb-rollup { grid-template-columns: minmax(0, 1fr); } .onb-rollup > div { grid-column: 1 / -1; min-width: 0; } }
+
+/* Round 66 */
+@media (max-width: 600px) { .queue .queue-actions select { min-height: 36px; } }
+.open-item { text-align: left; }
+@media (max-width: 600px) { td.note-col .nowrap { white-space: normal; } }

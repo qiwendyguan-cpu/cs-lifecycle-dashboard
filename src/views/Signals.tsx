@@ -2,12 +2,13 @@
 // whether people act on them in time, and which actions actually save accounts.
 import { useState } from 'react'
 import { npsSnippet } from '../data/voc.ts'
-import { SIGNAL_RULES, type Signal, type SignalType } from '../data/generate.ts'
+import { livePromiseDue, SIGNAL_RULES, type Signal, type SignalType } from '../data/generate.ts'
 import * as M from '../data/metrics.ts'
 import { ACCOUNT_BY_ID, useAppState } from '../state.tsx'
-import { fmtMoney, fmtPct, fmtRelDays, plural, signalDeadline } from '../format.ts'
+import { fmtLate, fmtMoney, fmtPct, fmtRelDays, plural, signalDeadline } from '../format.ts'
 import { BarList, Card, MiniBar, Pill, Segmented, Select, SimpleTable, Tile } from '../components/ui.tsx'
-import { SIGNAL_TONE, SIGNAL_TRIGGER, sortForAttention } from '../components/signals.tsx'
+import { SIGNAL_TRIGGER, sortForAttention } from '../components/signals.tsx'
+import { accountRows, useWorkItems } from '../components/WorkQueue.tsx'
 import { StatusPill } from '../components/AccountTable.tsx'
 import { playProgress, usePlays } from '../components/Playbook.tsx'
 
@@ -114,13 +115,19 @@ function Feed({ manager = false }: { manager?: boolean }) {
   const byArr = (x: Signal, y: Signal) => ACCOUNT_BY_ID.get(y.accountId)!.arr - ACCOUNT_BY_ID.get(x.accountId)!.arr
   const rows = base.filter((s) => type === 'All' || s.type === type)
   if (manager && view !== 'recent') rows.sort(byArr)
+  // Round 63 (UX judge): My book opened on 20 identical detractor rows; it follows Today's work, so the urgent ones lead.
+  const { all: work, open: workOpen } = useWorkItems()
+  const mine = filters.persona === 'csm'
+  // Round 64 (CS Ops judge): the accounts follow Today's work row by row; within one account, its signals go by priority.
+  if (mine && view !== 'recent') { const place = new Map(accountRows(workOpen).map((i, n) => [i.accountId, n])); const score = new Map(work.map((i) => [i.id, i.score])); rows.sort((x, y) => (place.get(x.accountId) ?? 1e6) - (place.get(y.accountId) ?? 1e6) || (score.get(`sig:${y.id}`) ?? 0) - (score.get(`sig:${x.id}`) ?? 0)) }
+  const limit = mine ? 10 : 20
   const [showAll, setShowAll] = useState(false)
-  const shown = showAll ? rows : rows.slice(0, 20)
+  const shown = showAll ? rows : rows.slice(0, limit)
 
   return (
     <Card
       title="Signal feed"
-      sub={`Each signal names an owner, a deadline and the action to take${manager && view !== 'recent' ? ', largest ARR first' : ''}. Click a row to open the account.`}
+      sub={`Each signal names an owner, a deadline and the action to take${manager && view !== 'recent' ? ', largest ARR first' : mine && view !== 'recent' ? ", in Today's work order" : ''}. Click a row to open the account.`}
       actions={
         <>
           <Segmented<View>
@@ -145,12 +152,15 @@ function Feed({ manager = false }: { manager?: boolean }) {
           <div className="table-wrap">
             <table className="data">
               <thead>
-                <tr><th>Signal</th><th>Account</th><th>Owner</th><th>Action</th><th>Raised</th><th>Deadline or status</th></tr>
+                <tr><th>Signal</th><th>Account</th>{!mine && <th>Owner</th>}<th>Action</th><th>Raised</th><th>Deadline or status</th></tr>
               </thead>
               <tbody>
                 {shown.map((s) => {
                   const a = ACCOUNT_BY_ID.get(s.accountId)!
-                  const d = signalDeadline(s)
+                  // Round 64 (three judges): a promise over a year late reads the same here as in Today's work.
+                  const promise = s.type === 'CTA' && s.status === 'Open' ? work.find((i) => i.id === `sig:${s.id}`) : undefined
+                  const due = promise ? livePromiseDue(a) : null
+                  const d = !promise ? signalDeadline(s) : due === null ? { tone: 'neutral' as const, text: 'Over a year late' } : { tone: 'warning' as const, text: `Promise ${fmtLate(due)}` }
                   return (
                     <tr
                       key={s.id}
@@ -159,17 +169,17 @@ function Feed({ manager = false }: { manager?: boolean }) {
                       onClick={() => openAccount(a.id)}
                       onKeyDown={(e) => (e.key === 'Enter' || e.key === ' ') && (e.preventDefault(), openAccount(a.id))}
                     >
-                      <td><Pill tone={SIGNAL_TONE[s.type]} title={SIGNAL_TRIGGER[s.type]}>{s.type}</Pill></td>
+                      <td><Pill title={SIGNAL_TRIGGER[s.type]}>{s.type}</Pill></td>
                       <td>
                         <div className="acct-name">{a.name}</div>
                         <div className="acct-sub">{fmtMoney(a.arr)} · {a.segment}</div>
                         {s.type === 'Detractor' && npsSnippet(a) && <div className="acct-sub">{npsSnippet(a)}</div>}
                       </td>
-                      <td className="small">{s.owner}</td>
-                      <td className="small">{s.action}</td>
+                      {!mine && <td className="small">{s.owner}</td>}
+                      <td className="small">{promise?.title ?? s.action}{mine && s.owner !== a.csm ? <div className="acct-sub">Owner: {s.owner}</div> : null}</td>
                       <td className="small">{fmtRelDays(s.createdDay)}</td>
                       <td>
-                        {s.status === 'Open' ? <Pill tone={d.tone} dot={false}>{d.text}</Pill> : <Pill tone={STATUS_TONE[s.status]} dot={false}>{s.status}</Pill>}
+                        {s.status === 'Open' ? <Pill tone={d.tone} dot={false}>{d.text}</Pill> : <Pill tone={STATUS_TONE[s.status]} dot={false}>{s.status === 'Responded' ? 'Under way' : s.status}</Pill>}
                         {/* Credit for work under way (front-line CSM judge, round 22): an overdue signal with steps done isn't untouched. */}
                         {s.status === 'Open' && (() => { const p = playProgress(s, plays); return p.done > 0 ? <div className="acct-sub">{p.done} of {p.total} steps done</div> : null })()}
                       </td>
@@ -179,7 +189,7 @@ function Feed({ manager = false }: { manager?: boolean }) {
               </tbody>
             </table>
           </div>
-          {rows.length > 20 && (
+          {rows.length > limit && (
             <div style={{ marginTop: 8 }}>
               <button className="link-btn" onClick={() => setShowAll((x) => !x)}>{showAll ? 'Show fewer' : `Show all ${rows.length}`}</button>
             </div>
@@ -196,7 +206,7 @@ function SaveRateCard() {
   return (
     <Card
       title="Save rate by playbook"
-      sub="Closed save actions in the last 12 months: share where the account was kept"
+      sub="Closed save actions in the last 12 months: share where the account was still active and healthy 60 days later"
       table={{ head: ['Playbook', 'Closed', 'Saved'], rows: rows.map((r) => [r.action, r.closed, fmtPct(r.rate)]) }}
     >
       {rows.length ? (

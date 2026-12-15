@@ -36,6 +36,7 @@ export function ModelSwitch({ model, setModel }: { model: Model; setModel: (m: M
     <div className="model-switch">
       <Segmented<Model> label="Pricing model" value={model} onChange={setModel} options={[{ value: 'seats', label: 'Seat-based' }, { value: 'usage', label: 'Usage-based' }]} />
       <span className="small muted">
+        Two ways to price the same accounts, so the counts differ.{' '}
         {model === 'seats' ? 'Customers buy licenses; adoption = seats in use and breadth of features.' : 'Customers commit to credits (rows processed, pipeline runs); adoption = burning the commit on pace. Common for newer, usage-priced companies.'}
       </span>
     </div>
@@ -84,7 +85,7 @@ export function AdoptionDefinition({ model }: { model: Model }) {
           const xs = by(l)
           return (
             <button key={l} type="button" className="chip" onClick={() => openList({ title: l, subtitle: 'Live accounts, by the definition above', accounts: xs, note })}>
-              <Pill tone={l === 'Adopted' ? 'good' : l === 'Partly adopted' ? 'warning' : 'critical'} dot={false}>{l}</Pill> {xs.length} ({fmtPct(M.ratio(xs.length, live.length))}) · {fmtMoney(M.totalArr(xs))}
+              <Pill tone={l === 'Adopted' ? 'good' : l === 'Partly adopted' ? 'neutral' : 'warning'} dot={false}>{l}</Pill> {xs.length} ({fmtPct(M.ratio(xs.length, live.length))}) · {fmtMoney(M.totalArr(xs))}
             </button>
           )
         })}
@@ -106,7 +107,7 @@ export function UsageAdoption({ definition }: { definition: ReactNode }) {
   const trend = WEEK_LABELS.map((week, w) => ({ week, pace: M.median(live.map((a) => u(a).weekly[w] / u(a).even)) }))
   const note = (a: Account) => {
     const x = u(a)
-    return `${fmtPct(x.pace)} of pace · ${fmtPct(M.ratio(x.usedToDate, x.commit))} of commit used · ${plural(x.pipelines, 'pipeline')}${x.runOutDay !== null ? ` · runs out ${fmtRelDays(x.runOutDay)}` : ''}`
+    return `${fmtPct(x.pace)} of pace · ${fmtPct(M.ratio(x.usedToDate, x.commit))} of commit used · ${plural(x.pipelines, 'pipeline')}${x.runOutDay !== null ? x.runOutDay <= 0 ? ' · commit already used up' : ` · runs out ${fmtRelDays(x.runOutDay)}` : ''}`
   }
   const fmtRows = (n: number) => (n >= 1e9 ? `${(n / 1e9).toFixed(1)}B` : `${Math.round(n / 1e6)}M`)
   const totalRows = live.reduce((s, a) => s + u(a).rows30d, 0)
@@ -118,15 +119,15 @@ export function UsageAdoption({ definition }: { definition: ReactNode }) {
         <Tile label="Run out before renewal" value={runOut.length} foot={`≈${fmtMoney(overage)} of extra usage at list: true-up or expansion`} onClick={() => openList({ title: 'Credits run out before renewal', subtitle: 'At the last 4 weeks’ run-rate; soonest first', keepOrder: true, accounts: [...runOut].sort((a, b) => u(a).runOutDay! - u(b).runOutDay!), note })} />
         <Tile label="Rows processed, 30 days" value={fmtRows(totalRows)} foot={`${fmtMoney(unused)} of commit projected unused at term end`} />
       </div>
-      {definition}
       <div className="grid grid-2">
-        <Card title="Lowest burn" sub="Live accounts using their commit most slowly, largest ARR first: the first adoption calls in a usage model.">
-          <AccountTable accounts={[...live].sort((a, b) => u(a).pace - u(b).pace).slice(0, 25)} limit={10} compact defaultSort="arr" noteLabel="Usage" note={note} />
+        <Card title="Lowest burn" sub={slow.length ? `${plural(slow.length, 'account')} under half the pace, slowest first: the first adoption calls in a usage model.` : 'No account is under half the pace.'}>
+          {slow.length > 0 && <AccountTable accounts={[...slow].sort((a, b) => u(a).pace - u(b).pace)} limit={10} compact defaultSort="given" noteLabel="Usage" note={note} />}
         </Card>
         <Card title="Commit pace over time" sub="Median weekly credits used against the even weekly pace, across live accounts" table={{ head: ['Week', 'Median pace'], rows: trend.map((t) => [t.week, fmtPct(t.pace)]) }}>
           <TrendLine data={trend} x="week" y="pace" label="Median pace" format={(v) => fmtPct(v)} height={200} />
         </Card>
       </div>
+      {definition}
     </>
   )
 }

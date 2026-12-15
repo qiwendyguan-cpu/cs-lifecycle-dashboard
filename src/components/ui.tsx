@@ -24,11 +24,11 @@ export function HealthPill({ score }: { score: number }) {
   )
 }
 
-export function Delta({ value, unit = 'pts', goodWhen = 'up', suffix }: { value: number; unit?: string; goodWhen?: 'up' | 'down'; suffix?: string }) {
+export function Delta({ value, unit = 'pts', goodWhen = 'up', suffix, neutral }: { value: number; unit?: string; goodWhen?: 'up' | 'down'; suffix?: string; neutral?: boolean /* the change alone, not called better or worse */ }) {
   if (!isFinite(value)) return null
   const rounded = Math.abs(value) < 0.05 ? 0 : value
   const good = goodWhen === 'up' ? rounded > 0 : rounded < 0
-  const cls = rounded === 0 ? '' : good ? 'delta-up' : 'delta-down'
+  const cls = rounded === 0 || neutral ? '' : good ? 'delta-up' : 'delta-down'
   const arrow = rounded > 0 ? '▲' : rounded < 0 ? '▼' : '■'
   // "■ 0.0 pts" read as a glitch (UX judge, round 23): say it in words.
   if (rounded === 0) return <span>No change{suffix && <span className="muted"> {suffix}</span>}</span>
@@ -37,7 +37,7 @@ export function Delta({ value, unit = 'pts', goodWhen = 'up', suffix }: { value:
       <span aria-hidden="true">{arrow} </span>
       {/* Hill climb r1: one form for every delta, the sign then better/worse in words, whichever way is good. */}
       {rounded > 0 ? '+' : '−'}{Math.abs(rounded).toFixed(1)} {unit}
-      <span> ({good ? 'better' : 'worse'})</span>
+      {!neutral && <span> ({good ? 'better' : 'worse'})</span>}
       {suffix && <span className="muted"> {suffix}</span>}
     </span>
   )

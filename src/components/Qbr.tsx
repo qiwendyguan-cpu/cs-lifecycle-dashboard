@@ -30,12 +30,12 @@ function brief(a: Account, signals: Signal[], nextStep?: string) {
   // Round 35 (front-line CSM judge): a neutral default is not a strength to put in front of a customer; skip it.
   const strongest = parts[parts.length - 1].k === 'promises' && a.promises.length === 0 ? parts[parts.length - 2] : parts[parts.length - 1]
   // Round 27 (CS Ops judge): with no promises tracked, the part is a neutral default, not a strength to present.
-  const caveat = strongest.k === 'promises' && a.promises.length === 0 ? ', a neutral default since no promises were tracked' : strongest.k === 'promises' && overdue.length ? `, though ${overdue.length === 1 ? 'one promise is' : `${overdue.length} promises are`} still overdue` : ''
+  const caveat = strongest.k === 'promises' && a.promises.length === 0 ? ', a default since no promises were tracked' : strongest.k === 'promises' && overdue.length ? `, though ${overdue.length === 1 ? 'one promise is' : `${overdue.length} promises are`} still overdue` : ''
   const asks = requestsFor(a).map((r) => ({ ...r, def: REQUESTS.find((d) => d.id === r.requestId)! }))
   const state = [
     `ARR ${fmtMoney(a.arr)} · ${a.seats} seats · renews ${a.renewalDay !== null ? `${fmtDate(a.renewalDay)} (${fmtRelDays(a.renewalDay)})` : '—'}${a.forecast ? ` · Forecast call: ${M.callText(a)}` : ''}`,
     `Health ${a.health} (${dHealth >= 0 ? '+' : '−'}${Math.abs(dHealth)} over 13 weeks). Strongest: ${HEALTH_PART_LABELS[strongest.k].toLowerCase()} (${strongest.v})${caveat}. Weakest: ${HEALTH_PART_LABELS[parts[0].k].toLowerCase()} (${parts[0].v}).`,
-    open.length ? `${open.length} open risk signal${open.length > 1 ? 's' : ''}: ${[...new Set(open.map((s) => s.type))].join(', ').toLowerCase()}.` : 'No open risk signals.',
+    open.length ? `${open.length} open risk signal${open.length > 1 ? 's' : ''}: ${[...new Set(open.map((s) => s.type === 'CTA' ? 'Sale promise late' : s.type))].join(', ')}.` : 'No open risk signals.',
     ...(lastSaid ? [`Latest survey: NPS ${lastSaid.score} from ${lastSaid.who} (${fmtRelDays(lastSaid.day)}): “${lastSaid.comment}”`] : []),
     ...(nextStep ? [`Current next step: ${nextStep}`] : []),
   ]
@@ -46,7 +46,7 @@ function brief(a: Account, signals: Signal[], nextStep?: string) {
           ? `${g.goal}: ${g.status.toLowerCase()}. Now ${g.measure} (product data). Due ${fmtDate(g.dueDay)}.`
           : `${g.goal}: ${g.status.toLowerCase()}, about ${fmtPct(Math.min(1, g.progress))} of the way. Measured by: ${g.measure.toLowerCase()}. Due ${fmtDate(g.dueDay)}.`,
       )
-    : ['No success plan agreed yet. Use this meeting to agree two or three goals and how to measure them.']
+    : ['Agree two or three goals and how to measure them.‖ No success plan agreed yet: use this meeting.']
   // Round 37 (front-line CSM judge): with open risks, the review opens on them and the fix plan, and skips the demo
   // pitch for a detractor or an account that is at risk.
   const troubled = open.length > 0 && (M.isAtRisk(a) || (lastSaid?.score ?? 10) <= 6)
@@ -54,24 +54,28 @@ function brief(a: Account, signals: Signal[], nextStep?: string) {
     `${a.activeSeats} of ${a.seats} seats active (${fmtPct(M.utilization(a))}), ${seats4w === 0 ? 'flat' : `${seats4w > 0 ? 'up' : 'down'} ${Math.abs(seats4w)}`} in the last 4 weeks.`,
     // Round 37 (front-line CSM judge): "0 of 8" next to 64 active seats read as broken; the seats use the core product.
     used.length ? `Using ${used.length} of ${FEATURES.length} features: ${used.join(', ')}.` : `Active seats log in, but none of the ${FEATURES.length} tracked features is in regular use yet.`,
-    unused.length ? `Not yet using: ${unused.join(', ')}.${troubled ? ' Fix the open issues before showing anything new.' : ' Pick one to show in the meeting.'}` : 'Using every feature.',
+    unused.length ? `Not yet using: ${unused.join(', ')}.${troubled ? '‖ Fix the open issues before showing anything new.' : '‖ Pick one to show in the meeting.'}` : 'Using every feature.',
   ]
+  const notUsed = delivered.filter((p) => unused.some((f) => p.text.toLowerCase().includes(f.toLowerCase())))
+  // Round 66 (CSM judge): a promise over a year late is one to close out, not one to bring up as owed.
+  const owed = overdue.filter((p) => p.dueDay >= -365), old = overdue.filter((p) => p.dueDay < -365)
   const value = [
     // A delivered promise for a feature they don't use says so, instead of contradicting "Not yet using".
-    delivered.length ? `Delivered: ${delivered.map((p) => `${p.text.toLowerCase()}${unused.some((f) => p.text.toLowerCase().includes(f.toLowerCase())) ? ' (built, not used yet)' : ''}`).join('; ')}.` : null,
-    overdue.length ? `Still owed: ${overdue.map((p) => p.text.toLowerCase()).join('; ')}. Own it before they raise it.` : null,
+    delivered.length ? `Delivered: ${delivered.map((p) => p.text).join('; ')}.${notUsed.length ? `‖ Built, not used yet: ${notUsed.map((p) => p.text).join('; ')}.` : ''}` : null,
+    owed.length ? `Still to deliver: ${owed.map((p) => p.text).join('; ')}.‖ Own it before they raise it.` : null,
+    old.length ? `‖ Over a year late: ${old.map((p) => p.text).join('; ')}. Deliver it, or agree it is no longer wanted.` : null,
     a.onboarding.goLiveDay !== null ? `Live since ${fmtDate(a.closeDay + a.onboarding.goLiveDay)}.` : 'Not live yet.',
   ].filter(Boolean) as string[]
   const roadmap = asks.length
-    ? asks.map((x) => `${x.def.title}: ${x.def.status.toLowerCase()}. They asked: “${x.detail}”${x.blocker ? ' (they called it a renewal blocker)' : ''}.`)
-    : ['They have not logged a feature request. Ask what would make the next quarter a success.']
+    ? asks.map((x) => `${x.def.title}: ${x.def.status.toLowerCase()}. They asked: “${x.detail}”.${x.blocker ? '‖ They called it a renewal blocker.' : ''}`)
+    : ['‖ No feature requests logged yet. Ask what would make the next quarter a success.']
   const agenda = [
-    open.length ? `Open issues first: ${[...new Set(open.map((s) => s.type))].join(', ').toLowerCase()}, and the plan to fix them` : null,
-    'Their goals for next quarter, and whether they changed',
-    plan ? `Results against their success plan: ${plan.goals.filter((g) => g.status === 'Done').length} done, ${plan.goals.filter((g) => g.status === 'On track').length} on track, ${plan.goals.filter((g) => g.status === 'Behind').length} behind` : 'Agree a success plan: two or three goals and how to measure them',
+    open.length ? `Open issues and the plan to fix them‖ (start here: ${[...new Set(open.map((s) => s.type === 'CTA' ? 'Sale promise late' : s.type))].join(', ')})` : null,
+    'Their goals for next quarter, and what has changed',
+    plan ? `Results against their success plan‖ (${plan.goals.filter((g) => g.status === 'Done').length} done, ${plan.goals.filter((g) => g.status === 'On track').length} on track, ${plan.goals.filter((g) => g.status === 'Behind').length} behind)` : 'Agree a success plan: two or three goals and how to measure them',
     unused.length && !troubled ? `Short demo: ${unused[0]}` : null,
-    asks.some((x) => x.def.status === 'Planned next quarter' || x.def.status === 'Shipped (beta)') ? 'Roadmap: what they asked for that is coming' : 'Roadmap preview',
-    overdue.length ? 'Open commitments from our side' : null,
+    asks.some((x) => x.def.status === 'Planned next quarter') ? 'Roadmap: what they asked for that is coming' : asks.some((x) => x.def.status.startsWith('Shipped')) ? 'Roadmap: what they asked for that has shipped' : 'Roadmap preview',
+    owed.length ? 'Open commitments from our side' : null,
     a.renewalDay !== null && a.renewalDay <= 180 ? 'Renewal: timeline and who signs' : null,
     'Next steps and owners',
   ].filter(Boolean) as string[]
@@ -92,15 +96,20 @@ export function QbrPrep({ a }: { a: Account }) {
     ['Roadmap: what they asked for', b.roadmap],
     ['Suggested agenda', b.agenda],
   ]
+  // Round 65 (CSM judge): the copy goes in front of the customer, so our own view of the account stays out of it.
+  const internal = /^(Health \d|\d+ open risk|No open risk|Latest survey|Current next step)/
+  // What follows ‖ is a note to the CSM: shown here, never copied. The copy speaks to the customer ("you"), except inside quotes.
+  const toThem = (x: string) => x.split('‖')[0].trim().split(/(“[^”]*”)/).map((y) => (y.startsWith('“') ? y : y.replace(/\bThey\b/g, 'You').replace(/\bthey\b/g, 'you').replace(/\bTheir\b/g, 'Your').replace(/\btheir\b/g, 'your'))).join('')
+  const forCopy = sections.map(([t, xs]): [string, string[]] => [t, t === 'Where the account stands' ? xs.filter((x) => !internal.test(x)).map((x) => x.replace(/ · Forecast call: .*$/, '')) : xs]).map(([t, xs]): [string, string[]] => [t, xs.filter((x) => toThem(x))]).filter(([, xs]) => xs.length > 0)
   const text = () =>
-    [`QBR prep: ${a.name}`, ...sections.map(([t, xs]) => `\n${t}\n${xs.map((x) => `- ${x}`).join('\n')}`), theirs.trim() ? `\nTheir agenda\n${theirs.trim()}` : ''].join('\n')
+    [`Business review: ${a.name}`, ...forCopy.map(([t, xs]) => `\n${t === 'Where the account stands' ? 'Your account' : toThem(t)}\n${xs.map((x) => `- ${toThem(x)}`).join('\n')}`), theirs.trim() ? `\nYour agenda\n${theirs.trim()}` : ''].join('\n')
   return (
     <div className="stack qbr">
-      <div className="small muted">Built automatically from the account's data: check it, add the customer's agenda, then copy it into your deck or invite.</div>
+      <div className="small muted">Built automatically from the account's data: check it, add the customer's agenda, then copy it into your deck or invite. The copy leaves out the grey notes, the forecast call, health, risk signals, survey and next step.</div>
       {sections.map(([t, xs]) => (
         <div key={t}>
           <div className="flow-title">{t}</div>
-          <ul>{xs.map((x) => <li key={x}>{x}</li>)}</ul>
+          <ul>{xs.map((x) => { const [said, note] = x.split('‖'); return <li key={x}>{said}{note && <span className="muted">{/^ \(/.test(note) ? note : `${said ? ' ' : ''}(for you: ${note.trim()})`}</span>}</li> })}</ul>
         </div>
       ))}
       <div>

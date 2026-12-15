@@ -217,7 +217,7 @@ function Shell() {
           </nav>
           {/* Phones: the sub-tab row scrolls sideways, so say where you are and that there is more. */}
           <div className="tabs-hint small muted" aria-hidden="true">
-            {SUB_TABS.findIndex((t) => t.id === sub) + 1} of {SUB_TABS.length} · swipe for more ›
+            {SUB_TABS.findIndex((t) => t.id === sub) + 1} of {SUB_TABS.length}{sub !== SUB_TABS.at(-1)!.id && ' · swipe for more ›'}
           </div>
           {sub === 'health' && !manager && (
             <div className="view-switch">

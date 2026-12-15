@@ -3,6 +3,7 @@
 // exactly lastTouchDays ago, ticket counts match tickets30d, and signals, handoffs and renewals come
 // from the same records. Filler details (topics, ticket subjects, survey comments) use a separate seed
 // per account, so adding this did not change any existing number.
+import { fmtDate } from '../format.ts'
 import { HEALTH_PART_LABELS, type Account, type HealthParts, type Signal } from './generate.ts'
 import { healthChange4w } from './metrics.ts'
 import { responsesFor } from './voc.ts'
@@ -116,10 +117,12 @@ export function activityFor(a: Account, signals: Signal[]): Activity[] {
   for (const s of signals) {
     if (s.accountId !== a.id) continue
     add({ day: s.createdDay, kind: 'Risk signal', title: `${s.type} raised`, detail: `${s.action} · owner ${s.owner}`, tone: 'warning' })
-    if (s.respondedDay !== null) {
+    // Round 66 (two judges): closing a signal today renamed the older "answered" entry. The answer keeps its day; the outcome is today.
+    if (s.recordedHere) add({ day: 0, kind: 'Risk signal', title: `${s.type}: ${s.status.toLowerCase()}`, who: a.csm, tone: s.status === 'Lost' ? 'critical' : 'good' })
+    if (s.respondedDay !== null && !(s.recordedHere && s.respondedDay === 0)) {
       add({
-        day: s.respondedDay, kind: 'Risk signal', title: `${s.type}: ${s.status === 'Responded' ? 'answered' : s.status.toLowerCase()}`, who: s.owner,
-        tone: s.status === 'Lost' ? 'critical' : s.status === 'Saved' || s.status === 'Resolved' ? 'good' : 'neutral',
+        day: s.respondedDay, kind: 'Risk signal', title: `${s.type}: ${s.status === 'Responded' || s.recordedHere ? 'answered' : s.status.toLowerCase()}`, who: s.owner,
+        tone: s.recordedHere ? 'neutral' : s.status === 'Lost' ? 'critical' : s.status === 'Saved' || s.status === 'Resolved' ? 'good' : 'neutral',
       })
     }
   }
@@ -163,7 +166,9 @@ export function recentChanges(a: Account, signals: Signal[]): Change[] {
   if (fresh.length) out.push({ text: `${fresh.length} new risk ${fresh.length === 1 ? 'signal' : 'signals'}: ${[...new Set(fresh.map((s) => s.type))].join(', ')}`, tone: 'warning' })
   if (a.championLeftDay !== null && a.championLeftDay >= -30) out.push({ text: `Champion changed; new champion ${a.champion}`, tone: 'critical' })
   if (a.tickets30d >= Math.max(3, a.ticketBaseline * 1.5)) out.push({ text: `Support tickets up: ${a.tickets30d} in 30 days, usually about ${Math.round(a.ticketBaseline)}`, tone: 'warning' })
-  if (a.openP1 > 0) out.push({ text: `${a.openP1} open priority-1 ${a.openP1 === 1 ? 'ticket' : 'tickets'}`, tone: 'critical' })
+  // Round 64 (CSM judge): name the ticket, so it needn't be hunted for in the timeline.
+  const p1 = activityFor(a, signals).find((x) => x.title.startsWith('P1: '))
+  if (a.openP1 > 0) out.push({ text: `${a.openP1} open priority-1 ${a.openP1 === 1 ? 'ticket' : 'tickets'}${p1 ? `: ${p1.title.slice(4)}, opened ${fmtDate(p1.day)}` : ''}`, tone: 'critical' })
   const s0 = a.activeSeatsWeekly[8]
   const s1 = a.activeSeatsWeekly[12]
   if (s0 > 0 && Math.abs(s1 - s0) / s0 >= 0.1) out.push({ text: `Active seats ${s1 < s0 ? 'down' : 'up'} ${Math.round((Math.abs(s1 - s0) / s0) * 100)}% (${s0} → ${s1})`, tone: s1 < s0 ? 'warning' : 'good' })

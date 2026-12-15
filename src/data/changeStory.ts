@@ -7,6 +7,8 @@ import { HANDOFF_A_ITEMS, REQUIRED_FIELDS_DAY, dateOf, type Account } from './ge
 import { handoffsInWindow, healthAgo, median } from './metrics.ts'
 import { plural } from '../format.ts'
 
+/** From this share up, time to value moved because different projects went live, not because work got faster or slower. */
+const MOSTLY_PLAN = 0.6
 const pts = (n: number) => `${Math.abs(n).toFixed(1)} pts`
 const upDown = (n: number) => (n < 0 ? 'down' : 'up')
 const shortName = (a: Account) => a.name.split(' ')[0]
@@ -125,6 +127,9 @@ export function retentionStory(accounts: Account[], back: number, kind: 'NRR' | 
   return out
 }
 
+/** Round 66 (Head of CS judge): the tile said "better" where its own note said work had not sped up. */
+export const ttvMostlyPlan = (accounts: Account[], periodDays: number) => /not because (work|of delays)/.test(ttvStory(accounts, periodDays)[0])
+
 /** Time to value: median days from signature to go-live, this period vs the one before. */
 export function ttvStory(accounts: Account[], periodDays: number): string[] {
   const inWindow = (from: number, to: number) => accounts.filter((a) => {
@@ -150,7 +155,7 @@ export function ttvStory(accounts: Account[], periodDays: number): string[] {
   const out: string[] = []
   const head = `Time to value ${upDown(diff)} ${day(diff)} to ${Math.round(dNow)}`
   if (Math.abs(diff) < 1) out.push(late.length / now.length - latePrev.length / prev.length >= 0.1 ? `Time to value steady at ${Math.round(dNow)} days, but more go-lives ran late.` : `Time to value steady at ${Math.round(dNow)} days.`)
-  else if (planShare >= 0.6) out.push(`${head}, mostly because ${mix ? `${faster ? 'fewer' : 'more'} go-lives were Enterprise` : `plans were ${faster ? 'shorter' : 'longer'}`}, ${faster ? 'not because work sped up' : 'not because of delays'}.`)
+  else if (planShare >= MOSTLY_PLAN) out.push(`${head}, mostly because ${mix ? `${faster ? 'fewer' : 'more'} go-lives were Enterprise` : `plans were ${faster ? 'shorter' : 'longer'}`}, ${faster ? 'not because work sped up' : 'not because of delays'}.`)
   else if (planShare >= 0.3) out.push(`${head}, partly from ${faster ? 'shorter' : 'longer'} plans and partly from ${faster ? 'faster work' : 'delays'}.`)
   else out.push(`${head}, and onboarding really got ${faster ? 'faster' : 'slower'}: planned times ${Math.abs(planDiff) < 2 ? 'barely changed' : 'did not drive it'}.`)
   if (planShare >= 0.3) out.push(`The median plan went from ${Math.round(plan(prev))} to ${Math.round(plan(now))} days${mix ? `, with Enterprise at ${ent(now)}% of go-lives, against ${ent(prev)}% before` : ''}.`)

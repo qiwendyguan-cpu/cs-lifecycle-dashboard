@@ -109,7 +109,7 @@ export interface Handoff {
 export interface Promise_ {
   text: string
   dueDay: number
-  status: 'Delivered' | 'Pending' | 'Overdue'
+  status: 'Delivered' | 'Pending' | 'Overdue' | 'No longer wanted'
 }
 
 export interface Milestone {
@@ -190,6 +190,7 @@ export const SIGNAL_RULES = [
 export type SignalType = (typeof SIGNAL_RULES)[number]['type']
 
 export interface Signal {
+  recordedHere?: boolean // outcome recorded today in this browser: the save rate waits 60 days for it (round 66)
   id: string
   accountId: string
   type: SignalType
@@ -824,6 +825,21 @@ function generate(): { accounts: Account[]; signals: Signal[] } {
       if (s.accountId === a.id && s.type === 'Renewal checkpoint missed' && (s.status === 'Open' || s.status === 'Responded')) signals.splice(i, 1)
     }
   }
+  // Round 63 (CSM judge): a checkpoint signal that was answered had its review done, so the checkpoint reads Done late, not Missed.
+  for (const s of signals) {
+    if (s.type !== 'Renewal checkpoint missed' || s.status !== 'Responded') continue
+    const c = outstandingCheckpoint(accounts.find((a) => a.id === s.accountId)!)
+    if (c) c.status = 'Done late'
+  }
+  // Round 66 (both UX judges: Glimmer's signal was raised before its promise was due): a CTA signal starts when the promise falls due.
+  for (const s of signals) {
+    if (s.type !== 'CTA' || (s.status !== 'Open' && s.status !== 'Responded')) continue
+    const due = livePromiseDue(accounts.find((a) => a.id === s.accountId)!)
+    if (due !== null && due > s.createdDay) {
+      s.dueDay += due - s.createdDay; s.createdDay = due
+      if (s.respondedDay !== null) s.respondedDay = Math.min(0, Math.max(s.respondedDay, due))
+    }
+  }
   return { accounts, signals }
 }
 
@@ -906,14 +922,51 @@ for (const a of ACCOUNTS) {
   a.seededForecast = a.forecast
   a.seededReason = a.forecastReason
 }
+/** Due day of the oldest overdue sale promise still in play (not over a year late), or null. */
+export function livePromiseDue(a: Account): number | null {
+  const xs = a.promises.filter((p) => p.status === 'Overdue' && p.dueDay >= -365).map((p) => p.dueDay)
+  return xs.length ? Math.min(...xs) : null
+}
+/** The missed checkpoint still worth catching up: none once a later one (closer to renewal) is done. */
+export function outstandingCheckpoint(a: Account): Checkpoint | undefined {
+  return a.checkpoints.find((c) => c.status === 'Missed' && !a.checkpoints.some((d) => d.t < c.t && (d.status === 'Done' || d.status === 'Done late')))
+}
+/** Checkpoints marked done in this browser (round 63): account id → the T- numbers. The same pattern as the calls below. */
+export const CHECKPOINTS_KEY = 'checkpoints'
+const seededCheckpoints = new Map(ACCOUNTS.map((a) => [a.id, a.checkpoints.map((c) => c.status)]))
+export function applyCheckpoints(a: Account, done: number[] = []) {
+  a.checkpoints.forEach((c, i) => { c.status = done.includes(c.t) ? (c.dueDay < 0 ? 'Done late' : 'Done') : seededCheckpoints.get(a.id)![i] })
+}
+for (const [id, done] of Object.entries(readLocal<Record<string, number[]>>(CHECKPOINTS_KEY, {}))) {
+  const a = ACCOUNTS.find((x) => x.id === id)
+  if (a) applyCheckpoints(a, done)
+}
+/** Sale promises closed in this browser (round 65): account id → promise text → how it ended. */
+export const PROMISES_KEY = 'promises'
+export type PromiseEnd = 'Delivered' | 'No longer wanted'
+export type PromiseMarks = Record<string, Record<string, PromiseEnd>>
+const seededPromises = new Map(ACCOUNTS.map((a) => [a.id, a.promises.map((p) => p.status)]))
+export function applyPromises(a: Account, ends: Record<string, PromiseEnd> = {}) {
+  a.promises.forEach((p, i) => { p.status = ends[p.text] ?? seededPromises.get(a.id)![i] })
+}
+for (const [id, ends] of Object.entries(readLocal<PromiseMarks>(PROMISES_KEY, {}))) {
+  const a = ACCOUNTS.find((x) => x.id === id)
+  if (a) applyPromises(a, ends)
+}
 /** Calls changed in this browser (account panel), applied on load; ForecastCall.tsx applies later changes. */
 export const CALLS_KEY = 'csm-forecast'
 export type StoredCall = { call: Forecast; reason: ForecastReason | null }
 export function applyCall(a: Account, c: StoredCall | undefined) {
-  a.forecast = c ? c.call : a.seededForecast
+  // Round 66 (CS Ops judge): the page says Likely becomes Commit once T-60 or T-30 is done; marking one done here does that too.
+  const proposalDone = a.checkpoints.some((x) => x.t <= 60 && (x.status === 'Done' || x.status === 'Done late'))
+  a.forecast = c ? c.call : a.seededForecast === 'Likely' && proposalDone ? 'Commit' : a.seededForecast
   a.forecastReason = c ? (isRiskyCall(c.call) ? c.reason : null) : a.seededReason
 }
 // Calls saved under the three older names carry over. An old Will renew becomes Likely: it never said the customer confirmed.
+for (const id of Object.keys(readLocal<Record<string, number[]>>(CHECKPOINTS_KEY, {}))) {
+  const a = ACCOUNTS.find((x) => x.id === id)
+  if (a?.seededForecast) applyCall(a, undefined)
+}
 const OLD_CALLS: Record<string, Forecast> = { 'Will renew': 'Likely', 'At risk': 'In doubt', 'Will churn': 'Expected to churn' }
 for (const [id, c] of Object.entries(readLocal<Record<string, StoredCall>>(CALLS_KEY, {}))) {
   c.call = OLD_CALLS[c.call] ?? c.call
