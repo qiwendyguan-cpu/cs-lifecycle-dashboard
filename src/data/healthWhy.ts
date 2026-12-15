@@ -27,7 +27,8 @@ export function whyHealthMoved(a: Account): PartMove[] {
   const parts = Object.keys(a.healthWeights) as Part[]
   const pull = parts.map((p) => {
     const v = a.healthParts[p]
-    return (d < 0 ? 100 - v : v) ** 2 * (0.4 + r())
+    const w = (d < 0 ? 100 - v : v) ** 2 * (0.4 + r())
+    return p === 'promises' && a.promises.length === 0 ? 0 : w
   })
   // Share the change out by pull, but no part may move more than MAX_PART points in 4 weeks or past 0–100;
   // what a capped part can't take goes to the others (water-filling), so the parts still add up.

@@ -5,6 +5,7 @@ import { healthBand, type Account, type HealthBand, type Stage } from '../data/g
 import * as M from '../data/metrics.ts'
 import * as D from '../data/drill.ts'
 import { useAppState } from '../state.tsx'
+import { whyAtRisk } from '../data/riskReason.ts'
 import { fmtMoney, fmtPct, plural } from '../format.ts'
 import { Card, Segmented, Select, Tile } from '../components/ui.tsx'
 import { AccountTable } from '../components/AccountTable.tsx'
@@ -12,7 +13,7 @@ import { useWorkItems } from '../components/WorkQueue.tsx'
 import { useForecastLabel } from '../components/ForecastCall.tsx'
 
 type Band = HealthBand | 'All' | 'Churned' | 'Flagged'
-const BAND_LABEL: Record<Band, string> = { All: 'All', Healthy: 'Healthy 70+', Watch: 'Watch 50–69', Poor: 'Poor health (under 50)', Flagged: 'At risk, under 50', Churned: 'Churned' }
+const BAND_LABEL: Record<Band, string> = { All: 'All', Healthy: 'Healthy 70+', Watch: 'Watch 50–69', Poor: 'Poor health (under 50)', Flagged: 'At risk, under 50', Churned: 'Churned, all time' }
 const STAGES: Stage[] = ['Contract signed', 'Onboarding', 'Adopting', 'Mature', 'Renewal window', 'Churned']
 
 export function AccountsView() {
@@ -71,15 +72,15 @@ export function AccountsView() {
         {/* Round 29 (user): Active ARR moved to Overview. */}
         <Tile label="ARR at risk" value={fmtMoney(M.totalArr(atRisk))} foot={`${plural(atRisk.length, 'account')} · ${fmtPct(M.ratio(M.totalArr(atRisk), M.totalArr(live)))} of ARR`} hint="Health score under 50" onClick={() => openList(D.atRiskList(accounts))} />
         <Tile label={mine ? 'Renewals to work, 120 days' : 'Renewing in 120 days'} value={fmtMoney(M.totalArr(renewing))} foot={`${plural(renewing.length, 'account')}${mine && renewing.some((a) => a.renewalDay! > M.RENEWAL_WINDOW) ? ` · ${renewing.filter((a) => a.renewalDay! > M.RENEWAL_WINDOW).length} by notice deadline` : ''}`} onClick={() => openList(mine ? { title: 'Renewals to work, next 120 days', subtitle: 'Renewing, or with a notice deadline, in 120 days; soonest renewal first', keepOrder: true, accounts: [...renewing].sort((a, b) => a.renewalDay! - b.renewalDay!) } : D.renewingList(accounts))} />
-        <Tile label="Churned, 12 months" value={fmtMoney(churned12.reduce((s, a) => s + lostArr(a), 0))} foot={`${plural(churned12.length, 'account')} · ${accounts.filter((a) => a.stage === 'Churned').length} churned in all`} hint="ARR these customers had 12 months ago; matches Churn in the ARR bridge" onClick={() => openList({ ...D.churnedList(accounts), title: 'Churned in the last 12 months', accounts: churned12 })} />
+        <Tile label="Churned, 12 months" value={fmtMoney(churned12.reduce((s, a) => s + lostArr(a), 0))} foot={`${plural(churned12.length, 'account')}`} hint="ARR these customers had 12 months ago; matches Churn in the ARR bridge" onClick={() => openList({ ...D.churnedList(accounts), title: 'Churned in the last 12 months', accounts: churned12 })} />
       </div>
     {/* Round 33 (Head of CS judge: the page jumped from tiles to 300 rows): for the manager, the at-risk accounts
         with nothing under way come first, largest first. */}
     {!mine && (() => {
       const idle = atRisk.filter((a) => !(openByAccount.get(a.id)?.working)).sort((a, b) => b.arr - a.arr)
       return idle.length > 0 && (
-        <Card title="At risk, nothing under way" sub={`${plural(idle.length, 'account')}, ${fmtMoney(M.totalArr(idle))} ARR, at risk with no playbook under way; largest first.`}>
-          <AccountTable accounts={idle} limit={5} compact noteLabel="Open signals" note={(a) => { const c = openByAccount.get(a.id); return c?.open ? `${plural(c.open, 'signal')} unanswered` : 'No signal raised' }} />
+        <Card title="At risk, no step started" sub={`${plural(idle.length, 'account')}, ${fmtMoney(M.totalArr(idle))} ARR, at risk and nobody has started a playbook step; largest first.`}>
+          <AccountTable accounts={idle} limit={5} compact noteLabel="Main reason" note={(a) => { const c = openByAccount.get(a.id); const w = whyAtRisk(a); return <>{w.label}: {w.fact}<div className="acct-sub">{c?.open ? `${plural(c.open, 'signal')} unanswered` : 'No signal raised'}</div></> }} />
         </Card>
       )
     })()}
@@ -117,7 +118,7 @@ export function AccountsView() {
           <button className="link-btn" onClick={() => { setQ(''); setBand('All'); setStage('All') }}>Clear search and filters</button>
         </div>
       ) : (
-        <AccountTable accounts={rows} limit={50} defaultSort="arr" noteLabel="Notes" note={note} contactCols={filters.persona === 'csm'} autoNext={(a) => topItem.get(a.id)} />
+        <AccountTable accounts={rows} limit={filters.persona === 'csm' ? 25 : 10} defaultSort="arr" noteLabel="Industry and status" note={note} contactCols={filters.persona === 'csm'} autoNext={(a) => topItem.get(a.id)} />
       )}
     </Card>
     </div>

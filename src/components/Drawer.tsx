@@ -1,12 +1,12 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import {
   ACCOUNTS, HANDOFF_A_ITEMS, HEALTH_PART_LABELS, WEEK_LABELS,
-  type Account, type Forecast, type ForecastReason, FORECAST_REASONS, type Handoff, type HealthParts,
+  type Account, type Forecast, type ForecastReason, FORECAST_REASONS, isRiskyCall, type Handoff, type HealthParts,
 } from '../data/generate.ts'
-import { utilization } from '../data/metrics.ts'
+import { callText, utilization } from '../data/metrics.ts'
 import { overdueInvoices } from '../data/invoices.ts'
 import { useAppState, ACCOUNT_BY_ID, type DrawerView } from '../state.tsx'
-import { fmtDate, fmtMoney, fmtPct, fmtRelDays } from '../format.ts'
+import { plural, fmtDate, fmtMoney, fmtPct, fmtRelDays } from '../format.ts'
 import { AccountTable, StatusPill } from './AccountTable.tsx'
 import { ActivityTimeline, RecentChanges, TOUCHES_KEY, type Touches } from './AccountActivity.tsx'
 import { useLocalState } from '../localState.ts'
@@ -124,7 +124,8 @@ export function Drawer() {
             {top.kind === 'list' || top.kind === 'view' ? (
               <>
                 <h2 id="drawer-title">{top.title}</h2>
-                <div className="card-sub">{top.subtitle ?? (top.kind === 'list' ? `${top.accounts.length} accounts` : null)}</div>
+                <div className={`card-sub${top.kind === 'list' ? ' drawer-list-sub' : ''}`}>{/* Round 60 (usability judges): every list says how many accounts it holds. */}
+                  {top.kind !== 'list' ? top.subtitle : !top.subtitle ? plural(top.accounts.length, 'account') : /\d+ (\w+ )?accounts?\b/.test(top.subtitle) ? top.subtitle : `${plural(top.accounts.length, 'account')}. ${top.subtitle}`}</div>
               </>
             ) : account ? (
               <AccountHeader a={account} />
@@ -185,14 +186,14 @@ function AccountHeader({ a }: { a: Account }) {
         {(a.stage === 'Onboarding' || a.stage === 'Contract signed') && (() => { const r = onboardingRecords([a])[0]; return r ? <span title={r.lateReasons.join(' · ') || undefined}><Pill tone={r.late ? 'warning' : r.mapOnTrack == null ? 'neutral' : 'good'}>{r.late ? `Late: ${r.lateReasons[0]}` : r.mapOnTrack == null ? 'Not kicked off' : 'On track'}</Pill></span> : null })()}
         {/* Round 48f (Head of CS): the CSM's call is back in the header as plain text, amber when it's a risk call. */}
         {/* 48g (4 judges): neutral text and its own name, so it never reads as a second health pill. */}
-        {a.forecast && <span className="small header-call muted" title={a.forecastReason ? `Reason: ${a.forecastReason}` : undefined}>Forecast call: <strong className="text">{a.forecast}</strong></span>}
+        {a.forecast && <span className="small header-call muted" title={a.forecastReason ? `Reason: ${a.forecastReason}` : undefined}>Forecast call: <strong className="text">{callText(a)}</strong></span>}
         {/* 48j (3 judges): the header keeps this link only while the whole account is onboarding; an add-on links from Journey. */}
         {(a.stage === 'Onboarding' || a.stage === 'Contract signed') && (() => { const r = onboardingRecords([a])[0]; return r ? <button className="link-btn small" onClick={() => openOnboarding(openView, r)}>Open the onboarding plan ›</button> : null })()}
         {a.partialData && <span title="Some product-usage data is missing for this account this week, so usage-based parts of the health score may be low."><Pill tone="warning">Partial usage data</Pill></span>}
       </div>
-      {a.renewsByContract && (
+      {a.renewsByContract && a.forecast === 'Commit' && (
         <div className="small muted" style={{ marginTop: 6 }}>
-          Forecast is Will renew: the notice deadline on this auto-renewing contract passed with no notice, so it renews by contract. The health score still shows the risk.
+          Forecast is Commit: the notice deadline on this auto-renewing contract passed with no notice, so it renews by contract. The health score still shows the risk.
         </div>
       )}
     </>
@@ -293,7 +294,7 @@ export function AccountPanel({ a }: { a: Account }) {
     ] })() : []),
     a.churnDay !== null
       ? { label: 'Churned', detail: a.churnReason ?? '', when: fmtDate(a.churnDay), tone: 'bad' }
-      : { label: 'Next renewal', detail: a.renewalDay !== null ? fmtRelDays(a.renewalDay) : '', when: fmtDate(a.renewalDay), tone: a.forecast === 'At risk' || a.forecast === 'Will churn' ? 'bad' : '' },
+      : { label: 'Next renewal', detail: a.renewalDay !== null ? fmtRelDays(a.renewalDay) : '', when: fmtDate(a.renewalDay), tone: isRiskyCall(a.forecast) ? 'bad' : '' },
   ]
 
   return (
@@ -320,7 +321,7 @@ export function AccountPanel({ a }: { a: Account }) {
           <EditableField
             id={a.id}
             field="forecast"
-            label="Forecast call"
+            label={callText(a).includes('by contract') ? 'Forecast call (by contract)' : 'Forecast call'}
             value={a.forecast}
             options={FORECAST_ORDER}
             binding={{
@@ -330,7 +331,7 @@ export function AccountPanel({ a }: { a: Account }) {
             }}
           />
         )}
-        {a.forecast && a.forecast !== 'Will renew' && (
+        {isRiskyCall(a.forecast) && (
           <EditableField
             id={a.id}
             field="forecastReason"
@@ -344,7 +345,7 @@ export function AccountPanel({ a }: { a: Account }) {
             }}
           />
         )}
-        {(!a.forecast || a.forecast === 'Will renew') && <div><dt>Forecast reason</dt><dd className="muted">—</dd></div>}
+        {!isRiskyCall(a.forecast) && <div><dt>Forecast reason</dt><dd className="muted">Only for In doubt or Expected to churn</dd></div>}
         <EditableField id={a.id} field="champion" label="Champion" value={a.champion} />
         <EditableField id={a.id} field="sponsor" label="Exec sponsor" value={a.sponsor ?? ''} placeholder="Add sponsor" />
       </dl>
@@ -388,12 +389,12 @@ export function AccountPanel({ a }: { a: Account }) {
           <div style={{ display: 'flex', gap: 24, flexWrap: 'wrap', alignItems: 'flex-start' }}>
             <div style={{ flex: '1 1 260px' }}>
               <BarList
-                rows={parts.map((k) => ({ label: `${HEALTH_PART_LABELS[k]} (${Math.round(a.healthWeights[k] * 100)}%)${k === 'promises' && a.promises.length === 0 ? ', none tracked: a neutral default' : ''}`, value: a.healthParts[k] }))}
+                rows={parts.map((k) => ({ label: `${HEALTH_PART_LABELS[k]} (${Math.round(a.healthWeights[k] * 100)}%)${k === 'promises' && a.promises.length === 0 ? ': no promises from the sale, so a neutral default is used' : ''}`, value: a.healthParts[k], ...(k === 'promises' && a.promises.length === 0 ? { color: 'var(--text-3)', text: 'n/a' } : {}) }))}
                 max={100}
                 format={(v) => String(v)}
               />
               <div className="small muted" style={{ marginTop: 6 }}>
-                {a.segment} weights{a.onboarding.status !== 'Live' ? ', adjusted for onboarding (usage counts less, promises more)' : ''}. Older events count for less.
+                {a.segment} weights{a.onboarding.status !== 'Live' ? ', adjusted for onboarding (usage counts less, promises more)' : ' for a live account (onboarding accounts count usage less and promises more)'}. Older events count for less.
               </div>
             </div>
             <div>
@@ -446,7 +447,7 @@ export function AccountPanel({ a }: { a: Account }) {
                 <div className="row-main">
                   <div>{o.type}</div>
                   <div className="row-meta">{o.source} · {o.stage}</div>
-                  {a.forecast === 'Will churn' && <div style={{ marginTop: 4 }}><Pill tone="serious" dot={false}>On hold: save the renewal first</Pill></div>}
+                  {a.forecast === 'Expected to churn' && <div style={{ marginTop: 4 }}><Pill tone="serious" dot={false}>On hold: save the renewal first</Pill></div>}
                 </div>
                 <span className="num">{fmtMoney(o.amount)}</span>
               </div>

@@ -65,6 +65,7 @@ export function HealthTrendChart({ data, height = 220 }: { data: { week: string;
                 dataKey={b.key}
                 name={b.label}
                 stackId="h"
+                maxBarSize={120}
                 fill={b.color}
                 stroke="var(--surface)"
                 strokeWidth={1}
@@ -141,7 +142,18 @@ export function StackedBars({
                 cursor={onBarClick ? 'pointer' : undefined}
                 onClick={onBarClick ? (d: { payload?: Row }) => d.payload && onBarClick(d.payload, s.key) : undefined}
               >
-                {totals && i === series.length - 1 && <LabelList dataKey="__total" position="top" formatter={(v: unknown) => (Number(v) > 0 ? format(Number(v)) : '')} style={{ fill: 'var(--text-1)', fontSize: 13, fontWeight: 600 }} />}
+                {totals && (
+                  <LabelList
+                    dataKey="__total"
+                    content={(p: { x?: unknown; y?: unknown; width?: unknown; value?: unknown; index?: number }) => {
+                      const row = data[p.index ?? -1]
+                      if (!row || Number(row[s.key] ?? 0) <= 0) return null
+                      // Only the highest band with a value carries the label.
+                      if (series.slice(i + 1).some((t) => Number(row[t.key] ?? 0) > 0)) return null
+                      return <text x={Number(p.x) + Number(p.width) / 2} y={Number(p.y) - 6} textAnchor="middle" style={{ fill: 'var(--chart-total)', fontSize: 13, fontWeight: 600 }}>{format(Number(p.value))}</text>
+                    }}
+                  />
+                )}
               </Bar>
             ))}
           </BarChart>
@@ -238,7 +250,7 @@ type Row_ = Record<string, string | number>
 const last = <T,>(xs: T[]) => xs[xs.length - 1]
 function healthLabel(data: { week: string; Healthy: number; Watch: number; Poor: number }[]) {
   const a = data[0], b = last(data)
-  return b ? `Accounts by health band, weekly. Week of ${b.week}: ${b.Healthy} healthy, ${b.Watch} watch, ${b.Poor} at risk (from ${a.Healthy}, ${a.Watch}, ${a.Poor} in the week of ${a.week}).` : 'Accounts by health band: no data.'
+  return b ? `Accounts by health band. ${b.week}: ${b.Healthy} healthy, ${b.Watch} watch, ${b.Poor} at risk${a === b ? '' : ` (from ${a.Healthy}, ${a.Watch}, ${a.Poor} in the ${a.week} bar)`}.` : 'Accounts by health band: no data.'
 }
 function retentionLabel(data: { month: string; NRR: number; GRR: number }[]) {
   const b = last(data)

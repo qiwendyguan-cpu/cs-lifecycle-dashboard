@@ -14,7 +14,6 @@ export function ContractSection({ a }: { a: Account }) {
   // 48i (all judges): the add-on is part of current ARR, so the lines still add up to the header.
   const items = addOn ? c.items.map((x, i) => (i === 0 ? { ...x, amount: Math.max(0, x.amount - addOn.dealArr) } : x)) : c.items
   const whitespace = addOn ? c.whitespace.filter((w) => !addOn.services.includes(w.name)) : c.whitespace
-  const noticeSoon = c.noticeDay !== null && c.noticeDay >= 0 && c.noticeDay <= 60
   return (
     <div className="section" data-signal="contract">
       <h3>What they bought</h3>
@@ -52,7 +51,6 @@ export function ContractSection({ a }: { a: Account }) {
           <dt>Notice deadline</dt>
           <dd className="small">
             {c.noticeDay === null ? (c.autoRenew ? '—' : 'None: renews only when signed') : `${fmtDate(c.noticeDay)} (${fmtRelDays(c.noticeDay)})`}
-            {noticeSoon && <div><Pill tone="serious" dot={false}>Within 60 days</Pill></div>}
           </dd>
         </div>
         <div><dt>Billing</dt><dd className="small">{c.billing}</dd></div>

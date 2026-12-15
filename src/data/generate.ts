@@ -11,9 +11,14 @@ export type Region = 'North America' | 'EMEA' | 'APAC'
 export type Coverage = 'High-touch' | 'Mid-touch' | 'Scaled'
 export type Stage = 'Contract signed' | 'Onboarding' | 'Adopting' | 'Mature' | 'Renewal window' | 'Churned'
 export type HealthBand = 'Healthy' | 'Watch' | 'Poor'
-// 2026-12-10 (user): one renewal forecast, the CSM's call, in three categories. The at-risk band is health only.
-export type Forecast = 'Will renew' | 'At risk' | 'Will churn'
-/** Why the CSM calls a renewal At risk or Will churn: what the score can't see, or what it confirms. */
+// 2026-12-10 (user): one renewal forecast, the CSM's call. 2026-12-14 (user): four bands, worded apart from the health
+// bands, so "At risk" only ever means health under 50.
+//   Commit: the customer confirmed, or the contract already renews. Likely: on track, no blocker, not confirmed.
+//   In doubt: a real blocker. Expected to churn: the customer signalled they are leaving.
+export type Forecast = 'Commit' | 'Likely' | 'In doubt' | 'Expected to churn'
+/** The calls that need a reason and make work: In doubt and Expected to churn. */
+export const isRiskyCall = (f: Forecast | null | undefined) => f === 'In doubt' || f === 'Expected to churn'
+/** Why the CSM calls a renewal In doubt or Expected to churn: what the score can't see, or what it confirms. */
 export const FORECAST_REASONS = ['Champion left', 'Low usage or value', 'Budget cut', 'Competitor', 'Pricing', 'Re-org or M&A'] as const
 export type ForecastReason = (typeof FORECAST_REASONS)[number]
 export type RenewalOutcome = 'Renewed' | 'Expanded' | 'Downsold' | 'Churned'
@@ -264,12 +269,12 @@ export interface Account {
   lastTouchDays: number
   /** The CSM's renewal forecast call (renewals within 180 days), editable in the account panel. */
   forecast: Forecast | null
-  /** Required when the call is At risk or Will churn. */
+  /** Required when the call is In doubt or Expected to churn. */
   forecastReason: ForecastReason | null
   /** The call as entered at the last forecast meeting, before any change made in this browser. */
   seededForecast: Forecast | null
   seededReason: ForecastReason | null
-  /** Set when the forecast was raised to Will renew because the notice deadline passed on an auto-renewal. */
+  /** Set when the forecast was raised to Commit because the notice deadline passed on an auto-renewal. */
   renewsByContract?: boolean
   checkpoints: Checkpoint[]
   renewals: RenewalEvent[]
@@ -698,7 +703,7 @@ function generate(): { accounts: Account[]; signals: Signal[] } {
       let forecast: Forecast | null = null
       if (renewalDay !== null && renewalDay <= 180) {
         const s = health + gauss() * 6 - (championLeft ? 8 : 0)
-        forecast = s >= 60 ? 'Will renew' : s >= 47 ? 'At risk' : 'Will churn'
+        forecast = s >= 60 ? 'Likely' : s >= 47 ? 'In doubt' : 'Expected to churn'
       }
       const checkpoints: Checkpoint[] = []
       if (renewalDay !== null && renewalDay <= 120) {
@@ -809,6 +814,16 @@ function generate(): { accounts: Account[]; signals: Signal[] } {
       }
     }
   }
+  // Round 59 (CS Ops judge): a missed checkpoint is caught up once a later one is done, the same rule as the work list, so
+  // its signal doesn't stay open beside "T-60 Done".
+  for (const a of accounts) {
+    const stillMissed = a.checkpoints.some((c) => c.status === 'Missed' && !a.checkpoints.some((d) => d.t < c.t && (d.status === 'Done' || d.status === 'Done late')))
+    if (stillMissed) continue
+    for (let i = signals.length - 1; i >= 0; i--) {
+      const s = signals[i]
+      if (s.accountId === a.id && s.type === 'Renewal checkpoint missed' && (s.status === 'Open' || s.status === 'Responded')) signals.splice(i, 1)
+    }
+  }
   return { accounts, signals }
 }
 
@@ -849,18 +864,18 @@ for (const a of ACCOUNTS) {
 }
 
 // An auto-renewing contract whose notice deadline passed with no notice renews by contract, so the system can't
-// forecast churn for it (CS Ops judge, round 22: Yarrow Robotics). It drops to Likely; the panel says why.
+// forecast churn for it (CS Ops judge, round 22: Yarrow Robotics). It becomes Commit; the panel says why.
 for (const a of ACCOUNTS) {
-  if (a.forecast !== 'Will churn') continue
+  if (a.forecast !== 'Expected to churn') continue
   const c = contractFor(a)
   if (c.autoRenew && c.noticeDay !== null && c.noticeDay < 0) {
-    a.forecast = 'Will renew'
+    a.forecast = 'Commit'
     a.renewsByContract = true
   }
 }
 
-// 2026-12-10 (user): the forecast is the CSM's call, with a reason when it is At risk or Will churn. Starts from the
-// score, then adds what only the CSM hears (budget, competitor, re-org): some healthy accounts are called At risk.
+// 2026-12-10 (user): the forecast is the CSM's call, with a reason when it is In doubt or Expected to churn. Starts from the
+// score, then adds what only the CSM hears (budget, competitor, re-org): some healthy accounts are called In doubt.
 // A hash per account, not the main random stream, so the rest of the data is unchanged.
 const hashRand = (id: string) => {
   let h = 2166136261
@@ -872,16 +887,22 @@ const HIDDEN: ForecastReason[] = ['Budget cut', 'Competitor', 'Re-org or M&A', '
 for (const a of ACCOUNTS) {
   if (!a.forecast) continue
   const r = hashRand(a.id)
-  if (a.forecast === 'Will renew' && a.health >= 60 && !a.renewsByContract && r() < 0.1) {
-    a.forecast = 'At risk'
+  if (a.forecast === 'Likely' && a.health >= 60 && !a.renewsByContract && r() < 0.1) {
+    a.forecast = 'In doubt'
     a.forecastReason = HIDDEN[Math.floor(r() * HIDDEN.length)]
-  } else if (a.forecast !== 'Will renew') {
+  } else if (isRiskyCall(a.forecast)) {
     a.forecastReason = a.championLeftDay !== null ? 'Champion left'
       : a.healthParts.usage < 55 ? 'Low usage or value'
       : a.seatReductionRequested ? 'Pricing'
       : a.healthParts.commercial < 55 ? 'Budget cut'
       : HIDDEN[Math.floor(r() * HIDDEN.length)]
   }
+  // 2026-12-14: Likely becomes Commit once the T-60 proposal or T-30 signature checkpoint is done.
+  if (a.forecast === 'Likely' && a.checkpoints.some((c) => c.t <= 60 && (c.status === 'Done' || c.status === 'Done late'))) a.forecast = 'Commit'
+  // Round 61 (CS Ops judge): the same for every call. Once the notice date on an auto-renewing contract has passed, it renews
+  // by contract, so In doubt and Likely become Commit too, as the definition on the page says.
+  const c = contractFor(a)
+  if (a.forecast !== 'Commit' && c.autoRenew && c.noticeDay !== null && c.noticeDay < 0) { a.forecast = 'Commit'; a.forecastReason = null; a.renewsByContract = true }
   a.seededForecast = a.forecast
   a.seededReason = a.forecastReason
 }
@@ -890,9 +911,12 @@ export const CALLS_KEY = 'csm-forecast'
 export type StoredCall = { call: Forecast; reason: ForecastReason | null }
 export function applyCall(a: Account, c: StoredCall | undefined) {
   a.forecast = c ? c.call : a.seededForecast
-  a.forecastReason = c ? (c.call === 'Will renew' ? null : c.reason) : a.seededReason
+  a.forecastReason = c ? (isRiskyCall(c.call) ? c.reason : null) : a.seededReason
 }
+// Calls saved under the three older names carry over. An old Will renew becomes Likely: it never said the customer confirmed.
+const OLD_CALLS: Record<string, Forecast> = { 'Will renew': 'Likely', 'At risk': 'In doubt', 'Will churn': 'Expected to churn' }
 for (const [id, c] of Object.entries(readLocal<Record<string, StoredCall>>(CALLS_KEY, {}))) {
+  c.call = OLD_CALLS[c.call] ?? c.call
   const a = ACCOUNTS.find((x) => x.id === id)
   if (a?.seededForecast) applyCall(a, c)
 }

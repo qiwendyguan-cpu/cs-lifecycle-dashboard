@@ -3,7 +3,7 @@ import type { Account } from '../data/generate.ts'
 import { planStatus, successPlanFor, type GoalStatus } from '../data/successPlan.ts'
 import * as M from '../data/metrics.ts'
 import { useAppState } from '../state.tsx'
-import { fmtDate, fmtMoney, fmtPct, fmtRelDays, plural } from '../format.ts'
+import { fmtRenewal, fmtDate, fmtMoney, fmtPct, fmtRelDays, plural } from '../format.ts'
 import { Card, MiniBar, Pill, type Tone } from './ui.tsx'
 import { AccountTable } from './AccountTable.tsx'
 
@@ -84,7 +84,7 @@ export function PlanCoverageCard() {
         note={(a) => {
           const p = successPlanFor(a)
           const behind = p?.goals.filter((g) => g.status === 'Behind').map((g) => g.goal.toLowerCase())
-          return `${p ? `Behind: ${behind!.join('; ')}` : 'No plan'} · renews ${fmtRelDays(a.renewalDay!)}`
+          return `${p ? `Behind: ${behind!.join('; ')}` : 'No plan'} · renews ${fmtRenewal(a.renewalDay!)}`
         }}
       />
     </Card>

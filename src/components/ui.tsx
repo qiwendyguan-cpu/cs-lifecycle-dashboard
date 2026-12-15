@@ -1,11 +1,11 @@
 import { useId, useState, type ReactNode } from 'react'
-import { healthBand, type Forecast } from '../data/generate.ts'
+import { healthBand } from '../data/generate.ts'
 
 export type Tone = 'good' | 'warning' | 'serious' | 'critical' | 'neutral' | 'accent'
 
-export function Pill({ tone = 'neutral', children, dot = true }: { tone?: Tone; children: ReactNode; dot?: boolean }) {
+export function Pill({ tone = 'neutral', children, dot = true, title }: { tone?: Tone; children: ReactNode; dot?: boolean; title?: string }) {
   return (
-    <span className={`pill pill-${tone}`}>
+    <span className={`pill pill-${tone}`} title={title}>
       {dot && tone !== 'neutral' && tone !== 'accent' && <span className="dot" aria-hidden="true" />}
       {children}
     </span>
@@ -23,8 +23,6 @@ export function HealthPill({ score }: { score: number }) {
     </Pill>
   )
 }
-export const forecastTone = (f: Forecast): Tone =>
-  f === 'Will renew' ? 'good' : f === 'At risk' ? 'serious' : 'critical'
 
 export function Delta({ value, unit = 'pts', goodWhen = 'up', suffix }: { value: number; unit?: string; goodWhen?: 'up' | 'down'; suffix?: string }) {
   if (!isFinite(value)) return null
@@ -37,11 +35,9 @@ export function Delta({ value, unit = 'pts', goodWhen = 'up', suffix }: { value:
   return (
     <span className={cls}>
       <span aria-hidden="true">{arrow} </span>
-      {/* For lower-is-better numbers a down arrow is good news, so say "lower"/"higher" in words, not a sign. */}
-      {goodWhen === 'down' ? '' : rounded > 0 ? '+' : rounded < 0 ? '−' : ''}
-      {Math.abs(rounded).toFixed(1)} {unit}
-      {goodWhen === 'down' && rounded !== 0 && (rounded < 0 ? ' lower' : ' higher')}
-      {rounded !== 0 && <span>{goodWhen === 'down' ? ', ' : ' '}{good ? 'better' : 'worse'}</span>}
+      {/* Hill climb r1: one form for every delta, the sign then better/worse in words, whichever way is good. */}
+      {rounded > 0 ? '+' : '−'}{Math.abs(rounded).toFixed(1)} {unit}
+      <span> ({good ? 'better' : 'worse'})</span>
       {suffix && <span className="muted"> {suffix}</span>}
     </span>
   )
@@ -200,7 +196,7 @@ export function MiniBar({ value, max = 1, label, color, width = 80 }: { value: n
 }
 
 /** Horizontal bar list: label, bar, value. */
-export function BarList({ rows, max = 1, format, color }: { rows: { label: ReactNode; value: number; color?: string }[]; max?: number; format: (v: number) => string; color?: string }) {
+export function BarList({ rows, max = 1, format, color }: { rows: { label: ReactNode; value: number; color?: string; text?: string /* shown instead of the formatted value */ }[]; max?: number; format: (v: number) => string; color?: string }) {
   return (
     <div>
       {rows.map((r, i) => (
@@ -209,7 +205,7 @@ export function BarList({ rows, max = 1, format, color }: { rows: { label: React
           <div className="hbar-track">
             <div className="hbar-fill" style={{ width: `${Math.max(0, Math.min(1, r.value / max)) * 100}%`, background: r.color ?? color }} />
           </div>
-          <span className="num" style={{ textAlign: 'right' }}>{format(r.value)}</span>
+          <span className="num" style={{ textAlign: 'right' }}>{r.text ?? format(r.value)}</span>
         </div>
       ))}
     </div>

@@ -2,7 +2,7 @@
 // renewal checkpoints, accounts gone quiet) becomes a WorkItem with an urgency from 0 to 100.
 // Priority = urgency × account size (ARR against the team median), plus a bump for accounts already at
 // risk; see priority() below.
-import { CSMS, type Account, type Csm, type Signal } from './generate.ts'
+import { CSMS, isRiskyCall, type Account, type Csm, type Signal } from './generate.ts'
 import { levelOf, overdueInvoices } from './invoices.ts'
 import { HEALTH_DROP, healthChange4w, median } from './metrics.ts'
 import { contractFor } from './contract.ts'
@@ -38,8 +38,8 @@ export function buildWorkQueue(book: Account[], signals: Signal[], csmName: stri
     // The longer it has been overdue, the higher it ranks (up to +30), so a month-old miss beats yesterday's.
     const acct = byId.get(s.accountId)!
     // Round 52 (CSM judge): a detractor on an account with health 50+ and no risky renewal call is a follow-up, not
-    // a fire: it ranks below renewals called At risk or Will churn and late onboardings, however long it waits.
-    const followUp = s.type === 'Detractor' && acct.health >= 50 && acct.forecast !== 'At risk' && acct.forecast !== 'Will churn'
+    // a fire: it ranks below renewals called In doubt or Expected to churn and late onboardings, however long it waits.
+    const followUp = s.type === 'Detractor' && acct.health >= 50 && !isRiskyCall(acct.forecast)
     const urgency = followUp ? (s.dueDay < 0 ? 60 + Math.min(10, Math.round(-s.dueDay / 3)) : 50)
       : s.dueDay < 0 ? 100 + Math.min(30, Math.round(-s.dueDay)) : s.dueDay <= 1 ? 85 : 65
     // Signals owned by another role (AE, onboarding) still land with the CSM, who chases the owner.
@@ -71,8 +71,8 @@ export function buildWorkQueue(book: Account[], signals: Signal[], csmName: stri
     // A missed checkpoint that already raised an open signal is listed once, as that signal.
     const signalled = signals.some((s) => s.accountId === a.id && s.status === 'Open' && s.type === 'Renewal checkpoint missed')
     // Round 53 (CSM judge): a missed checkpoint on a healthy account (70+), with no risky call and over 60 days to go,
-    // is catch-up work: it ranks below Will churn and At risk renewals.
-    const calm = a.health >= 70 && a.forecast !== 'At risk' && a.forecast !== 'Will churn' && (a.renewalDay ?? 0) > 60
+    // is catch-up work: it ranks below Expected to churn and In doubt renewals.
+    const calm = a.health >= 70 && !isRiskyCall(a.forecast) && (a.renewalDay ?? 0) > 60
     if (due.length && !(signalled && due.some((c) => c.status === 'Missed'))) {
       const missed = due.find((c) => c.status === 'Missed')
       const next = missed ?? due[0]
@@ -86,37 +86,37 @@ export function buildWorkQueue(book: Account[], signals: Signal[], csmName: stri
       })
     }
 
-    // A renewal forecast as at risk is work even if no checkpoint is due yet (CSM judge, baseline);
+    // A renewal called In doubt is work even if no checkpoint is due yet (CSM judge, baseline);
     // churn expected shows up to 180 days out, since a save plan needs the time.
     // 2026-12-10 (user): the forecast is the CSM's call, so it always makes work, checkpoint due or not.
     const worst = a.forecast
-    if (a.renewalDay !== null && ((a.renewalDay <= 120 && worst === 'At risk') || (a.renewalDay <= 180 && worst === 'Will churn'))) {
-      const churn = worst === 'Will churn'
+    if (a.renewalDay !== null && ((a.renewalDay <= 120 && worst === 'In doubt') || (a.renewalDay <= 180 && worst === 'Expected to churn'))) {
+      const churn = worst === 'Expected to churn'
       const why = a.forecastReason ? ` (${a.forecastReason.toLowerCase()})` : ''
       items.push({
         id: `fc:${a.id}`, accountId: a.id, kind: 'Renewal',
         // Round 38 (usability judge): the manager sees these too, so no "you"; the call is named as a call.
-        title: churn ? `Build a save plan: call is Will churn${why}` : `Firm up the renewal: call is At risk${why}`,
+        title: churn ? `Build a save plan: call is Expected to churn${why}` : `Firm up the renewal: call is In doubt${why}`,
         why: `Renews in ${plural(a.renewalDay!, 'day')} · health ${a.health}${noticeWhy}`,
         // Round 26 (front-line CSM and UX judges): "Why here?" was empty on these.
         // Round 28b (front-line CSM judge): give the earliest date the CSM can act on, which is the notice deadline when there is one.
-        reason: noticeSoon ? `Notice deadline in ${plural(notice!, 'day')}` : notice !== null && notice !== undefined && notice >= 0 ? `Notice deadline in ${plural(notice!, 'day')} (renews in ${a.renewalDay}), ${churn ? 'called Will churn' : 'called At risk'}` : `Renews in ${plural(a.renewalDay!, 'day')}, ${churn ? 'called Will churn' : 'called At risk'}`,
+        reason: noticeSoon ? `Notice deadline in ${plural(notice!, 'day')}` : notice !== null && notice !== undefined && notice >= 0 ? `Notice deadline in ${plural(notice!, 'day')} (renews in ${a.renewalDay}), ${churn ? 'called Expected to churn' : 'called In doubt'}` : `Renews in ${plural(a.renewalDay!, 'day')}, ${churn ? 'called Expected to churn' : 'called In doubt'}`,
         // Round 52 (CSM judge: Alderbank, At risk, renewing in 8 days, sat at #37): within 30 days it ranks with overdue work.
-        // Round 53 (CSM judge: Will churn at #20 and #24 under T-120 catch-ups): Will churn with the notice deadline or
+        // Round 53 (CSM judge: Expected to churn at #20 and #24 under T-120 catch-ups): Expected to churn with the notice deadline or
         // renewal within 60 days ranks as overdue too.
         dueDay: null, urgency: noticeBoost + (a.renewalDay <= 30 ? (churn ? 120 : 110) : churn && (a.renewalDay <= 60 || (notice !== null && notice >= 0 && notice <= 60)) ? 110 : churn ? 80 : 62),
       })
     }
 
-    // Round 37 (front-line CSM judge: Orchard, 19 days out, seats falling, called Will renew, no work): a renewal
-    // within 30 days with a weak score or falling seats gets a confirm item even when the call is Will renew.
+    // Round 37 (front-line CSM judge: Orchard, 19 days out, seats falling, called to renew, no work): a renewal
+    // within 30 days with a weak score or falling seats gets a confirm item even when the call is Commit or Likely.
     const seatDrop = a.seats ? (a.activeSeatsWeekly[12] - a.activeSeatsWeekly[8]) / a.seats : 0
-    if (a.renewalDay !== null && a.renewalDay >= 0 && a.renewalDay <= 30 && a.forecast === 'Will renew' && (a.health < 70 || seatDrop <= -0.05)) {
+    if (a.renewalDay !== null && a.renewalDay >= 0 && a.renewalDay <= 30 && (a.forecast === 'Commit' || a.forecast === 'Likely') && (a.health < 70 || seatDrop <= -0.05)) {
       const weak = [a.health < 70 ? `health ${a.health}` : null, seatDrop <= -0.05 ? `active seats down ${Math.round(-seatDrop * 100)} pts in 4 weeks` : null].filter(Boolean).join(', ')
       items.push({
         id: `rc:${a.id}`, accountId: a.id, kind: 'Renewal',
         title: `Confirm the renewal in ${plural(a.renewalDay!, 'day')}: ${weak}`,
-        why: `Renews in ${plural(a.renewalDay!, 'day')} · called Will renew${noticeWhy}`,
+        why: `Renews in ${plural(a.renewalDay!, 'day')} · called ${a.forecast}${noticeWhy}`,
         reason: `Renews in ${plural(a.renewalDay!, 'day')} with ${weak}; check the call still holds`,
         dueDay: null, urgency: noticeBoost + 64 + (30 - a.renewalDay),
       })
@@ -159,7 +159,7 @@ export function buildWorkQueue(book: Account[], signals: Signal[], csmName: stri
           ? (live.length === 1 ? `Deliver or close out: ${oldest.text}` : `Deliver or close out ${live.length} promises from the sale`)
           : `Close out: ${late.length === 1 ? oldest.text : `${late.length} promises`} (over a year late)`,
         why: live.length
-          ? `Promised at the sale, due ${-oldest.dueDay} days ago${renewsSoon ? ` · renews in ${plural(a.renewalDay!, 'day')}` : ''}`
+          ? `Promised at the sale, due ${plural(-oldest.dueDay, "day")} ago${renewsSoon ? ` · renews in ${plural(a.renewalDay!, 'day')}` : ''}`
           : `Due ${fmtYear(oldest.dueDay)}; confirm it is no longer wanted, or deliver it${renewsSoon ? ` before the renewal in ${plural(a.renewalDay!, 'day')}` : ''}`,
         dueDay: live.length ? oldest.dueDay : null,
         urgency: live.length ? 70 + (renewsSoon ? 20 : 0) : renewsSoon ? 30 : 15,
@@ -254,7 +254,7 @@ const fmtDay = (d: number) => dateOf(d).toLocaleDateString('en-US', { month: 'sh
 export function rankReason(_dueDay: number | null, a: Account, medArr: number): string | undefined {
   // Round 39 (front-line CSM judge): "at risk" is the score under 50 only; a risky call is named as a call.
   const big = a.arr >= medArr * 2
-  const call = a.forecast === 'Will churn' || a.forecast === 'At risk' ? `call is ${a.forecast}` : null
+  const call = isRiskyCall(a.forecast) ? `call is ${a.forecast}` : null
   const risk = a.health < 50 ? 'at-risk account' : call
   // Round 47 (usability judge): "account, call is At risk" read as a fragment.
   if (big && risk) return risk === call ? `Large account, ${call}` : `Large ${risk}`
@@ -308,12 +308,12 @@ export function taskItems(tasks: CustomTask[], accounts: Account[], now: number)
 /** Priority = urgency × account size, plus a bump for accounts already at risk. Size is ARR against the team
  *  median, damped (power 0.4) and held between 0.5× and 2×, so a $300K account's due-soon item can outrank a
  *  $12K account's month-old one, but a tiny account's overdue work never vanishes. Health under 50 adds 8;
- *  a renewal forecast at risk adds 6, churn expected 12. */
+ *  a renewal called In doubt adds 6, churn expected 12. */
 /** The extra points for an account already in trouble: up to 20 for poor health (more the lower it is), and
- *  12 (churn expected) or 6 (at risk) for the renewal forecast. */
+ *  12 (churn expected) or 6 (in doubt) for the renewal forecast. */
 export function riskBump(a: Account) {
   const health = a.health < 50 ? Math.min(20, Math.round((50 - a.health) * 0.6)) : 0
-  const renewal = a.forecast === 'Will churn' ? 12 : a.forecast === 'At risk' ? 6 : 0
+  const renewal = a.forecast === 'Expected to churn' ? 12 : a.forecast === 'In doubt' ? 6 : 0
   return { health, renewal }
 }
 export function priority(urgency: number, a: Account, medArr: number) {

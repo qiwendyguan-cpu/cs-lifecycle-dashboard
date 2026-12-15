@@ -563,7 +563,7 @@ export function OnboardingRollup() {
           </button>
         </div>
         <div>
-          <div className="flow-title">Handoff draft gaps by AE</div>
+          <div className="flow-title">Share of handoff drafts with gaps, by AE (lower is better)</div>
           <BarList
             max={1}
             format={(v) => fmtPct(v)}

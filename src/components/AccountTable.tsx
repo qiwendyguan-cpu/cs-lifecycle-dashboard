@@ -1,7 +1,8 @@
+import { whyAtRisk } from '../data/riskReason.ts'
 import { useMemo, useState, type ReactNode } from 'react'
 import type { Account } from '../data/generate.ts'
 import { useAppState } from '../state.tsx'
-import { fmtMoney, fmtRelDays } from '../format.ts'
+import { fmtRenewal, fmtMoney } from '../format.ts'
 import { HealthPill, Pill } from './ui.tsx'
 import * as M from '../data/metrics.ts'
 import { useContactInfo } from './ContactLine.tsx'
@@ -24,8 +25,8 @@ export function StatusPill({ a }: { a: Account }) {
 }
 
 export function AccountTable({
-  accounts, note, noteLabel = 'Why it is here', limit = 25, defaultSort = 'arr', compact = false, showRenewal = true, passContext = false, contactCols = false, autoNext,
-}: { contactCols?: boolean; autoNext?: (a: Account) => string | undefined; accounts: Account[]; note?: (a: Account) => ReactNode; noteLabel?: string; limit?: number; defaultSort?: DefaultSort; compact?: boolean; showRenewal?: boolean; passContext?: false | string /* drill-down lists: the list's title, so the row's reason travels to the panel */ }) {
+  accounts, note, noteLabel = 'Why it is here', limit = 25, defaultSort = 'arr', compact = false, showRenewal = true, healthNote, arrBar = false, extraCols = [], passContext = false, contactCols = false, autoNext,
+}: { contactCols?: boolean; autoNext?: (a: Account) => string | undefined; accounts: Account[]; note?: (a: Account) => ReactNode; noteLabel?: string; limit?: number; defaultSort?: DefaultSort; compact?: boolean; showRenewal?: boolean; healthNote?: (a: Account) => ReactNode /* a line under the health pill */; arrBar?: boolean /* a thin bar under each ARR, against the largest shown */; extraCols?: { label: string; cell: (a: Account) => ReactNode }[]; passContext?: false | string /* drill-down lists: the list's title, so the row's reason travels to the panel */ }) {
   const { openAccount, filters, setFilters } = useAppState()
   const [sort, setSort] = useState<{ key: DefaultSort; dir: 1 | -1 }>({ key: defaultSort, dir: defaultSort === 'name' || defaultSort === 'renewal' ? 1 : -1 })
   const info = useContactInfo()
@@ -94,6 +95,7 @@ export function AccountTable({
               {showRenewal && header('renewal', 'Renewal')}
               {contactCols && <th>Champion · last touch</th>}
               {contactCols && <th>Next step</th>}
+              {extraCols.map((c) => <th key={c.label}>{c.label}</th>)}
               {note && <th>{noteLabel}</th>}
             </tr>
           </thead>
@@ -109,15 +111,16 @@ export function AccountTable({
                   <button type="button" className="row-link acct-name" aria-label={`Open ${a.name}`} onClick={(e) => { e.stopPropagation(); openAccount(a.id, ctx(a)) }}>{a.name}</button>
                   <div className="acct-sub">{filters.persona === 'csm' ? a.segment : compact ? a.csm : `${a.segment} · ${a.csm}`}</div>
                 </td>
-                <td className="right num">{fmtMoney(a.arr)}</td>
+                <td className="right num">{arrBar ? <strong>{fmtMoney(a.arr)}</strong> : fmtMoney(a.arr)}{arrBar && <span className="arr-bar" aria-hidden="true"><span style={{ width: `${(a.arr / Math.max(...shown.map((x) => x.arr))) * 100}%` }} /></span>}</td>
                 <td>
                   {/* One pill per row: the score, plus the at-risk reason when the account counts toward ARR at risk. */}
                   <StatusPill a={a} />
+                  {healthNote && <div className="acct-sub">{healthNote(a)}</div>}
                 </td>
                 {!compact && <td className="small">{a.stage}</td>}
                 {showRenewal && (
                   <td className="small">
-                    {a.renewalDay === null ? '—' : <span style={{ whiteSpace: 'nowrap' }}>{fmtRelDays(a.renewalDay)}</span>}
+                    {a.renewalDay === null ? '—' : <span style={{ whiteSpace: 'nowrap' }}>{fmtRenewal(a.renewalDay)}</span>}
                     {/* Multi-year contracts renew more than a year out; say so, or the date looks wrong. */}
                     {a.renewalDay !== null && a.termMonths > 12 && <div className="acct-sub">{a.termMonths / 12}-year term</div>}
                   </td>
@@ -128,9 +131,11 @@ export function AccountTable({
                   // real gap still reads as a gap; at-risk accounts get the add action.
                   <>
                     {autoNext?.(a) ? <span className="muted" style={{ display: 'block' }}>Suggested: {autoNext(a)}</span> : !M.isAtRisk(a) && <span className="muted">—</span>}
+                    {M.isAtRisk(a) && !autoNext?.(a) && <span className="muted" style={{ display: 'block' }}>{whyAtRisk(a).label}: {whyAtRisk(a).fact}</span>}
                     {M.isAtRisk(a) && <button type="button" className="link-btn warn-text" onClick={(e) => { e.stopPropagation(); openAccount(a.id) }}>+ Add (at risk)</button>}
                   </>
                 )}</td>}
+                {extraCols.map((c) => <td key={c.label} className="small" data-label={c.label}>{c.cell(a)}</td>)}
                 {note && <td className="small">{note(a)}</td>}
               </tr>
             ))}
@@ -141,7 +146,7 @@ export function AccountTable({
       {/* Round 32 (usability judge): once per page is enough; compact tables carry it in the pill's tooltip instead. */}
       {!compact && shown.some((a) => M.isAtRisk(a) && a.health >= 50) && (
         <div className="small muted" style={{ marginTop: 6 }}>
-          At risk means a health score under 50. The renewal forecast (the CSM’s call) is separate, on the Retention tab.
+          At risk means a health score under 50. The renewal forecast (the CSM’s call) is separate, on the Renewal tab.
         </div>
       )}
       {sorted.length > limit + 1 && (
