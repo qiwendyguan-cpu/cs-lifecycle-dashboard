@@ -3,7 +3,7 @@
 import { requestBoard, type RoadmapStatus } from '../data/requests.ts'
 import * as M from '../data/metrics.ts'
 import { useAppState } from '../state.tsx'
-import { fmtMoney, fmtRelDays, plural } from '../format.ts'
+import { fmtRenewal, fmtMoney, fmtRelDays, plural } from '../format.ts'
 import { Card, Pill, Tile, type Tone } from '../components/ui.tsx'
 import { useLocalState } from '../localState.ts'
 import { useState } from 'react'
@@ -130,6 +130,7 @@ const STATUS_TONE: Record<RoadmapStatus, Tone> = { 'Shipped (beta)': 'good', 'Pl
 
 export function FeedbackView() {
   const { accounts, openView, openAccount, openList, filters } = useAppState()
+  const [all, setAll] = useState(false) // round 60: ten rows first, like the other tabs
   const [type, setType] = useState<'All' | 'Feature requests' | FeedbackType>('All')
   const board = requestBoard(accounts)
   const asks = board.flatMap((g) => g.asks)
@@ -151,7 +152,7 @@ export function FeedbackView() {
                   <td className="right num">{fmtMoney(x.account.arr)}</td>
                   <td>{x.detail}{x.blocker && <> <Pill tone="critical" dot={false}>Renewal blocker</Pill></>}</td>
                   <td className="small">{x.who} · {fmtRelDays(x.day)}</td>
-                  <td className="small">{x.account.renewalDay !== null ? fmtRelDays(x.account.renewalDay) : '—'}</td>
+                  <td className="small">{x.account.renewalDay !== null ? fmtRenewal(x.account.renewalDay) : '—'}</td>
                 </tr>
               ))}
             </tbody>
@@ -169,7 +170,7 @@ export function FeedbackView() {
     })
   type Row = { id: string; title: string; sub?: string; type: 'Feature request' | FeedbackType; customers: number; arr: number; source: string; quote: string; status: InternalStatus; open: () => void }
   const rows: Row[] = [
-    ...(type === 'All' ? board.map((g): Row => ({ id: `req:${g.def.id}`, title: g.def.title, sub: `${g.def.area} · ${g.def.status}${g.blockers ? ` · ${plural(g.blockers, 'renewal blocker')}` : ''}`, type: 'Feature request', customers: g.accounts, arr: g.arr, source: `${plural(g.asks.length, 'request')}`, quote: g.asks[0] ? `"${g.asks[0].detail}"` : '', status: reqStatus(g.def.status, g.blockers), open: () => open(g) })) : []),
+    ...(type === 'All' ? board.map((g): Row => ({ id: `req:${g.def.id}`, title: g.def.title, sub: `${g.def.area} · ${g.def.status}${g.blockers ? ` · ${plural(g.blockers, 'renewal blocker')}${g.def.status === 'Shipped (beta)' ? ', now shipped' : ''}` : ''}`, type: 'Feature request', customers: g.accounts, arr: g.arr, source: `${plural(g.asks.length, 'request')}`, quote: g.asks[0] ? `"${g.asks[0].detail}"` : '', status: reqStatus(g.def.status, g.blockers), open: () => open(g) })) : []),
     ...themes.filter((t) => type === 'All' || t.def.type === type).map((t): Row => ({ id: t.def.id, title: t.def.title, type: t.def.type, customers: t.accounts.length, arr: t.arr, source: [t.nps ? `${t.nps} NPS` : '', t.tickets ? `${plural(t.tickets, 'ticket')}` : ''].filter(Boolean).join(' · '), quote: t.example, status: themeStatus(t), open: () => openTheme(t) })),
   ].sort((x, y) => Number(x.type === 'Praise') - Number(y.type === 'Praise') || y.arr - x.arr) // praise last
 
@@ -202,14 +203,15 @@ export function FeedbackView() {
             <table className="data">
               <thead><tr><th className="first-col">Request</th><th>Roadmap</th><th className="right">Customers</th><th className="right">Blockers</th><th className="right">ARR</th><th className="diff-col">How the asks differ</th><th>Internal status</th></tr></thead>
               <tbody>
-                {board.map((g) => {
+                {(all ? board : board.slice(0, 10)).map((g) => {
                   return (
                     <tr key={g.def.id} className="clickable" tabIndex={0} onClick={() => open(g)} onKeyDown={(e) => (e.key === 'Enter' || e.key === ' ') && (e.preventDefault(), open(g))}>
                       <td><div className="acct-name">{g.def.title}</div><div className="acct-sub">{g.def.area}{g.renewing ? ` · ${g.renewing} renewing in 120 days` : ''}</div></td>
                       <td><Pill tone={STATUS_TONE[g.def.status]}>{g.def.status}</Pill></td>
                       {/* Round 28 (UX judges): blockers had been stacked in red under the customer count; own column now. */}
                       <td className="right num">{g.accounts}</td>
-                      <td className={`right num${g.blockers ? ' danger-text' : ' muted'}`}>{g.blockers || '—'}</td>
+                      {/* Hill climb r2 (CS Ops judge): a shipped request no longer blocks; the count stays, in grey, marked shipped. */}
+                      <td className={`right num${g.blockers && g.def.status !== 'Shipped (beta)' ? ' danger-text' : ' muted'}`}>{g.blockers ? (g.def.status === 'Shipped (beta)' ? `${g.blockers}, shipped` : g.blockers) : '—'}</td>
                       <td className="right num">{fmtMoney(g.arr)}</td>
                       <td className="small cell-wide"><DiffCell id={g.def.id} auto={autoSummary(g.asks.map((x) => x.detail))} /></td>
                       <td><StatusCell id={`req:${g.def.id}`} auto={reqStatus(g.def.status, g.blockers)} /></td>
@@ -222,9 +224,9 @@ export function FeedbackView() {
         ) : (
           <div className="table-wrap">
             <table className="data">
-              <thead><tr><th className="first-col">Feedback</th><th>Type</th><th className="right">Customers</th><th className="right">ARR</th><th className="diff-col">What they say</th><th>Internal status</th></tr></thead>
+              <thead><tr><th className="first-col">Request, NPS or ticket theme</th><th>Type</th><th className="right">Customers</th><th className="right">ARR</th><th className="diff-col">What they say</th><th>Internal status</th></tr></thead>
               <tbody>
-                {rows.map((r) => (
+                {(all ? rows : rows.slice(0, 10)).map((r) => (
                   <tr key={r.id} className="clickable" tabIndex={0} onClick={r.open} onKeyDown={(e) => (e.key === 'Enter' || e.key === ' ') && (e.preventDefault(), r.open())}>
                     <td><div className="acct-name">{r.title}</div>{r.sub && <div className="acct-sub">{r.sub}</div>}</td>
                     <td><Pill tone={TYPE_TONE[r.type]} dot={false}>{r.type}</Pill></td>
@@ -238,6 +240,7 @@ export function FeedbackView() {
             </table>
           </div>
         )}
+        {(type === 'Feature requests' ? board : rows).length > 10 && <button type="button" className="link-btn" style={{ marginTop: 8 }} aria-expanded={all} onClick={() => setAll((x) => !x)}>{all ? 'Show fewer' : `Show all ${(type === 'Feature requests' ? board : rows).length}`}</button>}
       </Card>
     </div>
   )

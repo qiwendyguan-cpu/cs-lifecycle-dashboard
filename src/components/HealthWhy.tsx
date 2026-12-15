@@ -30,7 +30,7 @@ export function HealthWhy({ a }: { a: Account }) {
       <div className="small">
         <strong>Why it moved in the last 4 weeks</strong> (hollow dot on the chart):{' '}
         {d === 0 ? (
-          <span className="muted">no change ({a.health}).</span>
+          <span className="muted">the score held at {a.health}. New risk signals, if any, are listed above; they feed the score over the coming weeks.</span>
         ) : moves.length === 0 ? (
           // A small change spread thinly: no single part moved enough to name.
           <>

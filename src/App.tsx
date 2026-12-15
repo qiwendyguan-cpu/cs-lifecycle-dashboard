@@ -211,7 +211,7 @@ function Shell() {
                 tabIndex={sub === t.id ? 0 : -1}
                 onClick={() => setTab(t.id)}
               >
-                {t.id === 'renewals' && filters.persona !== 'csm' ? 'Retention' : t.id === 'health' && filters.persona !== 'csm' ? 'Risk summary' : t.label}
+                {t.id === 'health' && filters.persona !== 'csm' ? 'Risk summary' : t.label}
               </button>
             ))}
           </nav>

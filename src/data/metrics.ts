@@ -1,7 +1,7 @@
 // Every metric in SPEC §6, written once. Screens only call these functions, so a
 // definition change happens in one place.
 import {
-  type Account, type Signal, type Handoff, type Forecast,
+  isRiskyCall, type Account, type Signal, type Handoff, type Forecast,
   healthBand, dateOf, monthStartDay, MONTH_LABELS, WEEK_LABELS, FEATURES, SIGNAL_RULES,
   HANDOFF_A_ITEMS, AES, CSMS,
 } from './generate.ts'
@@ -59,16 +59,22 @@ export const totalArr = (accts: Account[]) => sum(accts.map((a) => a.arr))
 
 // ---------- risk ----------
 // 2026-12-10 (user): industry standard. The band comes from the health score alone: At risk under 50, Watch 50–69,
-// Healthy 70+. The renewal forecast (the CSM call) is separate, on the Retention tab.
+// Healthy 70+. The renewal forecast (the CSM call) is separate, on the Renewal tab.
 export const isAtRisk = (a: Account) => a.stage !== "Churned" && a.health < 50
 /** Short pill label for an at-risk account. */
 export const riskReason = (_a: Account) => "At risk"
 /** Where the score and the CSM call disagree: the accounts a manager should ask about. */
-export const forecastMismatch = (a: Account): string | null =>
-  !a.forecast ? null
-  : a.health >= 70 && a.forecast !== "Will renew" ? `Healthy score, CSM calls ${a.forecast}${a.forecastReason ? ` (${a.forecastReason})` : ""}`
-  : a.health < 50 && a.forecast === "Will renew" ? "At-risk score, CSM calls Will renew"
-  : null
+/** The call as shown: a Commit that comes from an auto-renewing contract is not the CSM's confidence, so it says so (round 59). */
+export const callText = (a: Account): string => (a.forecast === 'Commit' && a.renewsByContract ? 'Commit (by contract)' : a.forecast ?? '')
+export type Conflict = { direction: 'Too optimistic?' | 'Too cautious?' | 'Renews by contract'; detail: string }
+export const forecastConflict = (a: Account): Conflict | null => {
+  if (!a.forecast) return null
+  if (a.health >= 70 && isRiskyCall(a.forecast)) return { direction: 'Too cautious?', detail: `${a.forecast}${a.forecastReason ? ` (${a.forecastReason})` : ''}, but health is ${a.health}` }
+  if (a.health < 50 && !isRiskyCall(a.forecast)) return a.renewsByContract
+    ? { direction: 'Renews by contract', detail: `${a.forecast} because the notice date passed, but health is ${a.health}` }
+    : { direction: 'Too optimistic?', detail: `${a.forecast}, but health is ${a.health}` }
+  return null
+}
 export const arrAtRisk = (accts: Account[]) => sum(accts.filter(isAtRisk).map((a) => a.arr))
 
 // ---------- handoffs ----------
@@ -201,13 +207,32 @@ export function featureAdoption(accts: Account[]) {
 export const featureBreadth = (a: Account) => a.features.filter(Boolean).length
 
 // ---------- health ----------
-export function healthTrend(accts: Account[]) {
+/** The first of the 13 weekly readings taken while the account was a customer (0 = 12 weeks ago, 12 = now). */
+const firstReading = (a: Account) => Math.min(12, Math.max(0, 12 - Math.floor(-a.closeDay / 7)))
+/** An active account's score `weeks` ago (0–12); one that signed later counts at its first score. */
+export const healthAgo = (a: Account, weeks: number) => (weeks === 0 ? a.health : a.healthWeekly[Math.max(12 - weeks, firstReading(a))])
+export type Grain = 'week' | 'month' | 'quarter'
+/** The health board starts on the first Monday of October (2026-12-15, user). */
+const HEALTH_BOARD_START = new Date(2026, 9, 5)
+/** Today's active accounts in each health band, by week (named by its Monday), month or quarter, from real weekly scores
+ *  only. A month or quarter shows its last weekly score. An account counts from the week it signed. */
+export function healthTrend(accts: Account[], grain: Grain = 'week') {
   const live = activeAccounts(accts)
-  return WEEK_LABELS.map((week, w) => {
-    const row = { week, Healthy: 0, Watch: 0, Poor: 0 }
-    for (const a of live) row[healthBand(a.healthWeekly[w])]++
-    return row
-  })
+  const rows = WEEK_LABELS.map((_, w) => {
+    const d = dateOf((w - 12) * 7)
+    const monday = new Date(d.getFullYear(), d.getMonth(), d.getDate() - ((d.getDay() + 6) % 7))
+    const row = { week: '', Healthy: 0, Watch: 0, Poor: 0 }
+    for (const a of live) if (w >= firstReading(a)) row[healthBand(w === 12 ? a.health : a.healthWeekly[w])]++
+    return { d, monday, row }
+  }).filter((r) => r.monday >= HEALTH_BOARD_START)
+  const name = (r: (typeof rows)[number]) => grain === 'week' ? r.monday.toLocaleString('en-US', { month: 'short', day: 'numeric' })
+    : grain === 'month' ? r.d.toLocaleString('en-US', { month: 'short' }) : `Q${Math.floor(r.d.getMonth() / 3) + 1} ${r.d.getFullYear()}`
+  const by = new Map<string, (typeof rows)[number]['row']>()
+  for (const r of rows) by.set(name(r), r.row) // the last score in each period wins
+  const out = [...by].map(([week, row]) => ({ ...row, week }))
+  // The current month or quarter is still running.
+  if (grain !== 'week' && out.length) out[out.length - 1].week += ' so far'
+  return out
 }
 /** SPEC §7 back-test: share of renewals in the last 12 months where each signal was red 90 days before. */
 export function healthBacktest(accts: Account[]) {
@@ -275,7 +300,9 @@ export function saveRateByAction(signals: Signal[]) {
 // ---------- renewals ----------
 /** One renewal window everywhere: the journey stage, checkpoints (T-120), forecast and My book tile. */
 export const RENEWAL_WINDOW = 120
-export const FORECAST_WEIGHT: Record<Forecast, number> = { 'Will renew': 0.95, 'At risk': 0.5, 'Will churn': 0.1 }
+export const FORECAST_WEIGHT: Record<Forecast, number> = { Commit: 0.95, Likely: 0.75, 'In doubt': 0.5, 'Expected to churn': 0.1 }
+/** "Commit 95%, Likely 80%, …": the weights in words, so every page states the same ones. Demo assumptions. */
+export const FORECAST_WEIGHTS_TEXT = Object.entries(FORECAST_WEIGHT).map(([f, w]) => `${f} ${Math.round(w * 100)}%`).join(', ')
 export function renewalForecast(accts: Account[], days = RENEWAL_WINDOW) {
   const xs = activeAccounts(accts).filter((a) => a.renewalDay !== null && a.renewalDay <= days && a.forecast)
   return { renewing: totalArr(xs), riskAdjusted: sum(xs.map((a) => a.arr * FORECAST_WEIGHT[a.forecast!])), accounts: xs.length }
@@ -356,7 +383,7 @@ export function renewalsByMonth(accts: Account[]) {
     const to = monthStartDay(m + 1)
     const xs = live.filter((a) => a.renewalDay! >= from && a.renewalDay! < to)
     const row: { month: string; accounts: number } & Record<Forecast, number> = {
-      month: monthLabelAhead(i), accounts: xs.length, 'Will renew': 0, 'At risk': 0, 'Will churn': 0,
+      month: monthLabelAhead(i), accounts: xs.length, Commit: 0, Likely: 0, 'In doubt': 0, 'Expected to churn': 0,
     }
     for (const a of xs) row[a.forecast!] += a.arr
     return row

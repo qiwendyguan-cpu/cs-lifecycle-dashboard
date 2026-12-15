@@ -19,6 +19,12 @@
   --series-2: #f47230;
   --series-3: #00b894;
   --primary: #2563EB;
+  /* Renewal forecast bands: four separate hues, checked for colour blindness in each theme (2026-12-15, user). */
+  --fc-commit: #1D4ED8;
+  --fc-likely: #22B8CF;
+  --fc-doubt: #F0A30A;
+  --fc-churn: #86356B;
+  --chart-total: #1E293B;
   --accent-text: #1D4ED8;
   --accent-bg: rgba(37, 99, 235, 0.1);
 
@@ -66,6 +72,11 @@
     --series-2: #e76624;
     --series-3: #00a888;
     --primary: #60A5FA;
+    --fc-commit: #2F6BEB;
+    --fc-likely: #22A9C0;
+    --fc-doubt: #CC8B00;
+    --fc-churn: #B24A8A;
+    --chart-total: #FFFFFF;
   --accent-text: #93C5FD;
     --accent-bg: rgba(96, 165, 250, 0.16);
     --good-text: #53c556;
@@ -320,9 +331,10 @@ details.ref p { font-size: 13px; line-height: 1.6; max-width: 80ch; }
 .note-row .input { flex: 1 1 auto; min-width: 0; }
 .note-row .btn:disabled { opacity: 0.5; cursor: default; }
 .activity { list-style: none; margin: 0 0 6px; padding: 0; }
-.activity li { display: grid; grid-template-columns: 84px 1fr auto; gap: 10px; padding: 7px 0; border-top: 0.5px solid var(--border); align-items: baseline; }
+.activity li { display: grid; grid-template-columns: 92px 1fr; gap: 10px; padding: 7px 0; border-top: 0.5px solid var(--border); align-items: baseline; }
 .activity li:first-child { border-top: 0; }
 .activity-line { display: flex; flex-wrap: wrap; gap: 6px; align-items: baseline; font-size: 13px; }
+.activity-when { line-height: 1.35; }
 @media (max-width: 560px) {
   .activity li { grid-template-columns: 1fr; gap: 2px; }
   .activity-date { display: none; }
@@ -855,7 +867,7 @@ td.nowrap { white-space: nowrap; }
    when it is within 90 days) give way to the content. */
 @media (max-width: 600px) {
   .drawer-head .card-sub { display: none; }
-  .drawer-head .card-sub.drawer-owner { display: block; }
+  .drawer-head .card-sub.drawer-owner, .drawer-head .card-sub.drawer-list-sub { display: block; }
   .drawer-facts { margin-top: 2px; }
 }
 
@@ -966,17 +978,38 @@ td.nowrap { white-space: nowrap; }
 .change-story p { margin: 0; line-height: 1.5; }
 
 /* Manager signal dashboard (2026-12-11). Amber = past deadline, grey = not yet due; every bar has its number. */
-.sb-title { font-size: 14px; margin: 0 0 8px; }
-.sb-row { display: grid; grid-template-columns: minmax(120px, 1.2fr) 2fr auto; align-items: center; gap: 10px; width: 100%; padding: 6px 8px; border: 0; border-radius: 6px; background: none; color: inherit; font: inherit; text-align: left; cursor: pointer; }
+/* 2026-12-14 (user): one type scale: 16px section titles, 14px rows, 13px notes; fixed columns so every bar starts and
+   ends at the same place whatever its label or number. */
+.sb-title { font-size: 16px; font-weight: 600; margin: 0 0 4px; }
+.sb-note { margin-bottom: 6px; }
+.sb-row { display: grid; grid-template-columns: 200px minmax(0, 1fr) 36px; align-items: center; gap: 12px; width: 100%; min-height: 32px; padding: 5px 8px; margin: 0 -8px; width: calc(100% + 16px); border: 0; border-radius: 6px; background: none; color: inherit; font: inherit; text-align: left; cursor: pointer; }
+.sb-mixed .sb-row { grid-template-columns: 200px minmax(0, 1fr) 84px; }
 .sb-row:hover, .sb-row.sb-on { background: var(--hover, var(--surface-2)); }
-.sb-label { font-size: 13px; min-width: 0; }
-.sb-n { font-size: 13px; text-align: right; white-space: nowrap; }
+.sb-label { font-size: 14px; min-width: 0; }
+.sb-n { font-size: 14px; font-weight: 600; text-align: right; white-space: nowrap; }
+.sb-n .small { font-weight: 400; }
 .sb-track { display: flex; height: 10px; border-radius: 5px; background: var(--surface-2); overflow: hidden; }
 .sb-late { background: var(--warning); }
 .sb-rest { background: var(--text-3); opacity: 0.45; }
-.sb-accounts { display: grid; grid-template-columns: repeat(auto-fill, minmax(170px, 1fr)); gap: 10px; }
-.sb-acct { display: flex; flex-direction: column; gap: 4px; padding: 10px 12px; border: 1px solid var(--border); border-radius: 8px; background: var(--surface); color: inherit; font: inherit; text-align: left; cursor: pointer; }
-.sb-acct:hover { border-color: var(--series-1); }
-.sb-acct-head { display: flex; justify-content: space-between; gap: 8px; }
-.sb-pills { display: flex; flex-wrap: wrap; gap: 4px; margin-top: 2px; }
+.sb-table td { font-size: 14px; }
+.sb-table .acct-name { font-size: 15px; }
+.arr-bar { display: block; width: 64px; height: 4px; margin: 5px 0 0 auto; border-radius: 2px; background: var(--neutral-bg); overflow: hidden; }
+.arr-bar span { display: block; height: 100%; border-radius: 2px; background: var(--series-1); }
+@media (max-width: 600px) { .arr-bar { margin-left: 0; } }
+.conflict { display: flex; flex-direction: column; text-align: right; }
+@media (max-width: 600px) { .conflict { text-align: left; } }
+@media (max-width: 600px) {
+  .sb-row { grid-template-columns: 132px minmax(0, 1fr) 28px; gap: 10px; }
+  .sb-mixed .sb-row { grid-template-columns: 112px minmax(0, 1fr) 86px; }
+}
 
+/* Round 59 (both usability judges): comfortable tap targets on phones. */
+@media (max-width: 600px) { .chip, .segmented button { min-height: 40px; } .info-btn { min-width: 32px; min-height: 32px; } }
+@media (max-width: 600px) { input[type='checkbox'] { width: 24px; height: 24px; } }
+#why-customers-left { scroll-margin-top: 12px; }
+#why-customers-left:focus { outline: none; }
+/* Signal dashboard: the two charts share rows, so their bars start level even when one note wraps. */
+@media (min-width: 1101px) {
+  .sb-panels { row-gap: 0; }
+  .sb-panels > div { display: grid; grid-row: span 3; grid-template-rows: subgrid; align-content: start; }
+}

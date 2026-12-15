@@ -1,6 +1,7 @@
 // About (SPEC §11): the story in under a minute up top; the full reference (metrics, score,
 // signal rules, glossary) folded away below for anyone who wants to check a number.
 import { ACCOUNTS, AS_OF, CSMS, HALF_LIFE_DAYS, HEALTH_PART_LABELS, HEALTH_WEIGHTS, ONBOARDING_SHIFT, SEGMENT_WEIGHTS, SIGNAL_RULES, type HealthParts } from '../data/generate.ts'
+import { SIGNAL_TRIGGER } from '../components/signals.tsx'
 import * as M from '../data/metrics.ts'
 import { useAppState, type TabId } from '../state.tsx'
 import { fmtMoney } from '../format.ts'
@@ -11,7 +12,7 @@ import { Card, SimpleTable } from '../components/ui.tsx'
 const STATS = [
   {
     value: '101% / 91%',
-    text: 'Median net and gross revenue retention for private B2B SaaS. The Retention tab compares against these.',
+    text: 'Median net and gross revenue retention for private B2B SaaS. The retention chart on Overview compares against these.',
     source: 'SaaS Capital, 2025 B2B SaaS Retention Benchmarks',
     kind: 'Benchmark survey',
     url: 'https://www.saas-capital.com/blog-posts/what-is-a-good-retention-rate-for-a-private-saas-company/',
@@ -46,7 +47,7 @@ const OUTPUTS = ['CS manager view', 'My book (each CSM)']
 const BUILD: { n: number; name: string; what: string; tab: TabId }[] = [
   { n: 1, name: 'Unified data model', what: 'One record per account from six sources', tab: 'accounts' },
   { n: 2, name: 'Transparent health score', what: 'Six weighted parts, always shown, back-tested', tab: 'health' },
-  { n: 3, name: 'Risk signals with owners and deadlines', what: '11 rules, each with an owner, deadline and action', tab: 'signals' },
+  { n: 3, name: 'Risk signals with owners and deadlines', what: 'Ten rules, each with an owner, deadline and action', tab: 'signals' },
   { n: 4, name: 'Champion-change detection', what: 'Champion or sponsor left raises a 24-hour signal', tab: 'signals' },
   { n: 5, name: 'Structured handoffs', what: 'Required items for the AE → CSM handoff, measured against outcomes', tab: 'handoff' },
   { n: 6, name: 'Onboarding milestone tracker', what: 'Milestones, late rules and on-time go-live', tab: 'handoff' },
@@ -67,12 +68,12 @@ const METRICS: [string, string][] = [
   ['Late (new accounts)', 'A step past its target: draft review 2 business days, internal handoff 5 days, customer introduction 5 days, kickoff 10 days from signature; or a customer task in the action plan overdue.'],
   ['Time to value (TTV)', 'Days from contract signature to go-live (first workflow running in production). The median is shown.'],
   ['On-time go-live', 'Share of go-lives on or before the planned date.'],
-  ['Poor health 90 days after go-live', 'Share of accounts with health under 50 (Poor) ninety days after go-live. The early read on handoff quality, since contracts are annual.'],
+  ['At risk 90 days after go-live', 'Share of accounts with health under 50 (At risk) ninety days after go-live. The early read on handoff quality, since contracts are annual.'],
   ['License utilization', 'Seats active in the last 30 days ÷ seats purchased.'],
   ['Answered on time', 'Share of risk signals answered within their deadline.'],
   ['Save rate', 'Closed save actions where the account was still active and healthy 60 days later ÷ all closed save actions.'],
-  ['Risk-adjusted renewals', 'ARR renewing in the next 120 days × forecast weight: Will renew 95%, At risk 50%, Will churn 10%.'],
-  ['Renewal forecast', 'The CSM’s call on each renewal within 180 days: Will renew, At risk or Will churn, with a reason when it is At risk or Will churn (champion left, low usage or value, budget cut, competitor, pricing, re-org or M&A). Set in the account panel. The Retention tab flags renewals where the health score and the call disagree.'],
+  ['Risk-adjusted renewals', `ARR renewing in the next 120 days × forecast weight: ${M.FORECAST_WEIGHTS_TEXT}. The weights are assumptions for this demo.`],
+  ['Renewal forecast', 'The CSM’s call on each renewal within 180 days (the Renewal tab adds up the next 120): Commit (the customer confirmed, or the contract already renews), Likely (on track, no blocker), In doubt (a real blocker) or Expected to churn (they signalled they are leaving), with a reason for the last two (champion left, low usage or value, budget cut, competitor, pricing, re-org or M&A). Set in the account panel. In this demo data, Commit means the T-60 proposal or T-30 signature checkpoint is done, or an auto-renewing contract passed its notice date (shown as “Commit (by contract)”). A blocker the CSM knows about keeps a renewal In doubt even with a checkpoint done. “At risk” is never a forecast: it always means a health score under 50. The Renewal tab lists renewals where the forecast conflicts with health: expected to renew with health under 50, or doubted with health 70+.'],
   ['Expansion pipeline', 'Open expansion opportunities on active accounts, by stage and by who found them.'],
 ]
 
@@ -85,18 +86,6 @@ const PART_SIGNALS: Record<keyof HealthParts, string> = {
   promises: 'Promises made during the sale delivered on time',
 }
 
-const TRIGGERS: Record<string, string> = {
-  'Handoff incomplete': 'Required items missing 2 business days after signature',
-  'Onboarding late': 'A new customer\'s onboarding is late: a step past its target date or a customer task overdue (the same rule as the onboarding status)',
-  'CTA': 'A promise made during the sale is past its due date',
-  'Usage drop': 'Active seats down more than 25% over 4 weeks',
-  'Champion or sponsor left': 'Contact changed jobs, emails bouncing, or key user deactivated',
-  'Seat reduction': 'Downgrade request, or utilization under 40%',
-  'Support escalation': 'P1 ticket on an account of $50K+ ARR, or tickets at 3× baseline',
-  'Late payment': 'Invoice more than 30 days overdue',
-  Detractor: 'NPS response of 0–6',
-  'Renewal checkpoint missed': 'A T-120, T-90, T-60 or T-30 task is overdue',
-}
 
 const GLOSSARY: [string, string][] = [
   ['ARR', 'Annual recurring revenue: what a customer pays per year.'],
@@ -151,7 +140,7 @@ export function AboutView() {
       <Card title="How to read it in a minute">
         <ul className="plain">
           <li><strong>Pick a view at the top right.</strong> CS manager is the Head of CS reviewing every CSM’s book: Overview opens with six headline numbers (active ARR, NRR, GRR, ARR at risk, time to value, pipeline) and every other page with at most four, then who needs help, then the detail. My book is one CSM’s to-do list.</li>
-          <li><strong>Three tabs.</strong> Overview; Onboarding (who is waiting on a handoff, late projects, promises owed); and Accounts, whose sub-tabs follow the account: All accounts, Health &amp; risk (health score or risk signals), Adoption (seat-based or usage-based), Retention, Expansion, Feedback and Billing. Find an account opens any account from anywhere; Back steps through tabs and panels.</li>
+          <li><strong>Three tabs.</strong> Overview; Onboarding (who is waiting on a handoff, late projects, promises owed); and Accounts, whose sub-tabs follow the account: All accounts, Health &amp; risk (health score or risk signals), Adoption (seat-based or usage-based), Renewal, Expansion, Feedback and Billing. Find an account opens any account from anywhere; Back steps through tabs and panels.</li>
           <li><strong>It is the CSM’s home base and meant to be edited.</strong> In an account, fields marked ✎ change in place and write back to the named Salesforce field; “Prepare QBR” builds the review brief; checklists and playbook steps tick off. In this demo, edits are saved in your browser only.</li>
           <li><strong>Every number opens the accounts behind it</strong>, every chart has a Table button, and any account name opens its full record.</li>
           <li><strong>Filters apply to everything.</strong> Period sets the comparison window for the headline numbers.</li>
@@ -174,7 +163,7 @@ export function AboutView() {
             The AE → CSM handoff is a form with required items, a sender and an acceptance time. Completeness is measured, and tied to whether the customer is at risk 90 days after go-live.
           </Idea>
           <Idea title="Every signal has an owner and a deadline">
-            Eleven rules raise signals. Each names who acts, how fast, and which action to run, so “someone should look at this” becomes a task that can be overdue.
+            Ten rules raise signals. Each names who acts, how fast, and which action to run, so “someone should look at this” becomes a task that can be overdue.
           </Idea>
           <Idea title="The health score shows its working">
             Six weighted parts are always visible, accounts with missing data are flagged, and a back-test checks that the score was red before customers left.
@@ -225,7 +214,7 @@ export function AboutView() {
             <p className="small muted" style={{ marginTop: 8 }}>Bands: Healthy 70+, Watch 50–69, At risk under 50. The renewal forecast is separate. Weights would be revisited each quarter using the back-test on the Health tab.</p>
           </Ref>
           <Ref title="Risk signal rules">
-            <SimpleTable head={['Signal', 'Raised when', 'Owner', 'Answer within', 'Action']} rows={SIGNAL_RULES.map((r) => [r.type, TRIGGERS[r.type], r.owner, `${r.hours} hours`, r.action])} />
+            <SimpleTable head={['Signal', 'Raised when', 'Owner', 'Answer within', 'Action']} rows={SIGNAL_RULES.map((r) => [r.type, SIGNAL_TRIGGER[r.type], r.owner, `${r.hours} hours`, r.action])} />
           </Ref>
           <Ref title="Glossary">
             <SimpleTable head={['Term', 'Meaning']} rows={GLOSSARY} />
@@ -259,7 +248,7 @@ const TAB_NAME: Partial<Record<TabId, string>> = {
   health: 'Accounts › Health & risk (Risk summary in the manager view)',
   signals: 'Accounts › Health & risk › Risk signals (Risk summary in the manager view)',
   handoff: 'Onboarding',
-  renewals: 'Accounts › Retention',
+  renewals: 'Accounts › Renewal',
 }
 
 function FlowCol({ title, items, accent }: { title: string; items: string[]; accent?: boolean }) {

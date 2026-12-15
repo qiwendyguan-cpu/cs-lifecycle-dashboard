@@ -52,7 +52,7 @@ function DealsNeedingHelp() {
 
 const oppNote = (a: Account) =>
   a.opportunities.length
-    ? a.opportunities.map((o) => `${o.type}, ${fmtMoney(o.amount)} (${o.stage.toLowerCase()})`).join('; ') + (a.forecast === 'Will churn' ? ' · on hold: renewal expected to churn' : '')
+    ? a.opportunities.map((o) => `${o.type}, ${fmtMoney(o.amount)} (${o.stage.toLowerCase()})`).join('; ') + (a.forecast === 'Expected to churn' ? ' · on hold: renewal expected to churn' : '')
     : 'No open opportunity'
 
 export function ExpansionView() {
@@ -86,7 +86,7 @@ export function ExpansionView() {
         />
       </div>
 
-      <DealsNeedingHelp />
+      {filters.persona === 'csm' && <DealsNeedingHelp />}
 
       <Card
         title="ARR bridge, last 12 months"
@@ -134,7 +134,7 @@ export function ExpansionView() {
       </div>
 
       {/* 2026-12-08: near license cap moved to the bottom. 2026-12-10 (user): My book only. */}
-      {filters.persona === 'csm' && <Card title="Near license cap" sub={`${plural(nearCap.length, 'account')} with 90% or more of purchased seats active: the most natural expansion conversations. ${capNoOpp.length ? `${plural(capNoOpp.length, 'has', 'have')} no opportunity yet.` : 'Every one has an opportunity open.'}`}>
+      {filters.persona === 'csm' && <Card title="Near or over license cap" sub={`${plural(nearCap.length, 'account')} with 90% or more of purchased seats active: the most natural expansion conversations. ${capNoOpp.length ? `${plural(capNoOpp.length, 'has', 'have')} no opportunity yet.` : 'Every one has an opportunity open.'}`}>
         <AccountTable
           accounts={nearCap}
           defaultSort="arr"
@@ -143,6 +143,9 @@ export function ExpansionView() {
           note={(a) => `${a.activeSeats} of ${a.seats} seats${a.activeSeats > a.seats ? " (over cap)" : ""} · ${oppNote(a)} · ${a.csm}`}
         />
       </Card>}
+
+      {/* 2026-12-15 (user): last on the manager view; My book keeps it at the top. */}
+      {filters.persona !== 'csm' && <DealsNeedingHelp />}
     </div>
   )
 }

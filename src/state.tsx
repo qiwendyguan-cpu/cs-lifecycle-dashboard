@@ -16,7 +16,7 @@ export const TABS = [
   { id: 'adoption', label: 'Adoption' },
   { id: 'health', label: 'Health' },
   { id: 'signals', label: 'Risk signals' },
-  { id: 'renewals', label: 'Renewals' },
+  { id: 'renewals', label: 'Renewal' },
   { id: 'expansion', label: 'Expansion' },
   { id: 'accounts', label: 'Accounts' },
   { id: 'feedback', label: 'Feedback' },
@@ -37,7 +37,7 @@ export const SUB_TABS: { id: TabId; label: string }[] = [
   // 2026-12-08: Health and Risk signals are one sub-tab with a switch inside (routes #/health and #/signals both work).
   { id: 'health', label: 'Health & risk' },
   { id: 'adoption', label: 'Adoption' },
-  { id: 'renewals', label: 'Renewals' },
+  { id: 'renewals', label: 'Renewal' },
   { id: 'expansion', label: 'Expansion' },
   { id: 'feedback', label: 'Feedback' },
   { id: 'billing', label: 'Billing' },

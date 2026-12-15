@@ -92,10 +92,10 @@ function SeatAdoption({ definition }: { definition: ReactNode }) {
           onClick={() => openList({ title: 'Active seats falling', subtitle: 'Down 10 or more points of purchased seats in 4 weeks', accounts: falling, note: adoptionNote })}
         />
         <Tile
-          label="Near license cap"
+          label="Near or over license cap"
           value={nearCap.length}
           foot={`${fmtMoney(M.totalArr(nearCap))} ARR · 90%+ of seats active`}
-          onClick={() => openList({ title: 'Near license cap', subtitle: '90% or more of purchased seats active', accounts: nearCap, note: adoptionNote })}
+          onClick={() => openList({ title: 'Near or over license cap', subtitle: '90% or more of purchased seats active', accounts: nearCap, note: adoptionNote })}
         />
       </div>
 

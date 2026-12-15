@@ -93,7 +93,7 @@ export function ActivityTimeline({ a, signals }: { a: Account; signals: Signal[]
         <ol className="activity">
           {shown.map((x) => (
             <li key={x.id}>
-              <span className="activity-when small muted">{x.id.startsWith('note:') ? 'Today' : fmtRelDays(x.day)}</span>
+              <span className="activity-when small muted" title={x.id.startsWith('note:') ? undefined : fmtDate(x.day)}>{x.id.startsWith('note:') ? 'Today' : <>{fmtDate(x.day).replace(/, \d{4}$/, '')}<br />{fmtRelDays(x.day)}</>}</span>
               <div className="activity-body">
                 <div className="activity-line">
                   {/* Round 48 (judges): the type pill names the event; colour only marks risk signals. */}
@@ -102,7 +102,6 @@ export function ActivityTimeline({ a, signals }: { a: Account; signals: Signal[]
                 </div>
                 {(x.detail || x.who) && <div className="small muted">{[x.who, x.detail].filter(Boolean).join(' · ')}</div>}
               </div>
-              <span className="activity-date small muted">{x.id.startsWith('note:') ? '' : fmtDate(x.day)}</span>
             </li>
           ))}
         </ol>

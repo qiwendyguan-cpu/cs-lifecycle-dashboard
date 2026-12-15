@@ -61,7 +61,7 @@ export const PLAYBOOKS: Record<SignalType, PlaybookStep[]> = {
   'Renewal checkpoint missed': [
     { text: 'Complete the checkpoint review', owner: 'CSM', hours: 48 },
     { text: 'Update the renewal forecast with a reason', owner: 'CSM', hours: 72 },
-    { text: 'Flag to the CS manager if forecast is at risk', owner: 'CSM', hours: 96 },
+    { text: 'Flag to the CS manager if the call is In doubt or Expected to churn', owner: 'CSM', hours: 96 },
   ],
 }
 

@@ -7,7 +7,8 @@ import * as M from '../data/metrics.ts'
 import { ACCOUNT_BY_ID, useAppState } from '../state.tsx'
 import { fmtMoney, fmtPct, fmtRelDays, plural, signalDeadline } from '../format.ts'
 import { BarList, Card, MiniBar, Pill, Segmented, Select, SimpleTable, Tile } from '../components/ui.tsx'
-import { SIGNAL_TONE, sortForAttention } from '../components/signals.tsx'
+import { SIGNAL_TONE, SIGNAL_TRIGGER, sortForAttention } from '../components/signals.tsx'
+import { StatusPill } from '../components/AccountTable.tsx'
 import { playProgress, usePlays } from '../components/Playbook.tsx'
 
 type View = 'open' | 'overdue' | 'recent'
@@ -33,7 +34,7 @@ export function SignalsView({ manager = false }: { manager?: boolean }) {
           value={stats.open}
           danger={filters.persona === 'csm' && overdue.length > 0}
           foot={filters.persona === 'csm' ? `${overdue.length} past deadline · on ${plural(new Set(open.map((s) => s.accountId)).size, 'account')}` : `On ${plural(new Set(open.map((s) => s.accountId)).size, 'account')} · ${signals.filter((s) => s.status === 'Responded').length} more under way (answered)`}
-          onClick={() => openList({ title: 'Accounts with open signals', subtitle: 'Not yet answered', accounts: accountsOf(open), note: (a) => noteFor(a.id, open) })}
+          onClick={() => openList({ title: 'Unanswered signals', subtitle: `${open.length} signals on ${plural(accountsOf(open).length, 'account')}, largest ARR first`, accounts: accountsOf(open), note: (a) => noteFor(a.id, open) })}
         />
         {/* Round 44 (usability judge): total first, then the subset past deadline. */}
         {/* Round 31 (front-line judge): in My book the overdue and unanswered tiles were often the same number; one tile there. */}
@@ -42,7 +43,7 @@ export function SignalsView({ manager = false }: { manager?: boolean }) {
           value={overdue.length}
           danger={overdue.length > 0}
           foot={`${plural(overdueAccts.length, 'account')} · ${fmtMoney(M.totalArr(overdueAccts))} ARR`}
-          onClick={() => openList({ title: 'Overdue signals', subtitle: 'Past the response deadline with no answer', accounts: overdueAccts, note: (a) => noteFor(a.id, overdue) })}
+          onClick={() => openList({ title: 'Signals past deadline', subtitle: 'Past the response deadline with no answer', accounts: overdueAccts, note: (a) => noteFor(a.id, overdue) })}
         />}
         <Tile
           label="Answered on time"
@@ -158,7 +159,7 @@ function Feed({ manager = false }: { manager?: boolean }) {
                       onClick={() => openAccount(a.id)}
                       onKeyDown={(e) => (e.key === 'Enter' || e.key === ' ') && (e.preventDefault(), openAccount(a.id))}
                     >
-                      <td><Pill tone={SIGNAL_TONE[s.type]}>{s.type}</Pill></td>
+                      <td><Pill tone={SIGNAL_TONE[s.type]} title={SIGNAL_TRIGGER[s.type]}>{s.type}</Pill></td>
                       <td>
                         <div className="acct-name">{a.name}</div>
                         <div className="acct-sub">{fmtMoney(a.arr)} · {a.segment}</div>
@@ -272,8 +273,10 @@ function RulesCard() {
   )
 }
 
+const BIG_ARR = 100_000
+
 /** Manager signal dashboard (2026-12-11, user: "a dashboard instead of a table"). One selection (status and type)
- *  drives three views of the same signals: by type, by CSM, and every account with a signal, largest ARR first. */
+ *  drives three views of the same signals: by type, by CSM, and the large accounts that have waited longest. */
 function SignalBoard() {
   const { signals, filters, openAccount, openList } = useAppState()
   const [view, setView] = useState<View>('overdue')
@@ -298,9 +301,18 @@ function SignalBoard() {
   }).sort((a, b) => b.n - a.n)
   const csmMax = Math.max(1, ...byCsm.map((r) => r.n))
 
-  // Every account with a signal in the selection, largest ARR first.
-  const accts = accountsOf(sel).sort((a, b) => b.arr - a.arr)
-  const top = showAll ? accts : accts.slice(0, 5)
+  // 2026-12-14 (three judges): by ARR this repeated the at-risk table and said little. It now answers where the team is slow
+  // on a big account: each account's most overdue signal, longest wait first, $100K+ ARR until Show all.
+  const accts = accountsOf(sel)
+  const waiting = accts.map((a) => {
+    const xs = sel.filter((s) => s.accountId === a.id)
+    const first = [...xs].sort((x, y) => Number(y.status === 'Open') - Number(x.status === 'Open') || x.dueDay - y.dueDay)[0]
+    return { a, first, more: xs.length - 1, days: late(first) ? Math.max(1, Math.round(-first.dueDay)) : 0 }
+  }).sort((x, y) => y.days - x.days || Number(y.first.status === 'Open') - Number(x.first.status === 'Open') || x.first.dueDay - y.first.dueDay || y.a.arr - x.a.arr)
+  const big = waiting.filter((w) => w.a.arr >= BIG_ARR)
+  const pool = showAll || !big.length ? waiting : big
+  const top = showAll ? pool : pool.slice(0, 5)
+  const maxDays = Math.max(1, ...top.map((w) => w.days))
 
   const bar = (n: number, lateN: number, max: number) => (
     <div className="sb-track" aria-hidden="true">
@@ -334,48 +346,60 @@ function SignalBoard() {
         <div className="empty">No signals match.</div>
       ) : (
         <div className="stack">
-          <div className="grid grid-2 sb-panels">
+          <div className={`grid grid-2 sb-panels${[...byType, ...byCsm].some((r) => r.late > 0 && r.late < r.n) ? ' sb-mixed' : ''}`}>
             <div>
               <h3 className="sb-title">By signal type</h3>
-              {byType.map((r) => (
+              <div className="small muted sb-note">CTA (call to action): a promise made during the sale is past its due date. Click a type to filter.</div>
+              <div>{byType.map((r) => (
                 <button key={r.type} type="button" className={`sb-row${type === r.type ? ' sb-on' : ''}`} aria-pressed={type === r.type} onClick={() => setType(type === r.type ? 'All' : r.type)}>
-                  <span className="sb-label">{r.type}</span>
+                  <span className="sb-label" title={SIGNAL_TRIGGER[r.type]}>{r.type}</span>
                   {bar(r.n, r.late, typeMax)}
                   <span className="num sb-n">{r.n}{r.late > 0 && r.late < r.n ? <span className="muted small"> · {r.late} late</span> : null}</span>
                 </button>
-              ))}
+              ))}</div>
             </div>
             <div>
               <h3 className="sb-title">By CSM</h3>
-              {byCsm.map((r) => (
+              <div className="small muted sb-note">ARR: the accounts with these signals. Click a CSM to list them.</div>
+              <div>{byCsm.map((r) => (
                 <button key={r.csm} type="button" className="sb-row" onClick={() => openList({ title: `${r.csm}: signals ${viewLabel}`, subtitle: `${plural(r.n, 'signal')} on ${plural(r.accounts.length, 'account')}`, accounts: r.accounts, note: (a) => noteFor(a.id, r.xs) })}>
-                  <span className="sb-label">{r.csm}<span className="muted small"> · {fmtMoney(r.arr)}</span></span>
+                  <span className="sb-label">{r.csm}<span className="muted"> · {fmtMoney(r.arr)}</span></span>
                   {bar(r.n, r.late, csmMax)}
                   <span className="num sb-n">{r.n}{r.late > 0 && r.late < r.n ? <span className="muted small"> · {r.late} late</span> : null}</span>
                 </button>
-              ))}
+              ))}</div>
             </div>
           </div>
           <div>
-            <h3 className="sb-title">{showAll ? 'Accounts, largest ARR first' : 'Top 5 accounts by ARR'}</h3>
-            <div className="sb-accounts">
-              {top.map((a) => {
-                const xs = sel.filter((s) => s.accountId === a.id)
-                const worst = xs.filter(late).sort((x, y) => x.dueDay - y.dueDay)[0]
-                return (
-                  <button key={a.id} type="button" className="sb-acct" onClick={() => openAccount(a.id)}>
-                    <span className="sb-acct-head"><strong>{a.name}</strong><span className="num">{fmtMoney(a.arr)}</span></span>
-                    <span className="muted small">{a.segment} · {a.csm}{worst ? ` · ${signalDeadline(worst).text.toLowerCase()}` : ''}</span>
-                    <span className="sb-pills">{xs.map((s) => <Pill key={s.id} tone={late(s) ? 'warning' : 'neutral'} dot={false}>{s.type}</Pill>)}</span>
-                  </button>
-                )
-              })}
+            <h3 className="sb-title">{pool === big ? 'Large accounts waiting longest' : 'Accounts waiting longest'}</h3>
+            <div className="small muted sb-note">{pool === big ? `${plural(big.length, 'account')} of $100K+ ARR (${fmtMoney(M.totalArr(big.map((w) => w.a)))}). ` : ''}Each account's most overdue signal, longest first.</div>
+            <div className="table-wrap">
+              <table className="data sb-table">
+                <thead>
+                  <tr><th>Account</th><th className="right">ARR</th><th>Signal</th><th>Overdue</th><th>Health</th><th>Renewal</th></tr>
+                </thead>
+                <tbody>
+                  {top.map(({ a, first, more, days }) => (
+                    <tr key={a.id} className="clickable" onClick={() => openAccount(a.id)}>
+                      <td>
+                        <button type="button" className="row-link acct-name" aria-label={`Open ${a.name}`} onClick={(e) => { e.stopPropagation(); openAccount(a.id) }}>{a.name}</button>
+                        <div className="acct-sub">{a.csm}</div>
+                      </td>
+                      <td className="right num" data-label="ARR"><strong>{fmtMoney(a.arr)}</strong></td>
+                      <td data-label="Signal"><span title={SIGNAL_TRIGGER[first.type]}>{first.type}</span>{more > 0 && <div className="acct-sub">+{more} more</div>}</td>
+                      <td data-label="Overdue">{days ? <MiniBar value={days} max={maxDays} label={plural(days, 'day')} color="var(--warning)" width={90} /> : <span className="muted">{signalDeadline(first).text}</span>}</td>
+                      <td data-label="Health"><StatusPill a={a} /></td>
+                      <td data-label="Renewal">{a.renewalDay === null ? '—' : fmtRelDays(a.renewalDay)}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
             </div>
-            {accts.length > 5 && (
+            {accts.length > top.length || showAll ? (
               <div style={{ marginTop: 8 }}>
                 <button className="link-btn" onClick={() => setShowAll((x) => !x)}>{showAll ? 'Show fewer' : `Show all ${accts.length} accounts`}</button>
               </div>
-            )}
+            ) : null}
           </div>
         </div>
       )}

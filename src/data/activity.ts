@@ -86,7 +86,7 @@ export function activityFor(a: Account, signals: Signal[]): Activity[] {
   // Tech-touch programs for scaled accounts.
   if (a.coverage === 'Scaled') {
     for (let day = -3 - Math.floor(r() * 10); day >= start; day -= 14) {
-      add({ day, kind: 'Automated email', who: 'Digital program', title: pick(PROGRAMS), detail: r() < 0.15 + 0.35 * (a.health / 100) ? 'Opened' : 'Not opened' }) // healthier accounts open more
+      add({ day, kind: 'Automated email', who: 'Sent automatically', title: pick(PROGRAMS), detail: r() < 0.15 + 0.35 * (a.health / 100) ? 'Opened' : 'Not opened' }) // healthier accounts open more
     }
   }
 
@@ -167,7 +167,7 @@ export function recentChanges(a: Account, signals: Signal[]): Change[] {
   const s0 = a.activeSeatsWeekly[8]
   const s1 = a.activeSeatsWeekly[12]
   if (s0 > 0 && Math.abs(s1 - s0) / s0 >= 0.1) out.push({ text: `Active seats ${s1 < s0 ? 'down' : 'up'} ${Math.round((Math.abs(s1 - s0) / s0) * 100)}% (${s0} → ${s1})`, tone: s1 < s0 ? 'warning' : 'good' })
-  for (const e of a.renewals.filter((x) => x.day >= -30)) out.push({ text: `Renewal closed: ${e.outcome.toLowerCase()}`, tone: e.outcome === 'Churned' || e.outcome === 'Downsold' ? 'critical' : 'good' })
+  for (const e of a.renewals.filter((x) => x.day >= -30)) out.push({ text: `Renewal closed: ${e.outcome.toLowerCase()}`, tone: e.outcome === 'Churned' || e.outcome === 'Downsold' ? 'warning' : 'good' })
   const rank = { critical: 0, warning: 1, neutral: 2, good: 3 }
   return out.sort((x, y) => rank[x.tone] - rank[y.tone])
 }

@@ -32,20 +32,22 @@ export function grrList(accounts: Account[]): ListArgs {
   }
 }
 
-export function riskAdjustedList(accounts: Account[]): ListArgs {
-  const xs = M.activeAccounts(accounts).filter((a) => a.renewalDay !== null && a.renewalDay <= M.RENEWAL_WINDOW && a.forecast)
+/** `xs` is the tile's own base, so the list adds up to the tile (round 59: My book's left out the notice-only renewals). */
+export function riskAdjustedList(xs: Account[], toWork = false): ListArgs {
+  const weight = (a: Account) => (a.forecast ? M.FORECAST_WEIGHT[a.forecast] : 1)
   return {
     title: 'Risk-adjusted renewals',
-    subtitle: `Renewing in ${M.RENEWAL_WINDOW} days, ARR × CSM forecast weight, least likely first`,
+    subtitle: `Renewing${toWork ? ' or with a notice deadline' : ''} in ${M.RENEWAL_WINDOW} days, ARR × CSM forecast weight, least likely first`,
     keepOrder: true,
-    accounts: [...xs].sort((a, b) => M.FORECAST_WEIGHT[a.forecast!] - M.FORECAST_WEIGHT[b.forecast!] || b.arr - a.arr),
-    note: (a) => `${a.forecast} (${Math.round(M.FORECAST_WEIGHT[a.forecast!] * 100)}%) → ${fmtMoney(a.arr * M.FORECAST_WEIGHT[a.forecast!])} · ${fmtRelDays(a.renewalDay!)}`,
+    accounts: [...xs].sort((a, b) => weight(a) - weight(b) || b.arr - a.arr),
+    note: (a) => `${M.callText(a) || "No call yet"} · ${Math.round(weight(a) * 100)}% → ${fmtMoney(a.arr * weight(a))}${a.renewalDay! > M.RENEWAL_WINDOW ? ` · here for its notice deadline ${fmtRelDays(M.noticeDayOf(a)!)}` : ''}`,
   }
 }
 
 export function healthList(accounts: Account[]): ListArgs {
   const xs = M.activeAccounts(accounts)
-  return { title: 'Health, lowest first', subtitle: 'Active accounts by health score', keepOrder: true, accounts: [...xs].sort((a, b) => a.health - b.health), note: (a) => `Health ${a.health}` }
+  const avg = xs.length ? Math.round(xs.reduce((t, a) => t + a.health, 0) / xs.length) : 0
+  return { title: 'Average health score', subtitle: `${xs.length} active accounts average ${avg}; lowest score first`, keepOrder: true, accounts: [...xs].sort((a, b) => a.health - b.health) }
 }
 
 export function utilizationList(accounts: Account[]): ListArgs {
@@ -69,7 +71,7 @@ export function atRiskList(accounts: Account[]): ListArgs {
     title: 'ARR at risk',
     subtitle: 'Health score under 50',
     accounts: M.activeAccounts(accounts).filter(M.isAtRisk),
-    note: (a) => `Health ${a.health}${a.forecast ? ` · forecast ${a.forecast.toLowerCase()}` : ''}`,
+    note: (a) => `Health ${a.health}${a.forecast ? ` · call: ${a.forecast}` : ''}`,
   }
 }
 
