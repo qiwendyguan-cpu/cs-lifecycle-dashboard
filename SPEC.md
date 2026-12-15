@@ -1,4 +1,4 @@
-# Customer lifecycle dashboard — spec (v1)
+# Customer Lifecycle Dashboard — spec (v1)
 
 Status: **approved 4 Dec 2026**. Any change after sign-off is made here first, then in code.
 

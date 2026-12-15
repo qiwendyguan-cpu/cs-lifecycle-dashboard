@@ -1,4 +1,4 @@
-# Customer lifecycle dashboard
+# Customer Lifecycle Dashboard
 
 **Live site:** https://cs-lifecycle-dashboard.vercel.app
 
