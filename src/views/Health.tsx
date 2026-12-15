@@ -94,7 +94,7 @@ export function HealthView({ manager = false }: { manager?: boolean }) {
         {manager ? (
           // 2026-12-11 (user): like the Overview tiles, the pop-up opens with what moved the number, then the accounts
           // behind it, biggest share first. The change is unrounded so the tile and the story agree.
-          <Tile label="Average health score" value={avg} foot={<Delta value={exactNow - exactThen} suffix={M.weeklyTrendSuffix(filters.period)} />} onClick={() => openList({ title: 'Average health score', ...healthMovers(live, wk, sinceText), keepOrder: true, story: { title: `What moved average health, ${sinceText}`, lines: healthStory(live, wk, sinceText, drivers()) } })} />
+          <Tile label="Average health score" value={avg} foot={<Delta value={exactNow - exactThen} suffix={M.weeklyTrendSuffix(filters.period)} />} onClick={() => openList({ title: 'Average health score', ...healthMovers(live, wk, sinceText), keepOrder: true, story: { title: `What moved average health, ${sinceText}`, lines: healthStory(live, wk, drivers()) } })} />
         ) : (
           <Tile label="Average health score" value={avg} foot={<Delta value={avg - avgThen} suffix={M.weeklyTrendSuffix(filters.period)} />} onClick={() => openList(D.healthList(accounts))} />
         )}

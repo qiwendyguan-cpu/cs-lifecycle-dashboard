@@ -77,14 +77,14 @@ function HeadlineTiles() {
         value={fmtPct(now.nrr, 1)}
         foot={<Delta value={(now.nrr - before.nrr) * 100} suffix={M.trendSuffix(filters.period)} />}
         hint={`Always the last 12 months. Only the change below follows the Trends filter (vs ${filters.period} days ago). Click for the accounts behind NRR.`}
-        onClick={() => openList({ ...D.nrrList(accounts), ...retentionMovers(accounts, back, p, 'NRR'), keepOrder: true, story: { title: `What moved NRR, last ${p} days`, lines: retentionStory(accounts, back, p, 'NRR') } })}
+        onClick={() => openList({ ...D.nrrList(accounts), ...retentionMovers(accounts, back, p, 'NRR'), keepOrder: true, story: { title: `What moved NRR, last ${p} days`, lines: retentionStory(accounts, back, 'NRR') } })}
       />
       <Tile
         label="GRR, 12 months"
         value={fmtPct(now.grr, 1)}
         foot={<Delta value={(now.grr - before.grr) * 100} suffix={M.trendSuffix(filters.period)} />}
         hint={`Always the last 12 months. Only the change below follows the Trends filter (vs ${filters.period} days ago). Click for the accounts behind GRR.`}
-        onClick={() => openList({ ...D.grrList(accounts), ...retentionMovers(accounts, back, p, 'GRR'), keepOrder: true, story: { title: `What moved GRR, last ${p} days`, lines: retentionStory(accounts, back, p, 'GRR') } })}
+        onClick={() => openList({ ...D.grrList(accounts), ...retentionMovers(accounts, back, p, 'GRR'), keepOrder: true, story: { title: `What moved GRR, last ${p} days`, lines: retentionStory(accounts, back, 'GRR') } })}
       />
       <Tile
         label="ARR at risk"

@@ -126,7 +126,7 @@ function Shell() {
     <div className="app">
       <a className="skip-link" href="#tabpanel" onClick={(e) => { e.preventDefault(); document.getElementById('tabpanel')?.focus() }}>Skip to content</a>
       <header className="topbar">
-        <h1>Customer lifecycle</h1>
+        <h1>Customer Lifecycle</h1>
         <AccountSearch />
         <Segmented<Persona>
           label="View as"
