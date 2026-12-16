@@ -131,7 +131,7 @@ export function BillingView() {
                       <td className="nowrap"><span className={`level-dot level-${l.n}`} aria-hidden="true" /> <span className="num">{plural(x.daysPastDue, 'day')}</span> <span className="muted">· L{l.n}</span></td>
                       <td className="small">
                         {renew ? <strong>Renews {fmtRenewal(x.account.renewalDay!)}</strong> : <span className="muted">{x.account.renewalDay !== null ? `Renews ${fmtRenewal(x.account.renewalDay)}` : 'No renewal date'}</span>}
-                        {risk && <> <Pill tone="critical" dot={false}>At risk</Pill></>}
+                        {risk && <> <Pill tone="atrisk" dot={false}>At risk</Pill></>}
                       </td>
                       <td className="small"><strong className="who-tag">{step.who}:</strong> {step.what}</td>
                     </tr>

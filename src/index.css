@@ -184,7 +184,11 @@ button.tile:hover .tile-more { opacity: 1; text-decoration: underline; }
 .pill .dot { width: 6px; height: 6px; border-radius: 50%; background: currentColor; flex-shrink: 0; }
 .pill-good { background: var(--good-bg); color: var(--good-text); }
 .pill-warning { background: var(--warning-bg); color: var(--warning-text); }
-.pill-watch { background: none; color: var(--warning-text); box-shadow: inset 0 0 0 1px var(--warning-text); } /* a score, not lateness: outlined, so filled amber keeps meaning late (round 79, UX judges) */
+/* The three health bands share one look: a coloured outline, no fill (user, Dec 16). Filled amber keeps meaning late. */
+.pill-healthy, .pill-watch, .pill-atrisk { background: none; box-shadow: inset 0 0 0 1px currentColor; }
+.pill-healthy { color: var(--good-text); }
+.pill-watch { color: var(--warning-text); }
+.pill-atrisk { color: var(--critical-text); }
 .pill-serious { background: var(--serious-bg); color: var(--serious-text); }
 .pill-critical { background: var(--critical-bg); color: var(--critical-text); }
 .pill-neutral { background: var(--neutral-bg); color: var(--text-2); }
