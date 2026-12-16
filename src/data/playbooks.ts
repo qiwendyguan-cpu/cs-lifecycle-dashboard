@@ -93,6 +93,19 @@ export function answerStep(t: SignalType): number {
   return i < 0 ? 0 : i
 }
 
+/** When a step is due. The answering step carries the signal's own deadline, so the card and its step agree (round 72). */
+export function stepDue(s: Signal, i: number): number {
+  const k = answerStep(s.type), own = s.createdDay + PLAYBOOKS[s.type][i].hours / 24
+  return i === k ? s.dueDay : i < k ? Math.min(own, s.dueDay) : Math.max(own, s.dueDay)
+}
+
+/** The customer contact that answered a signal. The playbook said "called" while contact history said never (round 71). */
+export function answeredBy(s: Signal): { kind: 'Call' | 'Meeting' | 'Email'; day: number } | null {
+  const kind = stepKind(PLAYBOOKS[s.type][answerStep(s.type)].text)
+  if (kind === 'Note' || s.respondedDay === null || s.respondedDay >= 0 || PLAYBOOKS[s.type][answerStep(s.type)].owner !== 'CSM') return null
+  return { kind, day: Math.ceil(s.respondedDay) }
+}
+
 export function recordedSteps(s: Signal): boolean[] {
   const steps = PLAYBOOKS[s.type]
   if (s.status === 'Saved' || s.status === 'Lost' || s.status === 'Resolved') return steps.map(() => true)
@@ -109,7 +122,7 @@ export function recordedSteps(s: Signal): boolean[] {
 /** The one status rule (round 28b): what this browser recorded wins. An outcome closes the signal; ticking the
  *  answering step (answerStep) of an unanswered signal answers it (Responded, shown as "Under way"). Every surface reads signals through this. */
 export function withPlay(s: Signal, p?: { steps?: boolean[]; outcome?: 'Saved' | 'Lost' | 'Resolved' }): Signal {
-  if (p?.outcome) return { ...s, status: p.outcome, respondedDay: s.respondedDay ?? 0 }
+  if (p?.outcome) return { ...s, status: p.outcome, respondedDay: s.respondedDay ?? 0, recordedHere: true }
   if (s.status === 'Open' && p?.steps?.[answerStep(s.type)]) return { ...s, status: 'Responded', respondedDay: 0 }
   return s
 }

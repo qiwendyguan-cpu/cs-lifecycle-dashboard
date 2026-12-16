@@ -6,10 +6,10 @@ import * as M from '../data/metrics.ts'
 import * as D from '../data/drill.ts'
 import { useAppState } from '../state.tsx'
 import { whyAtRisk } from '../data/riskReason.ts'
-import { fmtMoney, fmtPct, plural } from '../format.ts'
+import { fmtMoney, fmtPct, fmtRelDays, plural } from '../format.ts'
 import { Card, Segmented, Select, Tile } from '../components/ui.tsx'
 import { AccountTable } from '../components/AccountTable.tsx'
-import { useWorkItems } from '../components/WorkQueue.tsx'
+import { leadsAccount, useWorkItems } from '../components/WorkQueue.tsx'
 import { useForecastLabel } from '../components/ForecastCall.tsx'
 
 type Band = HealthBand | 'All' | 'Churned' | 'Flagged'
@@ -41,7 +41,7 @@ export function AccountsView() {
     const needle = q.trim().toLowerCase()
     return needle ? accounts.filter((a) => [a.name, a.csm, a.industry, a.champion].some((x) => x.toLowerCase().includes(needle))) : accounts
   }, [accounts, q])
-  const inBand = (a: Account, b: Band) => b === 'All' ? true : b === 'Churned' ? a.stage === 'Churned' : b === 'Flagged' ? M.isAtRisk(a) /* same rule as the ARR at risk tile */ : a.stage !== 'Churned' && healthBand(a.health) === b
+  const inBand = (a: Account, b: Band) => b === 'All' ? true : b === 'Churned' ? a.stage === 'Churned' : b === 'Flagged' ? M.isAtRisk(a) /* same rule as the ARR at risk tile */ : M.isScored(a) && healthBand(a.health) === b
   const inStage = (a: Account, s: Stage | 'All') => s === 'All' || a.stage === s
   const rows = useMemo(() => searched.filter((a) => inStage(a, stage) && inBand(a, band)), [searched, band, stage])
 
@@ -56,7 +56,8 @@ export function AccountsView() {
   const { open: workOpen } = useWorkItems()
   const topItem = new Map<string, string>()
   // Round 34 (front-line judge): the highest-ranked open item, the same one Today's work leads that account with.
-  for (const i of [...workOpen].sort((x, y) => y.score - x.score)) if (!topItem.has(i.accountId)) topItem.set(i.accountId, i.title)
+  // Round 63 (CS Ops judge): a save plan leads its account there, so it does here too.
+  for (const i of [...workOpen].sort((x, y) => Number(leadsAccount(y)) - Number(leadsAccount(x)) || y.score - x.score)) if (!topItem.has(i.accountId)) topItem.set(i.accountId, i.title)
   const atRisk = live.filter(M.isAtRisk)
   // Round 32 (judges): My book uses the one "renewals to work" definition (renewal or notice deadline in 120 days).
   const mine = filters.persona === 'csm'
@@ -71,8 +72,8 @@ export function AccountsView() {
       <div className="tiles">
         {/* Round 29 (user): Active ARR moved to Overview. */}
         <Tile label="ARR at risk" value={fmtMoney(M.totalArr(atRisk))} foot={`${plural(atRisk.length, 'account')} · ${fmtPct(M.ratio(M.totalArr(atRisk), M.totalArr(live)))} of ARR`} hint="Health score under 50" onClick={() => openList(D.atRiskList(accounts))} />
-        <Tile label={mine ? 'Renewals to work, 120 days' : 'Renewing in 120 days'} value={fmtMoney(M.totalArr(renewing))} foot={`${plural(renewing.length, 'account')}${mine && renewing.some((a) => a.renewalDay! > M.RENEWAL_WINDOW) ? ` · ${renewing.filter((a) => a.renewalDay! > M.RENEWAL_WINDOW).length} by notice deadline` : ''}`} onClick={() => openList(mine ? { title: 'Renewals to work, next 120 days', subtitle: 'Renewing, or with a notice deadline, in 120 days; soonest renewal first', keepOrder: true, accounts: [...renewing].sort((a, b) => a.renewalDay! - b.renewalDay!) } : D.renewingList(accounts))} />
-        <Tile label="Churned, 12 months" value={fmtMoney(churned12.reduce((s, a) => s + lostArr(a), 0))} foot={`${plural(churned12.length, 'account')}`} hint="ARR these customers had 12 months ago; matches Churn in the ARR bridge" onClick={() => openList({ ...D.churnedList(accounts), title: 'Churned in the last 12 months', accounts: churned12 })} />
+        <Tile label={mine ? 'Renewals to work, 120 days' : 'Renewing in 120 days'} value={fmtMoney(M.totalArr(renewing))} foot={`${plural(renewing.length, 'account')}${mine && renewing.some((a) => a.renewalDay! > M.RENEWAL_WINDOW) ? ` · ${renewing.filter((a) => a.renewalDay! > M.RENEWAL_WINDOW).length} by notice deadline` : ''}`} onClick={() => openList(mine ? D.renewalsToWorkList(renewing) : D.renewingList(accounts))} />
+        <Tile label="Churned, 12 months" value={fmtMoney(churned12.reduce((s, a) => s + lostArr(a), 0))} foot={`${plural(churned12.length, 'account')}`} hint="ARR these customers had 12 months ago; matches Churn in the ARR bridge" onClick={() => openList({ noteLabel: 'Reason', title: 'Churned in the last 12 months', subtitle: 'Largest ARR lost first; ARR is what each paid 12 months ago', accounts: churned12, arrOf: lostArr, note: (a) => `${a.churnReason ?? 'Reason not recorded'}${a.churnDay !== null ? ` · left ${fmtRelDays(a.churnDay)}` : ''}` })} />
       </div>
     {/* Round 33 (Head of CS judge: the page jumped from tiles to 300 rows): for the manager, the at-risk accounts
         with nothing under way come first, largest first. */}

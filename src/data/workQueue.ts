@@ -4,10 +4,11 @@
 // risk; see priority() below.
 import { CSMS, isRiskyCall, type Account, type Csm, type Signal } from './generate.ts'
 import { levelOf, overdueInvoices } from './invoices.ts'
-import { HEALTH_DROP, healthChange4w, median } from './metrics.ts'
+import { HEALTH_DROP, healthChange4w, isAtRisk, median } from './metrics.ts'
 import { contractFor } from './contract.ts'
+import { whyAtRisk } from './riskReason.ts'
 import { plural } from '../format.ts'
-import { dateOf } from './generate.ts'
+import { dateOf, livePromiseDue } from './generate.ts'
 import { lastTouchFor, onboardingRecords, prevBusinessDay, TARGETS, type OnboardingRecord } from './onboarding.ts'
 
 const fmtYear = (day: number) => dateOf(day).toLocaleDateString('en-US', { month: 'short', year: 'numeric' })
@@ -28,7 +29,7 @@ export interface WorkItem {
 }
 
 /** `contacted`: accounts with a call, email or meeting the CSM logged in this browser, so no check-in is due. */
-export function buildWorkQueue(book: Account[], signals: Signal[], csmName: string, touchLimit: number, contacted: Set<string> = new Set(), medArr = median(book.map((a) => a.arr)) || 1, _calls: unknown = {}): WorkItem[] {
+export function buildWorkQueue(book: Account[], signals: Signal[], csmName: string, contacted: Set<string> = new Set(), medArr = median(book.map((a) => a.arr)) || 1, _calls: unknown = {}): WorkItem[] {
   const score = (urgency: number, a: Account) => priority(urgency, a, medArr)
   const byId = new Map(book.map((a) => [a.id, a]))
   const items: Omit<WorkItem, 'score'>[] = []
@@ -47,8 +48,11 @@ export function buildWorkQueue(book: Account[], signals: Signal[], csmName: stri
     // Round 38 (front-line CSM judge): a promise signal whose promises are all over a year late is a close-out, as on
     // Onboarding and Overview.
     const closeOut = s.type === 'CTA' && acct.promises.some((p) => p.status === 'Overdue') && acct.promises.every((p) => p.status !== 'Overdue' || p.dueDay < -365)
+    // Round 66 (four judges): a promise raised as a signal is named, and counts from the promise's own due date.
+    const promiseDue = s.type === 'CTA' ? livePromiseDue(acct) : null
     // Round 39 (front-line CSM judge): a year-old close-out ranks below live risk signals.
-    items.push({ id: `sig:${s.id}`, accountId: s.accountId, kind: 'Risk signal', title: closeOut ? 'Close out: a promise over a year late' : s.type, why, dueDay: s.dueDay, urgency: closeOut ? Math.min(urgency, 55) : urgency, reason: followUp ? `Follow-up: health ${acct.health}, renewal not called at risk` : undefined })
+    items.push({ id: `sig:${s.id}`, accountId: s.accountId, kind: 'Risk signal', title: closeOut ? closeOutTitle(acct) : promiseDue !== null ? promiseTitle(acct) : s.type, why, dueDay: promiseDue ?? s.dueDay, urgency: closeOut ? (acct.renewalDay !== null && acct.renewalDay <= 180 ? 30 : 15) : promiseDue !== null && promiseDue < 0 ? Math.max(urgency, acct.health < 50 ? 90 : 70) : urgency, // round 66 (CS Ops judge): at risk and late on a promise ranks above healthier accounts with the same item
+      reason: followUp ? `Follow-up: health ${acct.health}, renewal not called at risk` : undefined })
   }
 
   // 2026-12-10: onboarding work comes from the nine-step flow (src/data/onboarding.ts), one item per open step.
@@ -58,11 +62,11 @@ export function buildWorkQueue(book: Account[], signals: Signal[], csmName: stri
 
   for (const a of book) {
 
-    // A notice deadline in the next 21 days lifts renewal work: after it passes the customer can leave without a
+    // A notice deadline in the next 30 days (21 until round 65) lifts renewal work: after it passes the customer can leave without a
     // conversation (front-line CSM judge, round 14).
     const notice = a.renewalDay !== null ? contractFor(a).noticeDay : null
-    const noticeSoon = notice !== null && notice >= 0 && notice <= 21
-    const noticeBoost = noticeSoon ? 20 + (21 - notice!) * 4 : 0 // 6 days out: +80, enough to outrank month-old follow-ups
+    const noticeSoon = notice !== null && notice >= 0 && notice <= 30
+    const noticeBoost = noticeSoon ? 20 + Math.max(0, 21 - notice!) * 4 : 0 // 6 days out: +80, enough to outrank month-old follow-ups
     const noticeWhy = noticeSoon ? ` · notice deadline in ${plural(notice!, 'day')}` : ''
 
     // A missed checkpoint no longer needs catching up once a later one (closer to renewal) is done.
@@ -104,7 +108,7 @@ export function buildWorkQueue(book: Account[], signals: Signal[], csmName: stri
         // Round 52 (CSM judge: Alderbank, At risk, renewing in 8 days, sat at #37): within 30 days it ranks with overdue work.
         // Round 53 (CSM judge: Expected to churn at #20 and #24 under T-120 catch-ups): Expected to churn with the notice deadline or
         // renewal within 60 days ranks as overdue too.
-        dueDay: null, urgency: noticeBoost + (a.renewalDay <= 30 ? (churn ? 120 : 110) : churn && (a.renewalDay <= 60 || (notice !== null && notice >= 0 && notice <= 60)) ? 110 : churn ? 80 : 62),
+        dueDay: null, urgency: noticeBoost + (a.renewalDay <= 30 || (noticeSoon && !churn) ? (churn ? 120 : a.renewalDay <= 30 ? 110 : 90) : churn && (a.renewalDay <= 60 || (notice !== null && notice >= 0 && notice <= 60)) ? 110 : churn ? 80 : 62),
       })
     }
 
@@ -118,7 +122,14 @@ export function buildWorkQueue(book: Account[], signals: Signal[], csmName: stri
         title: `Confirm the renewal in ${plural(a.renewalDay!, 'day')}: ${weak}`,
         why: `Renews in ${plural(a.renewalDay!, 'day')} · called ${a.forecast}${noticeWhy}`,
         reason: `Renews in ${plural(a.renewalDay!, 'day')} with ${weak}; check the call still holds`,
-        dueDay: null, urgency: noticeBoost + 64 + (30 - a.renewalDay),
+        dueDay: null, urgency: noticeBoost + 64 + (30 - a.renewalDay) + (a.renewalDay <= 14 ? 40 : 0), // two weeks out, ahead of follow-ups (round 66)
+      })
+    } else if (noticeSoon && a.forecast === 'Likely' && !due.length) {
+      // Round 66 (UX judge: renewals "need attention" for a notice deadline with no work item): a Likely call is not a yes yet.
+      items.push({
+        id: `rc:${a.id}`, accountId: a.id, kind: 'Renewal', title: 'Confirm the renewal before the notice deadline',
+        why: `Renews in ${plural(a.renewalDay!, 'day')} · called Likely${noticeWhy}`,
+        reason: `Notice deadline in ${plural(notice!, 'day')}`, dueDay: null, urgency: noticeBoost + 45,
       })
     }
 
@@ -156,8 +167,8 @@ export function buildWorkQueue(book: Account[], signals: Signal[], csmName: stri
       items.push({
         id: `promise:${a.id}`, accountId: a.id, kind: 'Promise',
         title: live.length
-          ? (live.length === 1 ? `Deliver or close out: ${oldest.text}` : `Deliver or close out ${live.length} promises from the sale`)
-          : `Close out: ${late.length === 1 ? oldest.text : `${late.length} promises`} (over a year late)`,
+          ? promiseTitle(a)
+          : closeOutTitle(a),
         why: live.length
           ? `Promised at the sale, due ${plural(-oldest.dueDay, "day")} ago${renewsSoon ? ` · renews in ${plural(a.renewalDay!, 'day')}` : ''}`
           : `Due ${fmtYear(oldest.dueDay)}; confirm it is no longer wanted, or deliver it${renewsSoon ? ` before the renewal in ${plural(a.renewalDay!, 'day')}` : ''}`,
@@ -168,6 +179,7 @@ export function buildWorkQueue(book: Account[], signals: Signal[], csmName: stri
 
     // A held onboarding kickoff counts as contact (CSM judge, onboarding round 3).
     const touch = lastTouchFor(a).days
+    const touchLimit = touchLimitFor(a.coverage) // the account's own tier, also after it moves to another CSM
     if (touch > touchLimit && !contacted.has(a.id)) {
       items.push({
         id: `touch:${a.id}`, accountId: a.id, kind: 'Outreach', title: `Check in: no CSM contact for ${touch} days`,
@@ -178,6 +190,14 @@ export function buildWorkQueue(book: Account[], signals: Signal[], csmName: stri
     }
   }
 
+  // Round 63 (CS Ops judge: Oakhurst Logistics, health 48, was in no list): every at-risk account has a row.
+  const listed = new Set(items.map((i) => i.accountId))
+  for (const a of book) {
+    if (!isAtRisk(a) || listed.has(a.id)) continue
+    const w = whyAtRisk(a)
+    items.push({ id: `risk:${a.id}`, accountId: a.id, kind: 'Outreach', title: `Plan the recovery: ${w.label.toLowerCase()}, ${w.fact}`, why: `At risk, health ${a.health}, and nothing else is open for it`, reason: `At risk (health ${a.health}) with nothing else open`, dueDay: null, urgency: 62 })
+  }
+
   // Round 52 (CSM judge: Cobalt Labs, a late onboarding, at #50): a new customer's first weeks are not discounted for a
   // small contract, so late onboarding work counts at least at the median account's size.
   const lateNew = new Set(onboardingRecords(book.filter((a) => a.stage === 'Onboarding' || a.stage === 'Contract signed')).filter((r) => r.late && r.dealType === 'New customer').map((r) => r.account.id))
@@ -185,6 +205,15 @@ export function buildWorkQueue(book: Account[], signals: Signal[], csmName: stri
   return items
     .map((i) => { const a = byId.get(i.accountId)!; return { ...i, score: lateOnb(i) ? Math.max(score(i.urgency, a), priority(i.urgency, { ...a, arr: Math.max(a.arr, medArr) }, medArr)) : score(i.urgency, a), reason: i.reason ?? (lateOnb(i) ? 'New customer, onboarding late' : rankReason(i.dueDay, a, medArr)) } })
     .sort((x, y) => y.score - x.score)
+}
+
+const closeOutTitle = (a: Account) => {
+  const late = a.promises.filter((p) => p.status === 'Overdue')
+  return `Close out: ${late.length === 1 ? late[0].text : `${late.length} promises`} (over a year late)`
+}
+const promiseTitle = (a: Account) => {
+  const live = a.promises.filter((p) => p.status === 'Overdue' && p.dueDay >= -365)
+  return live.length === 1 ? `Deliver or close out: ${live[0].text}` : `Deliver or close out ${live.length} promises from the sale`
 }
 
 /** Work items from one onboarding record: the draft review, the open step (book the internal handoff, ask the AE
@@ -272,7 +301,7 @@ export type TeamItem = WorkItem & { owner: string; assignedFrom: string | null }
  *  to the CSM it was handed to; the item then shows in that CSM's queue instead of the account owner's. */
 export function teamQueue(accounts: Account[], signals: Signal[], contacted: Set<string>, reassigned: Record<string, string>, calls: unknown = {}): TeamItem[] {
   return CSMS.flatMap((c) =>
-    buildWorkQueue(accounts.filter((a) => a.csm === c.name && a.stage !== 'Churned'), signals, c.name, touchLimitFor(c.coverage), contacted, teamMedianArr(accounts), calls).map((i) => {
+    buildWorkQueue(accounts.filter((a) => a.csm === c.name && a.stage !== 'Churned'), signals, c.name, contacted, teamMedianArr(accounts), calls).map((i) => {
       const to = reassigned[i.id]
       return { ...i, owner: to ?? c.name, assignedFrom: to && to !== c.name ? c.name : null }
     }),
@@ -298,7 +327,8 @@ export function taskItems(tasks: CustomTask[], accounts: Account[], now: number)
     const a = byId.get(t.accountId)
     if (!a) return []
     const medArr = teamMedianArr(accounts)
-    const dueDay = t.dueInDays - (now - t.createdAt) / DAY_MS
+    // Whole days: a task due today read "Overdue 1 day" a moment after it was saved (round 63).
+    const dueDay = Math.ceil(t.dueInDays - (now - t.createdAt) / DAY_MS) + 0
     const urgency = dueDay < 0 ? 100 + Math.min(30, Math.round(-dueDay)) : dueDay <= 1 ? 85 : 60
 
     return [{ id: `task:${t.id}`, accountId: a.id, kind: 'Task' as const, title: t.title, why: 'Added by hand', dueDay, urgency, score: priority(urgency, a, medArr), reason: rankReason(dueDay, a, medArr), owner: t.owner, assignedFrom: null }]

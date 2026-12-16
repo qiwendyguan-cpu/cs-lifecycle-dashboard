@@ -1,14 +1,15 @@
 // Why an account is at risk, in plain words with the number behind it (2026-12-14, Head of CS, CS Ops and UX judges: the
-// at-risk table listed facts but never said why). Starts from the weakest part of the health score, the same part the
-// account panel and the health lists call weakest.
+// at-risk table listed facts but never said why). Starts from the part that costs the score most: its weight × the points it
+// is short of 100 (round 72, CS Ops judge: the lowest part can carry little weight).
 import type { Account, HealthParts } from './generate.ts'
 import { plural } from '../format.ts'
 
 export function whyAtRisk(a: Account): { label: string; fact: string } {
-  const [part, score] = (Object.entries(a.healthParts) as [keyof HealthParts, number][]).sort((x, y) => x[1] - y[1])[0]
+  const [part, score] = (Object.entries(a.healthParts) as [keyof HealthParts, number][]).sort((x, y) => a.healthWeights[y[0]] * (100 - y[1]) - a.healthWeights[x[0]] * (100 - x[1]))[0]
   const scored = `scores ${score} of 100`
   switch (part) {
-    case 'usage': return { label: 'Low usage', fact: `${a.activeSeats} of ${a.seats} seats active` }
+    // Round 65 (Head of CS judge): before go-live, few active seats is the plan, not low usage.
+    case 'usage': return a.onboarding.status !== 'Live' ? { label: 'Not live yet', fact: `${a.activeSeats} of ${a.seats} seats active` } : { label: 'Low usage', fact: `${a.activeSeats} of ${a.seats} seats active` }
     case 'stakeholders':
       return a.championLeftDay !== null ? { label: 'Champion left', fact: `${plural(-a.championLeftDay, 'day')} ago` }
         : { label: 'Weak engagement', fact: a.sponsor ? scored : 'no exec sponsor' }

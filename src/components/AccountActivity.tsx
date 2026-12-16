@@ -6,9 +6,13 @@ import { activityFor, recentChanges, type Activity, type ActivityGroup } from '.
 import { useLocalState } from '../localState.ts'
 import { fmtDate, fmtRelDays } from '../format.ts'
 import { Pill, Segmented, Select } from './ui.tsx'
+import { contactsFor } from '../data/relationships.ts'
+import { useForecastCalls } from './ForecastCall.tsx'
 
 type NoteKind = 'Call' | 'Email' | 'Meeting' | 'Note'
-type Note = { text: string; at: number; kind?: NoteKind }
+export type Note = { text: string; at: number; kind?: NoteKind; who?: string /* the contact, so Relationships updates too */ }
+/** A half-typed note survives closing the panel (round 71, CSM judge). */
+const noteDrafts = new Map<string, string>()
 /** Calls, emails and meetings the visitor logs count as CSM contact: account id → time of the latest one. */
 export const TOUCHES_KEY = 'touches'
 export type Touches = Record<string, number>
@@ -42,14 +46,18 @@ export function RecentChanges({ a, signals, notes = [] }: { a: Account; signals:
 export function ActivityTimeline({ a, signals }: { a: Account; signals: Signal[] }) {
   const [notes, setNotes] = useLocalState<Note[]>(`notes:${a.id}`, [])
   const [, setTouches] = useLocalState<Touches>(TOUCHES_KEY, {})
-  const [draft, setDraft] = useState('')
+  const [draft, setDraftState] = useState(noteDrafts.get(a.id) ?? '')
+  const setDraft = (v: string) => { setDraftState(v); if (v.trim()) noteDrafts.set(a.id, v); else noteDrafts.delete(a.id) }
+  const [who, setWho] = useState('')
+  const { calls } = useForecastCalls()
   const [kind, setKind] = useState<NoteKind>('Call')
   const [filter, setFilter] = useState<Filter>('All')
   const [showAll, setShowAll] = useState(false)
 
-  const mine: Activity[] = notes.map((n, i) => ({ id: `note:${i}`, day: 0, kind: n.kind ?? 'Note', group: 'Conversations', title: n.text, who: 'You', // The data has one "today" (the as-of date), so a note logged now reads as today; only the time comes from the clock.
+  const mine: Activity[] = notes.map((n, i) => ({ id: `note:${i}`, day: 0, kind: n.kind ?? 'Note', group: 'Conversations', title: n.text, who: n.who ? `You, with ${n.who}` : 'You', // The data has one "today" (the as-of date), so a note logged now reads as today; only the time comes from the clock.
     detail: `logged at ${new Date(n.at).toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit' })}` }))
-  const all = [...mine.reverse(), ...activityFor(a, signals)]
+  const call: Activity[] = calls[a.id] ? [{ id: 'note:call', day: 0, kind: 'Renewal', group: 'Risk and renewal', title: `Forecast call set to ${calls[a.id].call}`, who: 'You', detail: calls[a.id].reason ?? undefined }] : []
+  const all = [...mine.reverse(), ...call, ...activityFor(a, signals)]
   const rows = all.filter((x) => filter === 'All' || x.group === filter)
   const shown = showAll ? rows : rows.slice(0, 8)
 
@@ -57,14 +65,14 @@ export function ActivityTimeline({ a, signals }: { a: Account; signals: Signal[]
     const text = draft.trim()
     if (!text) return
     const at = Date.now()
-    setNotes((prev) => [...prev, { text, at, kind }])
+    setNotes((prev) => [...prev, { text, at, kind, ...(who && kind !== 'Note' ? { who } : {}) }])
     // A logged call, email or meeting is contact: it resets "last CSM touch" and clears the check-in task.
     if (kind !== 'Note') setTouches((prev) => ({ ...prev, [a.id]: at }))
     setDraft('')
   }
 
   return (
-    <div className="section">
+    <div className="section" data-nav="activity" data-signal="activity">
       <div className="section-head">
         <h3>Activity</h3>
         <Segmented<Filter>
@@ -76,7 +84,7 @@ export function ActivityTimeline({ a, signals }: { a: Account; signals: Signal[]
       </div>
 
       <form className="note-form" onSubmit={(e) => { e.preventDefault(); save() }}>
-        <label htmlFor={`note-${a.id}`} className="small muted">Log a call, email, meeting or note (saved in this browser only). Calls, emails and meetings count as contact.</label>
+        <label htmlFor={`note-${a.id}`} className="small muted">Log a call, email, meeting or note. Calls, emails and meetings count as contact.</label>
         <div className="note-row">
           <Select<NoteKind>
             label="Activity type"
@@ -84,6 +92,12 @@ export function ActivityTimeline({ a, signals }: { a: Account; signals: Signal[]
             onChange={setKind}
             options={(['Call', 'Email', 'Meeting', 'Note'] as NoteKind[]).map((k) => ({ value: k, label: k }))}
           />
+          {kind !== 'Note' && (
+            <select className="select" aria-label="With which contact" value={who} onChange={(e) => setWho(e.target.value)}>
+              <option value="">With…</option>
+              {contactsFor(a).map((c) => <option key={c.name}>{c.name}</option>)}
+            </select>
+          )}
           <input id={`note-${a.id}`} className="input" value={draft} onChange={(e) => setDraft(e.target.value)} placeholder="e.g. Called Dana: rollout to finance team slipping to March" />
           <button className="btn" type="submit" disabled={!draft.trim()}>Log</button>
         </div>

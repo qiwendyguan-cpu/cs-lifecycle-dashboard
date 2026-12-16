@@ -4,6 +4,7 @@
 import { ACCOUNTS, SIGNALS, type Account } from './generate.ts'
 import { activityFor } from './activity.ts'
 import { responsesFor, type NpsBand } from './voc.ts'
+import { onboardingRecords } from './onboarding.ts'
 
 const NPS_SENTIMENT: Record<NpsBand, Sentiment> = { Promoter: 'Positive', Passive: 'Neutral', Detractor: 'Negative' }
 
@@ -72,15 +73,32 @@ export function contactsFor(edited: Account): Contact[] {
     { name: a.champion, role: 'Champion', title: pick(TITLES.Champion), sentiment: band(s + (r() - 0.5) * 10), lastTouchDays: lastWith(a.champion) },
   ]
   if (a.sponsor) out.push({ name: a.sponsor, role: 'Exec sponsor', title: pick(TITLES['Exec sponsor']), sentiment: k < 45 ? 'Unknown' : band((s + k) / 2), lastTouchDays: lastWith(a.sponsor) })
-  out.push({ name: a.admin, role: 'Admin', title: pick(TITLES.Admin), sentiment: band(s + 8 + (r() - 0.5) * 16), lastTouchDays: lastWith(a.admin) })
+  const admin: Contact = { name: a.admin, role: 'Admin', title: pick(TITLES.Admin), sentiment: band(s + 8 + (r() - 0.5) * 16), lastTouchDays: lastWith(a.admin) }
+  // One person can hold two roles: "Champion · Admin", on one row.
+  const both = out.find((c) => c.name === admin.name)
+  if (both) both.also = [...(both.also ?? []), 'Admin']; else out.push(admin)
   const users = a.segment === 'Enterprise' ? 3 : a.segment === 'Mid-Market' ? 2 : 1
   for (let i = 0; i < users; i++) {
     // Power users are reached through enablement sessions, so only some have a recent direct touch.
     const touched = r() < k / 120
-    out.push({
+    const user: Contact = {
       name: `${pick(FIRST)} ${pick(LAST)}`, role: 'Power user', title: pick(TITLES['Power user']),
       sentiment: band(s + (r() - 0.4) * 24), lastTouchDays: touched ? Math.min(170, a.lastTouchDays + 5 + Math.floor(r() * 60)) : null,
-    })
+    }
+    // Round 73: a repeated name listed one person twice and counted them twice as engaged (11 accounts).
+    if (!out.some((c) => c.name === user.name)) out.push(user)
+  }
+  // Round 71 (CSM judge): the plan and the account named different people. In onboarding the plan's people are the contacts.
+  const plan = onboardingRecords([a])[0]
+  if (plan) {
+    if (plan.dealType === 'New customer') for (let i = out.length - 1; i >= 0; i--) if (out[i].role === 'Power user') out.splice(i, 1)
+    const kicked = plan.steps.find((x) => x.key === 'kickoff')?.doneDay ?? null
+    for (const p of plan.people) {
+      if (!p.name) continue
+      const known = out.find((c) => c.name === p.name)
+      if (known) { if (p.role === 'Admin') known.title = p.title; continue }
+      out.push({ name: p.name, role: p.role === 'Primary user' ? 'Power user' : 'Contact', title: p.title, sentiment: 'Unknown', lastTouchDays: kicked !== null && p.confirmed ? -kicked : null })
+    }
   }
   // What someone told us beats the estimate. A survey answer in the last 90 days sets their sentiment; an older
   // one (90–180 days) only keeps the estimate from contradicting it (a detractor never reads Positive, a

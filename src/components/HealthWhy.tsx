@@ -12,6 +12,7 @@ const READ_BAND: Record<CsmRead, string> = { Healthy: 'Healthy', Concerned: 'Wat
 export function HealthWhy({ a }: { a: Account }) {
   const d = healthChange4w(a)
   const moves = whyHealthMoved(a).slice(0, 3)
+  const rest = d - moves.reduce((s, m) => s + m.effect, 0)
   const [reads, setReads] = useLocalState<Record<string, { read: CsmRead; at: number }>>('csm-read', {})
   const read = (reads[a.id]?.read ?? 'Not set') as ReadChoice
   const withRead = read === 'Not set' ? null : scoreWithRead(a, read)
@@ -28,32 +29,27 @@ export function HealthWhy({ a }: { a: Account }) {
   return (
     <div className="health-why">
       <div className="small">
-        <strong>Why it moved in the last 4 weeks</strong> (hollow dot on the chart):{' '}
-        {d === 0 ? (
-          <span className="muted">the score held at {a.health}. New risk signals, if any, are listed above; they feed the score over the coming weeks.</span>
-        ) : moves.length === 0 ? (
-          // A small change spread thinly: no single part moved enough to name.
-          <>
-            {d > 0 ? 'up' : 'down'} {Math.abs(d)} ({a.healthWeekly[8]} → {a.health}), spread across all six parts with none standing out.
-          </>
-        ) : (
-          <>
-            {d > 0 ? 'up' : 'down'} {Math.abs(d)} ({a.healthWeekly[8]} → {a.health}), mostly{' '}
-            {moves.map((m, i) => (
-              <span key={m.part}>
-                {i > 0 && (i === moves.length - 1 ? ' and ' : ', ')}
-                {/* Round 26: the score points each part moved, after its weight, beside its own change. */}
-                {HEALTH_PART_LABELS[m.part].toLowerCase()} {m.change > 0 ? '+' : '−'}{Math.abs(m.change)}{' '}
-                <span className="muted">({m.effect > 0 ? '+' : '−'}{Math.abs(m.effect).toFixed(1)} on the score)</span>
-              </span>
+        <strong>Last 4 weeks: {d === 0 ? `no change, still ${a.health}` : `${d > 0 ? 'up' : 'down'} ${Math.abs(d)} (${a.healthWeekly[8]} → ${a.health})`}</strong>{' '}
+        <span className="muted">
+          {d === 0 ? 'New risk signals, if any, are listed above; they feed the score over the coming weeks.' : moves.length === 0 ? 'Spread across all six parts, none standing out.' : 'The parts that moved it most (estimated split):'}
+        </span>
+        {/* Round 70: one line per part; it was one sentence with six numbers. Score points are after the part's weight. */}
+        {d !== 0 && moves.length > 0 && (
+          <ul className="why-list">
+            {moves.map((m) => (
+              <li key={m.part}>
+                <span>{HEALTH_PART_LABELS[m.part]}</span>
+                <span className="num">{m.change > 0 ? '+' : '−'}{Math.abs(m.change)}</span>
+                <span className="muted">{m.effect > 0 ? 'added' : 'cost'} {Math.abs(m.effect).toFixed(1)} score points</span>
+              </li>
             ))}
-            .
-          </>
+            {Math.abs(rest) >= 0.5 && <li><span>Other parts</span><span /><span className="muted">{rest > 0 ? 'added' : 'cost'} {Math.abs(rest).toFixed(1)} score points</span></li>}
+          </ul>
         )}
       </div>
 
       <div className="health-read">
-        <span className="small"><strong>Your read</strong> <span className="muted">(saved in this browser only)</span></span>
+        <span className="small"><strong>Your read of this account</strong></span>
         <Segmented<ReadChoice>
           label="Your read of this account"
           value={read}

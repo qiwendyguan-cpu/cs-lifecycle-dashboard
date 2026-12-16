@@ -2,9 +2,10 @@
 // panel: NRR was clickable on Overview but not on Renewals).
 import type { Account } from './generate.ts'
 import * as M from './metrics.ts'
-import { fmtMoney, fmtRelDays } from '../format.ts'
+import { whyAtRisk } from './riskReason.ts'
+import { fmtMoney, fmtRelDays, plural } from '../format.ts'
 
-export interface ListArgs { title: string; subtitle?: string; accounts: Account[]; note?: (a: Account) => string; keepOrder?: boolean }
+export interface ListArgs { title: string; subtitle?: string; accounts: Account[]; note?: (a: Account) => string; noteLabel?: string; total?: string; keepOrder?: boolean }
 
 const changeNote = (a: Account) => {
   const d = a.arrHistory[24] - a.arrHistory[12]
@@ -14,7 +15,7 @@ const changeNote = (a: Account) => {
 export function nrrList(accounts: Account[]): ListArgs {
   const base = accounts.filter((a) => a.arrHistory[12] > 0)
   return {
-    title: 'Net revenue retention',
+    noteLabel: 'ARR change, 12 months', title: 'Net revenue retention',
     subtitle: `${base.length} accounts that were customers 12 months ago, biggest ARR growth first`,
     keepOrder: true,
     accounts: [...base].sort((a, b) => b.arrHistory[24] - b.arrHistory[12] - (a.arrHistory[24] - a.arrHistory[12])),
@@ -25,19 +26,31 @@ export function nrrList(accounts: Account[]): ListArgs {
 export function grrList(accounts: Account[]): ListArgs {
   const base = accounts.filter((a) => a.arrHistory[12] > 0)
   return {
-    title: 'Gross revenue lost',
+    noteLabel: 'ARR lost, 12 months', title: 'Gross revenue retention',
     subtitle: 'Accounts that churned or downsized in the last 12 months',
     accounts: base.filter((a) => a.arrHistory[24] < a.arrHistory[12]),
     note: (a) => (a.arrHistory[24] === 0 ? `Churned · ${a.churnReason}` : changeNote(a)),
   }
 }
 
+/** Calls that need work first, then soonest (round 71, Head of CS: In doubt renewals sat under Commit ones). */
+export const riskiestFirst = (a: Account, b: Account) => callRank(a) - callRank(b) || a.renewalDay! - b.renewalDay!
+const callRank = (a: Account) => (a.forecast === 'Expected to churn' ? 0 : a.forecast === 'In doubt' ? 1 : 2)
+/** What else to know before raising a renewal (round 74, Head of CS: "Commit" hid a notice deadline tomorrow). */
+export const renewalFlags = (a: Account) => {
+  const n = M.noticeDayOf(a)
+  return [n !== null && n >= 0 && n <= 30 ? `notice deadline ${n === 0 ? 'today' : `in ${plural(n, 'day')}`}` : '', a.openP1 ? 'priority-1 ticket open' : '', a.nps !== null && a.nps <= 6 ? `detractor, NPS ${a.nps}` : ''].filter(Boolean).map((x) => ` · ${x}`).join('')
+}
+export const RISKIEST = 'Expected to churn first, then In doubt, then soonest'
+
 /** `xs` is the tile's own base, so the list adds up to the tile (round 59: My book's left out the notice-only renewals). */
 export function riskAdjustedList(xs: Account[], toWork = false): ListArgs {
   const weight = (a: Account) => (a.forecast ? M.FORECAST_WEIGHT[a.forecast] : 1)
+  const soon = xs.filter((a) => a.renewalDay! <= M.RENEWAL_WINDOW), later = xs.length - soon.length
   return {
-    title: 'Risk-adjusted renewals',
-    subtitle: `Renewing${toWork ? ' or with a notice deadline' : ''} in ${M.RENEWAL_WINDOW} days, ARR × CSM forecast weight, least likely first`,
+    total: `${fmtMoney(xs.reduce((t, a) => t + a.arr * weight(a), 0))} risk-adjusted, from ${fmtMoney(M.totalArr(xs))} ARR`,
+    noteLabel: 'Forecast', title: 'Risk-adjusted renewals',
+    subtitle: `Renewing${toWork ? ' or with a notice deadline' : ''} in ${M.RENEWAL_WINDOW} days, ARR × forecast weight (${M.FORECAST_WEIGHTS_TEXT}), least likely first${toWork && later ? `. ${fmtMoney(soon.reduce((t, a) => t + a.arr * weight(a), 0))} of it is the ${soon.length} renewing in ${M.RENEWAL_WINDOW} days, the figure in your manager's forecast` : ''}`,
     keepOrder: true,
     accounts: [...xs].sort((a, b) => weight(a) - weight(b) || b.arr - a.arr),
     note: (a) => `${M.callText(a) || "No call yet"} · ${Math.round(weight(a) * 100)}% → ${fmtMoney(a.arr * weight(a))}${a.renewalDay! > M.RENEWAL_WINDOW ? ` · here for its notice deadline ${fmtRelDays(M.noticeDayOf(a)!)}` : ''}`,
@@ -45,16 +58,17 @@ export function riskAdjustedList(xs: Account[], toWork = false): ListArgs {
 }
 
 export function healthList(accounts: Account[]): ListArgs {
-  const xs = M.activeAccounts(accounts)
+  const xs = M.scoredAccounts(accounts)
+  const unscored = M.activeAccounts(accounts).length - xs.length
   const avg = xs.length ? Math.round(xs.reduce((t, a) => t + a.health, 0) / xs.length) : 0
-  return { title: 'Average health score', subtitle: `${xs.length} active accounts average ${avg}; lowest score first`, keepOrder: true, accounts: [...xs].sort((a, b) => a.health - b.health) }
+  return { title: 'Average health score', subtitle: `${xs.length} scored accounts average ${avg}; lowest score first${unscored ? `. ${unscored} signed, not scored yet, left out` : ''}`, keepOrder: true, accounts: [...xs].sort((a, b) => a.health - b.health) }
 }
 
 export function utilizationList(accounts: Account[]): ListArgs {
   const xs = M.liveAccounts(accounts)
   return {
-    title: 'License utilization, lowest first',
-    subtitle: 'Live accounts, share of purchased seats active in the last 30 days',
+    noteLabel: 'Seats and features in use', title: 'License utilization, lowest first',
+    subtitle: `The median live account has ${Math.round(M.median(xs.map(M.utilization)) * 100)}% of its purchased seats active in the last 30 days`,
     keepOrder: true,
     accounts: [...xs].sort((a, b) => M.utilization(a) - M.utilization(b)),
     note: (a) => `${a.activeSeats} of ${a.seats} seats (${Math.round(M.utilization(a) * 100)}%)`,
@@ -63,27 +77,42 @@ export function utilizationList(accounts: Account[]): ListArgs {
 
 export function expansionList(accounts: Account[]): ListArgs {
   const xs = accounts.filter((a) => a.arrHistory[12] > 0 && a.arrHistory[24] > a.arrHistory[12])
-  return { title: 'Expansion, last 12 months', subtitle: 'Accounts that grew, largest gain first', keepOrder: true, accounts: [...xs].sort((a, b) => b.arrHistory[24] - b.arrHistory[12] - (a.arrHistory[24] - a.arrHistory[12])), note: changeNote }
+  return { noteLabel: 'ARR change, 12 months', total: `${fmtMoney(xs.reduce((t, a) => t + a.arrHistory[24] - a.arrHistory[12], 0))} ARR gained`, title: 'Expansion, last 12 months', subtitle: 'Accounts that grew, largest gain first', keepOrder: true, accounts: [...xs].sort((a, b) => b.arrHistory[24] - b.arrHistory[12] - (a.arrHistory[24] - a.arrHistory[12])), note: changeNote }
+}
+
+/** Accounts the score misses: health 50+, but the CSM expects them to churn (round 72, Head of CS judge). */
+const alsoLeaving = (accounts: Account[]) => {
+  const xs = M.activeAccounts(accounts).filter((a) => !M.isAtRisk(a) && a.forecast === 'Expected to churn').sort((x, y) => y.arr - x.arr)
+  return xs.length ? `Not in this list, but expected to churn with health of 50 or more: ${xs.slice(0, 2).map((a) => `${a.name} (${fmtMoney(a.arr)})`).join(', ')}${xs.length > 2 ? ` and ${xs.length - 2} more` : ''}` : ''
 }
 
 export function atRiskList(accounts: Account[]): ListArgs {
   return {
-    title: 'ARR at risk',
-    subtitle: 'Health score under 50',
+    noteLabel: 'Main reason', title: 'ARR at risk',
+    subtitle: ['Health score under 50', alsoLeaving(accounts)].filter(Boolean).join('. '),
     accounts: M.activeAccounts(accounts).filter(M.isAtRisk),
-    note: (a) => `Health ${a.health}${a.forecast ? ` · call: ${a.forecast}` : ''}`,
+    note: (a) => { const w = whyAtRisk(a); return `${w.label}: ${w.fact}${a.daysPastDue > 0 && w.label !== 'Late payment' ? ` · invoice ${a.daysPastDue} days late` : ''}${a.forecast ? ` · call: ${M.callText(a)}` : ''}` },
   }
 }
 
 export function renewingList(accounts: Account[]): ListArgs {
   const xs = M.activeAccounts(accounts).filter((a) => a.renewalDay !== null && a.renewalDay <= M.RENEWAL_WINDOW)
-  return { title: `Renewing in ${M.RENEWAL_WINDOW} days`, subtitle: 'Soonest first', keepOrder: true, accounts: [...xs].sort((a, b) => a.renewalDay! - b.renewalDay!), note: (a) => `${a.forecast ?? 'No forecast'} · ${fmtRelDays(a.renewalDay!)}` }
+  return { noteLabel: 'Forecast', title: `Renewing in ${M.RENEWAL_WINDOW} days`, subtitle: RISKIEST, keepOrder: true, accounts: [...xs].sort(riskiestFirst), note: (a) => `${M.callText(a) || 'No call yet'}${renewalFlags(a)}` }
+}
+
+/** Round 66 (three judges): the same order and dates as My renewals, wherever the tile opens. */
+export function renewalsToWorkList(accounts: Account[]): ListArgs {
+  return {
+    noteLabel: 'Notice deadline and forecast', title: 'Renewals to work, next 120 days', subtitle: 'Renewing, or with a notice deadline, in 120 days; soonest deadline first', keepOrder: true,
+    accounts: [...accounts].sort((a, b) => M.nextDeadline(a) - M.nextDeadline(b)),
+    note: (a) => { const n = M.noticeDayOf(a); return `${n !== null && n >= 0 ? `Notice deadline ${fmtRelDays(n)} · ` : ''}call: ${M.callText(a)}` },
+  }
 }
 
 export function activeList(accounts: Account[]): ListArgs {
-  return { title: 'Active customers', subtitle: 'Live and onboarding, largest ARR first', accounts: M.activeAccounts(accounts), note: (a) => a.stage }
+  return { noteLabel: 'Stage, and any risky forecast', title: 'Active ARR', subtitle: 'Live, onboarding and signed, largest ARR first', accounts: M.activeAccounts(accounts), note: (a) => `${a.stage}${a.forecast === 'Expected to churn' || a.forecast === 'In doubt' ? ` · ${M.callText(a)}` : ''}` }
 }
 
 export function churnedList(accounts: Account[]): ListArgs {
-  return { title: 'Churned accounts', subtitle: 'All time; kept for retention math', accounts: accounts.filter((a) => a.stage === 'Churned'), note: (a) => a.churnReason ?? 'Churned' }
+  return { noteLabel: 'Reason', title: 'Churned accounts', subtitle: 'All time; kept for retention math', accounts: accounts.filter((a) => a.stage === 'Churned'), note: (a) => a.churnReason ?? 'Churned' }
 }

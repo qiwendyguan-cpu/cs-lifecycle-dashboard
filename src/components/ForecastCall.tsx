@@ -13,7 +13,7 @@ export function useForecastCalls() {
   const [calls, setCalls] = useLocalState<Record<string, StoredCall>>(CALLS_KEY, {})
   const byId = (id: string) => ACCOUNTS.find((a) => a.id === id)!
   const set = (a: Account, call: Forecast, reason: ForecastReason | null) => {
-    const c = { call, reason: isRiskyCall(call) ? reason ?? a.forecastReason ?? a.seededReason ?? 'Low usage or value' : null }
+    const c = { call, reason: isRiskyCall(call) ? reason ?? a.forecastReason ?? a.seededReason ?? null : null }
     applyCall(byId(a.id), c)
     setCalls((p) => ({ ...p, [a.id]: c }))
   }
@@ -36,7 +36,7 @@ export function ForecastCallCard() {
   useForecastCalls()
   const rows = forecastRows(accounts, filters.persona === 'csm')
   const drill = (title: string, xs: Account[]) =>
-    openList({ title, subtitle: 'Renewals in the window, soonest first', keepOrder: true, accounts: [...xs].sort((p, q) => p.renewalDay! - q.renewalDay!), note: (a) => `${callText(a)}${a.forecastReason ? ` · ${a.forecastReason}` : ''} · health ${a.health} · renews ${fmtRelDays(a.renewalDay!)}` })
+    openList({ noteLabel: 'Forecast', title, subtitle: 'Renewals in the window, soonest first', keepOrder: true, accounts: [...xs].sort((p, q) => p.renewalDay! - q.renewalDay!), note: (a) => `${callText(a)}${a.forecastReason ? ` · ${a.forecastReason}` : ''}` })
   const { total, byCsm } = forecastRollup(rows)
   const conflicts = rows.filter((a) => forecastConflict(a)).sort((x, y) => y.arr - x.arr)
   const team = byCsm.length > 1

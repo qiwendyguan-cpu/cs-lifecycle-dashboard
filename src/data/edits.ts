@@ -24,14 +24,6 @@ export const SF_FIELD: Record<EditKey, string> = {
   nextStep: 'Opportunity.NextStep (renewal)',
 }
 
-/** Read-only fields and where they come from, so it is clear why they cannot be edited here. */
-export const READ_ONLY_SOURCE = {
-  arr: 'billing',
-  seats: 'product usage',
-  renewal: 'the contract (CPQ)',
-  health: 'this dashboard',
-} as const
-
 export function applyEdits(a: Account, e: Edits | undefined): Account {
   if (!e) return a
   return {

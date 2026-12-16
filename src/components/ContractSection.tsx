@@ -15,7 +15,7 @@ export function ContractSection({ a }: { a: Account }) {
   const items = addOn ? c.items.map((x, i) => (i === 0 ? { ...x, amount: Math.max(0, x.amount - addOn.dealArr) } : x)) : c.items
   const whitespace = addOn ? c.whitespace.filter((w) => !addOn.services.includes(w.name)) : c.whitespace
   return (
-    <div className="section" data-signal="contract">
+    <div className="section" data-signal="contract" data-nav="contract">
       <h3>What they bought</h3>
       <div className="table-wrap">
         <table className="data">
@@ -54,6 +54,7 @@ export function ContractSection({ a }: { a: Account }) {
           </dd>
         </div>
         <div><dt>Billing</dt><dd className="small">{c.billing}</dd></div>
+        <div><dt>Coverage</dt><dd className="small">{a.coverage}</dd></div>
         <div><dt>Price increase</dt><dd className="small">{c.uplift}</dd></div>
       </dl>
       {whitespace.length > 0 && (

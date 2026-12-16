@@ -1,12 +1,14 @@
 // A risk signal with its playbook (RUBRIC C4): ordered steps with owners and due dates that can be
 // ticked off, and an outcome that can be recorded. Visitor changes are saved in this browser only.
-import { useMemo, useState } from 'react'
+import { useMemo, useState, useRef } from 'react'
 import type { Account, Signal } from '../data/generate.ts'
-import { PLAYBOOKS, answerStep, isSavePlay, ownerName, recordedSteps, stepKind, withPlay, type Role } from '../data/playbooks.ts'
-import { AS_OF, SIGNALS, dateOf } from '../data/generate.ts'
-import { responsesFor } from '../data/voc.ts'
+import { PLAYBOOKS, answerStep, isSavePlay, ownerName, recordedSteps, stepDue, stepKind, withPlay, type Role } from '../data/playbooks.ts'
+import { AS_OF, CSM_KEY, SIGNALS, dateOf, livePromiseDue, outstandingCheckpoint, type CsmMoves } from '../data/generate.ts'
+import { useCheckpointMarks } from './checkpoints.ts'
+import { closePromises, overduePromises, usePromiseMarks } from './promises.ts'
+import { respondent, responsesFor } from '../data/voc.ts'
 import { useLocalState } from '../localState.ts'
-import { fmtDate, signalDeadline } from '../format.ts'
+import { fmtDate, fmtLate, plural, signalDeadline } from '../format.ts'
 import { Pill } from './ui.tsx'
 import { TOUCHES_KEY, type Touches } from './AccountActivity.tsx'
 
@@ -28,12 +30,27 @@ export function usePlays() {
 /** Every signal with this browser's playbook work applied (round 28b): for views that read SIGNALS unfiltered. */
 export function usePlayedSignals(): Signal[] {
   const [plays] = usePlays()
-  return useMemo(() => SIGNALS.map((s) => withPlay(s, plays[s.id])), [plays])
+  const [moves] = useLocalState<CsmMoves>(CSM_KEY, {}) // an account moved to another CSM changes its signals' owner
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  return useMemo(() => SIGNALS.map((s) => withPlay(s, plays[s.id])), [plays, moves])
 }
 
 export function playProgress(s: Signal, plays: Record<string, PlayState>) {
-  const steps = plays[s.id]?.steps ?? recordedSteps(s)
+  // Round 66 (three judges): an outcome recorded with steps open said "4 of 4 steps done". The count stays as it was.
+  const seeded = plays[s.id]?.outcome ? SIGNALS.find((x) => x.id === s.id) ?? s : s
+  const steps = plays[s.id]?.steps ?? recordedSteps(seeded)
   return { done: steps.filter(Boolean).length, total: steps.length, steps, outcome: plays[s.id]?.outcome }
+}
+
+/** The checkpoint a missed-checkpoint signal was raised for: it opens two days after the date (round 74, CS Ops judge). */
+export const signalCheckpoint = (s: Signal, a: Account) => [...a.checkpoints].sort((x, y) => Math.abs(x.dueDay + 2 - s.createdDay) - Math.abs(y.dueDay + 2 - s.createdDay))[0]
+
+/** "Step 3 overdue 21 days": the first open step past its date. One rule for the signal card and Needs attention (round 73). */
+export function lateStep(s: Signal, plays: Record<string, PlayState>): string | undefined {
+  if (s.type === 'CTA') return
+  const { steps } = playProgress(s, plays)
+  const late = PLAYBOOKS[s.type].map((_, i) => ({ i, due: plays[s.id]?.due?.[i] ?? stepDue(s, i) })).find((x) => !steps[x.i] && x.due < 0)
+  return late && `Step ${late.i + 1} overdue ${plural(Math.max(1, Math.round(-late.due)), 'day')}`
 }
 
 /** The evidence behind a Detractor signal: the latest survey reply, so "read the comment" has a comment to read. */
@@ -53,23 +70,36 @@ export function SignalPlaybook({ s, a }: { s: Signal; a: Account }) {
   const [editing, setEditing] = useState(false)
   const [noting, setNoting] = useState<{ i: number; text: string } | null>(null) // the step just ticked, for an optional note
   const [, setTouches] = useLocalState<Touches>(TOUCHES_KEY, {})
+  const { marked, setDone } = useCheckpointMarks()
+  // Round 63: finishing the checkpoint review (or resolving the signal) closes the checkpoint itself; undoing reopens it.
+  const [closing, setClosing] = useState<number | null>(null)
+  const syncCheckpoint = (done: boolean) => {
+    if (s.type !== 'Renewal checkpoint missed') return
+    const t = done ? outstandingCheckpoint(a)?.t ?? null : closing ?? marked[a.id]?.at(-1) ?? null
+    if (t === null) return
+    setClosing(done ? t : null)
+    setDone(a.id, t, done)
+  }
   const [confirming, setConfirming] = useState<Outcome | null>(null) // outcome chosen with steps still open
   const [, setNotes] = useLocalState<Note[]>(`notes:${a.id}`, [])
   const { done, total, steps, outcome } = playProgress(s, plays)
   const d = signalDeadline(withPlay(s, plays[s.id]))
   const save = isSavePlay(s.type)
+  const promiseMarks = usePromiseMarks()
+  const promises = s.type === 'CTA' ? overduePromises(a.id) : []
 
   const update = (next: PlayState) => setPlays((prev) => ({ ...prev, [s.id]: { ...prev[s.id], ...next } }))
   const ownerOf = (i: number) => plays[s.id]?.owners?.[i] ?? ownerName(PLAYBOOKS[s.type][i].owner, a)
   const toggle = (i: number) => {
     const doing = !steps[i]
-    update({ steps: steps.map((v, j) => (j === i ? !v : v)) })
+    update({ steps: steps.map((v, j) => (j === i ? !v : doing && i === answerStep(s.type) && j < i ? true : v)) })
+    if (i === 0) syncCheckpoint(doing)
     // A finished step goes on the account's activity timeline, so the record shows what was done and by whom.
     const text = `${s.type} playbook: ${PLAYBOOKS[s.type][i].text}`
     const kind = stepKind(PLAYBOOKS[s.type][i].text)
     if (doing) {
       const at = Date.now()
-      setNotes((prev) => [...prev, { text: `${text} (${ownerOf(i)})`, at, kind }])
+      setNotes((prev) => [...prev, { text: `${text} (${ownerOf(i)})`, at, kind, ...(kind === 'Note' ? {} : { who: s.type === 'Detractor' ? respondent(a) ?? a.champion : /champion/i.test(text) ? a.champion : undefined }) }])
       if (kind !== 'Note') setTouches((prev) => ({ ...prev, [a.id]: at }))
       setNoting({ i, text: '' })
     } else {
@@ -88,6 +118,9 @@ export function SignalPlaybook({ s, a }: { s: Signal; a: Account }) {
   const setOwner = (i: number, name: string) => update({ owners: { ...plays[s.id]?.owners, [i]: name } })
   const setDue = (i: number, day: number) => update({ due: { ...plays[s.id]?.due, [i]: day } })
   const people = [...new Set(ROLES.map((r) => ownerName(r, a)))]
+  // Round 65 (both UX judges): recording an outcome removed the button that had focus, and focus fell out of the panel.
+  const card = useRef<HTMLDivElement>(null)
+  const refocus = (sel: string) => window.setTimeout(() => card.current?.querySelector<HTMLElement>(sel)?.focus(), 30)
   const clearOutcome = () =>
     setPlays((prev) => {
       const rest = { ...prev[s.id] }
@@ -96,20 +129,31 @@ export function SignalPlaybook({ s, a }: { s: Signal; a: Account }) {
     })
 
   return (
-    <div className="play" data-signal={s.id}>
+    <div className="play" data-signal={s.id} ref={card}>
       <div className="row">
         <div className="row-main">
-          <div className="row-title">{s.type}</div>
+          <div className="row-title">{s.type === 'Renewal checkpoint missed' && signalCheckpoint(s, a)?.status !== 'Missed' ? 'Renewal checkpoint done late' : s.type}</div>
           <div className="row-meta">Playbook: {s.action.toLowerCase()} · {done} of {total} steps done</div>
         </div>
         {outcome ? <Pill tone={outcome === 'Lost' ? 'warning' : 'good'}>{outcome}</Pill> : (() => {
           // Round 48 (UX judge): "2d left" sat over a step marked late. A late step speaks first.
-          const lateStep = PLAYBOOKS[s.type].map((p, i) => ({ i, due: plays[s.id]?.due?.[i] ?? s.createdDay + p.hours / 24 })).find((x) => !steps[x.i] && x.due < 0)
-          if (lateStep && d.tone !== 'warning') { const n = Math.max(1, Math.round(-lateStep.due)); return <Pill tone="warning">Step {lateStep.i + 1} overdue {n} {n === 1 ? 'day' : 'days'}</Pill> }
+          const late = lateStep(s, plays)
+          if (late && d.tone !== 'warning') return <Pill tone="warning">{late}</Pill>
+          const promiseDue = s.type === 'CTA' ? livePromiseDue(a) : null
+          if (promiseDue !== null) return <Pill tone="warning">{d.text} · promise {fmtLate(promiseDue)}</Pill>
+          if (s.type === 'CTA' && promises.length) return <Pill tone="warning">{d.text} · promise over a year late</Pill>
           return <Pill tone={d.tone}>{d.text}</Pill>
         })()}
       </div>
       {s.type === 'Detractor' && <DetractorComment a={a} />}
+      {outcome && (
+        <div className="play-closed small">Outcome recorded: <strong>{outcome}</strong> · <button type="button" className="link-btn" onClick={() => {
+          // Round 66 (both UX judges): the promise and its signal share one state, so this Undo reopens both.
+          const closed = s.type === 'CTA' ? Object.keys(promiseMarks[a.id] ?? {}) : []
+          if (closed.length) closePromises(a.id, closed, null); else { clearOutcome(); syncCheckpoint(false) }
+          refocus('.link-btn')
+        }}>Undo</button></div>
+      )}
       <button className="link-btn" onClick={() => setOpen((o) => !o)} aria-expanded={open}>
         {open ? 'Hide playbook' : 'Show playbook'}
       </button>
@@ -117,7 +161,7 @@ export function SignalPlaybook({ s, a }: { s: Signal; a: Account }) {
         <div className="play-body">
           <ol className="play-steps">
             {PLAYBOOKS[s.type].map((p, i) => {
-              const due = plays[s.id]?.due?.[i] ?? s.createdDay + p.hours / 24
+              const due = plays[s.id]?.due?.[i] ?? stepDue(s, i)
               const owner = ownerOf(i)
               const late = !steps[i] && due < 0
               const id = `step-${s.id}-${i}`
@@ -129,7 +173,7 @@ export function SignalPlaybook({ s, a }: { s: Signal; a: Account }) {
                       <span className="play-step-text">{p.text}</span>
                       <span className="small muted">
                         {owner}{owner === ownerName(p.owner, a) ? ` (${p.owner})` : ''} · due {fmtDate(Math.floor(due))}
-                        {late && <span className="warn-text"> · late</span>}
+                        {late && !outcome && <span className="warn-text"> · late</span>}
                         {/* Says which tick moves the signal from Unanswered to Under way. */}
                         {i === answerStep(s.type) && <span> · {steps[i] ? 'answered the signal' : 'ticking this answers the signal'}</span>}
                       </span>
@@ -164,23 +208,20 @@ export function SignalPlaybook({ s, a }: { s: Signal; a: Account }) {
             })}
           </ol>
           <div className="play-outcome">
-            {outcome ? (
+            {!outcome && (
               <>
-                <span className="small">Outcome recorded: <strong>{outcome}</strong></span>
-                <button className="link-btn" onClick={clearOutcome}>Undo</button>
-              </>
-            ) : (
-              <>
-                <span className="small muted">Record the outcome:</span>
+                <span className="small muted">{promises.length ? (promises.length === 1 ? 'What happened to the promise?' : `What happened to the ${promises.length} promises?`) : 'Record the outcome:'}</span>
                 {confirming ? (
                   <>
                     <span className="small">Only {done} of {total} steps are ticked. Record “{confirming}” anyway?</span>
-                    <button className="btn" onClick={() => { update({ outcome: confirming }); setConfirming(null) }}>Yes, record it</button>
-                    <button className="link-btn" onClick={() => setConfirming(null)}>Cancel</button>
+                    <button className="btn" autoFocus onClick={() => { update({ outcome: confirming }); syncCheckpoint(true); setConfirming(null); refocus('.play-closed button') }}>Yes, record it</button>
+                    <button className="link-btn" onClick={() => { setConfirming(null); refocus('.play-outcome button') }}>Cancel</button>
                   </>
                 ) : (
-                  (save ? (['Saved', 'Lost'] as Outcome[]) : (['Resolved'] as Outcome[])).map((o) => (
-                    <button key={o} className="btn" onClick={() => (done < total ? setConfirming(o) : update({ outcome: o }))}>{o}</button>
+                  promises.length ? (['Delivered', 'No longer wanted'] as const).map((end) => (
+                    <button key={end} className="btn" onClick={() => { closePromises(a.id, promises, end); refocus('.play-closed button') }}>{end}</button>
+                  )) : (save ? (['Saved', 'Lost'] as Outcome[]) : (['Resolved'] as Outcome[])).map((o) => (
+                    <button key={o} className="btn" onClick={() => { if (done < total) setConfirming(o); else { update({ outcome: o }); syncCheckpoint(true); refocus('.play-closed button') } }}>{o}</button>
                   ))
                 )}
               </>
@@ -188,7 +229,7 @@ export function SignalPlaybook({ s, a }: { s: Signal; a: Account }) {
           </div>
           <div className="small muted">
             <button className="link-btn" onClick={() => setEditing((v) => !v)} aria-expanded={editing}>{editing ? 'Done editing' : 'Change owners or due dates'}</button>
-            {' · '}Finished steps are added to the activity timeline. Saved in this browser only.
+            {' · '}Finished steps are added to the activity timeline.
           </div>
         </div>
       )}

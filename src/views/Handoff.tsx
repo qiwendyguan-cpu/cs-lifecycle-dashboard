@@ -7,7 +7,7 @@ import { fmtLate, fmtMoney, fmtPct, fmtRelDays, plural } from '../format.ts'
 import { useState } from 'react'
 import { Card, Delta, MiniBar, Pill, Tile, type Tone } from '../components/ui.tsx'
 import { AccountTable } from '../components/AccountTable.tsx'
-import { handoffStory, onTimeStory, reviewStory, ttvStory } from '../data/changeStory.ts'
+import { handoffStory, onTimeStory, slowStep, reviewStory, ttvMostlyPlan, ttvStory } from '../data/changeStory.ts'
 import { onboardingRecords } from '../data/onboarding.ts'
 import { NewAccountsTracker, OnboardingProcess, OnboardingRollup, nextAction } from '../components/OnboardingFlow.tsx'
 
@@ -56,30 +56,30 @@ export function HandoffView() {
           onClick={() =>
             openList({
               story: Number.isNaN(rateAPrev) ? undefined : { title: `What moved complete handoffs, last ${p} days`, lines: handoffStory(accounts, p) },
-              title: 'Incomplete handoffs',
+              noteLabel: 'Missing · AE', title: 'Incomplete handoffs',
               subtitle: `Handoffs accepted in the last ${p} days with at least one required item missing`,
               accounts: [...new Set(recentIncomplete.map((x) => x.account))],
-              note: (a) => `Missing: ${missing(a.handoffA).join(', ').toLowerCase()}`,
+              note: (a) => { const t = missing(a.handoffA).join(', ').toLowerCase(); return `${t.charAt(0).toUpperCase() + t.slice(1)} · ${a.ae}` },
             })
           }
         />}
         {show(ttv.n) && <Tile
           label="Time to value"
           value={ttv.n ? `${Math.round(ttv.days)} days` : '—'}
-          foot={ttvPrev.n && ttv.n ? <Delta value={ttv.days - ttvPrev.days} unit="days" goodWhen="down" suffix={`vs prior ${p} days`} /> : 'Signature → go-live, median'}
-          onClick={() => openList({ story: ttvPrev.n && ttv.n ? { title: `What moved time to value, last ${p} days`, lines: ttvStory(accounts, p) } : undefined, title: 'Time to value', subtitle: `Went live in the last ${p} days, slowest first`, keepOrder: true, accounts: [...goLives].sort((a, b) => b.onboarding.goLiveDay! - a.onboarding.goLiveDay!), note: (a) => `${a.onboarding.goLiveDay} days from signature to go-live` })}
+          foot={ttvPrev.n && ttv.n ? <Delta value={ttv.days - ttvPrev.days} unit="days" goodWhen="down" neutral={ttvMostlyPlan(accounts, p)} suffix={`vs prior ${p} days`} /> : 'Signature → go-live, median'}
+          onClick={() => openList({ story: ttvPrev.n && ttv.n ? { title: `What moved time to value, last ${p} days`, lines: ttvStory(accounts, p) } : undefined, noteLabel: 'Signature to go-live', title: 'Time to value', subtitle: `Went live in the last ${p} days, slowest first`, keepOrder: true, accounts: [...goLives].sort((a, b) => b.onboarding.goLiveDay! - a.onboarding.goLiveDay!), note: (a) => { const l = a.onboarding.goLiveDay! - a.onboarding.plannedGoLiveDay; return `${a.onboarding.goLiveDay} days · ${l > 0 ? `${l} late` : 'on plan'}` } })}
         />}
         {show(goLives.length) && <Tile
           label="On-time go-live"
           value={fmtPct(onTime)}
           foot={Number.isFinite(onTimePrev) && livePrev.length >= 5 ? <Delta value={(onTime - onTimePrev) * 100} suffix={`vs prior ${p} days`} /> : `Go-lives in the last ${p} days; too few before that for a trend`}
-          onClick={() => openList({ story: Number.isFinite(onTimePrev) && livePrev.length >= 5 ? { title: `What moved on-time go-live, last ${p} days`, lines: onTimeStory(accounts, p) } : undefined, title: 'Late go-lives', subtitle: `Went live in the last ${p} days, after the planned date`, accounts: goLives.filter((a) => a.onboarding.goLiveDay! > a.onboarding.plannedGoLiveDay), note: (a) => `${a.onboarding.goLiveDay! - a.onboarding.plannedGoLiveDay} days late` })}
+          onClick={() => openList({ story: Number.isFinite(onTimePrev) && livePrev.length >= 5 ? { title: `What moved on-time go-live, last ${p} days`, lines: onTimeStory(accounts, p) } : undefined, noteLabel: 'Late by · slowest step', title: 'Late go-lives', subtitle: `Went live in the last ${p} days, after the planned date`, accounts: goLives.filter((a) => a.onboarding.goLiveDay! > a.onboarding.plannedGoLiveDay), note: (a) => `${plural(a.onboarding.goLiveDay! - a.onboarding.plannedGoLiveDay, 'day')}${slowStep(a) ? ` · ${slowStep(a)}` : ''}` })}
         />}
         {show(accepted.length) && <Tile
           label="Draft review time"
           value={Number.isFinite(acceptA) ? `${acceptA.toFixed(1)} days` : '—'}
-          foot={Number.isFinite(acceptA) && Number.isFinite(acceptAPrev) && acceptAPrev > 0 ? <Delta value={acceptA - acceptAPrev} unit="days" goodWhen="down" suffix={`vs ${acceptAPrev.toFixed(1)} in the prior ${p} days`} /> : 'Draft ready → CSM reviews it, median'}
-          onClick={() => openList({ story: Number.isFinite(acceptA) && Number.isFinite(acceptAPrev) && acceptAPrev > 0 ? { title: `What moved draft review time, last ${p} days`, lines: reviewStory(accounts, p) } : undefined, title: 'Slowest draft reviews', subtitle: `Drafts sent in the last ${p} days, slowest first`, keepOrder: true, accounts: [...new Set(accepted.sort((x, y) => y.days - x.days).map((x) => x.account))], note: (a) => accepted.filter((x) => x.account === a).map((x) => `CSM reviewed it in ${x.days} days`).join(' · ') })}
+          foot={Number.isFinite(acceptA) && Number.isFinite(acceptAPrev) ? <Delta value={acceptA - acceptAPrev} unit="days" goodWhen="down" suffix={`vs ${acceptAPrev.toFixed(1)} in the prior ${p} days`} /> : 'Draft ready → CSM reviews it, median'}
+          onClick={() => openList({ story: Number.isFinite(acceptA) && Number.isFinite(acceptAPrev) ? { title: `What moved draft review time, last ${p} days`, lines: reviewStory(accounts, p) } : undefined, noteLabel: 'Review time', title: 'Slowest draft reviews', subtitle: `Drafts sent in the last ${p} days, slowest first`, keepOrder: true, accounts: [...new Set(accepted.sort((x, y) => y.days - x.days).map((x) => x.account))], note: (a) => accepted.filter((x) => x.account === a).map((x) => x.days === 0 ? 'Same day' : plural(x.days, 'day')).join(' · ') })}
         />}
       </div>}
 
@@ -188,7 +188,7 @@ function PromisesCard() {
   return (
     <Card
       title="Overdue promises"
-      sub={xs.length === 0 ? 'None to deliver: no promise from the sale is past its date.' : `${plural(xs.length - stale.length, 'account')} with promises from the sale still to deliver (${fmtMoney(M.totalArr(xs.filter((a) => !stale.includes(a))))} ARR)${stale.length ? `, plus ${stale.length} whose promises are all over a year late, kept apart below to close out` : ''}. ${xs.length - asSignal} of all ${xs.length} are in the work list under CTA and ${asSignal} as CTA risk signals.`}
+      sub={xs.length === 0 ? 'None to deliver: no promise from the sale is past its date.' : `${xs.length === stale.length ? `None to deliver now; ${plural(stale.length, 'account')} with promises over a year late to close out` : `${plural(xs.length - stale.length, 'account')} with promises from the sale still to deliver (${fmtMoney(M.totalArr(xs.filter((a) => !stale.includes(a))))} ARR)${stale.length ? `, plus ${stale.length} whose promises are all over a year late, kept apart below to close out` : ''}`}. ${xs.length - asSignal} of all ${xs.length} are in the work list under CTA and ${asSignal} as CTA risk signals.`}
     >
       {/* Round 35 (three judges: year-old promises crowded out live ones): the table shows promises still in play. */}
       {xs.length - stale.length > 0 && <AccountTable
@@ -199,7 +199,7 @@ function PromisesCard() {
         note={(a) => a.promises.filter(overdue).map((p, i) => <div key={i}>{p.text} <span className="nowrap muted">({fmtLate(p.dueDay)})</span></div>)}
       />}
       {stale.length > 0 && (
-        <button type="button" className="link-btn" style={{ marginTop: 8 }} onClick={() => openList({ title: 'Close out: promises over a year late', subtitle: 'Deliver it, or agree with the customer that it is no longer wanted', accounts: stale, note: (a) => a.promises.filter(overdue).map((p) => p.text).join(' · ') })}>
+        <button type="button" className="link-btn" style={{ marginTop: 8 }} onClick={() => openList({ noteLabel: 'Promises', title: 'Close out: promises over a year late', subtitle: 'Deliver it, or agree with the customer that it is no longer wanted', accounts: stale, note: (a) => a.promises.filter(overdue).map((p) => p.text).join(' · ') })}>
           Close out: {plural(stale.length, 'account')} with promises over a year late ({fmtMoney(M.totalArr(stale))} ARR) ›
         </button>
       )}

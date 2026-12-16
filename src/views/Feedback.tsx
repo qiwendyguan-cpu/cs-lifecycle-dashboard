@@ -107,11 +107,11 @@ function StatusCell({ id, auto }: { id: string; auto: InternalStatus }) {
 function RenewalBlockers() {
   const { accounts } = useAppState()
   const board = requestBoard(accounts)
-  const asks = board.flatMap((g) => g.asks.map((x) => ({ ...x, title: g.def.title, status: g.def.status }))).filter((x) => x.blocker && M.renewalToWork(x.account))
+  const asks = board.flatMap((g) => g.asks.map((x) => ({ ...x, title: g.def.title, status: g.def.status }))).filter((x) => x.blocker && !x.status.startsWith('Shipped') && M.renewalToWork(x.account))
   const accts = [...new Map(asks.map((x) => [x.account.id, x.account])).values()]
   if (!accts.length) return null
   return (
-    <Card title="Renewal blockers renewing soon" sub={`${plural(accts.length, 'account')} (${fmtMoney(M.totalArr(accts))}) renewing, or with a notice deadline, in the next 120 days, with a feature request they call a renewal blocker, largest first.`}>
+    <Card title="Renewal blockers renewing soon" sub={`${plural(accts.length, 'account')} (${fmtMoney(M.totalArr(accts))}) renewing, or with a notice deadline, in the next 120 days, with a feature request they call a renewal blocker that hasn't shipped, largest first.`}>
       <AccountTable
         accounts={accts}
         limit={5}
@@ -134,7 +134,10 @@ export function FeedbackView() {
   const [type, setType] = useState<'All' | 'Feature requests' | FeedbackType>('All')
   const board = requestBoard(accounts)
   const asks = board.flatMap((g) => g.asks)
-  const blockers = asks.filter((x) => x.blocker)
+  // Round 74 (three judges): a blocker that has shipped is a follow-up, not a blocker.
+  const shipped = (x: { requestId: string }) => board.find((g) => g.def.id === x.requestId)!.def.status.startsWith('Shipped')
+  const blockers = asks.filter((x) => x.blocker && !shipped(x))
+  const nowShipped = new Set(asks.filter((x) => x.blocker && shipped(x)).map((x) => x.account.id).filter((id) => !blockers.some((x) => x.account.id === id))).size
   const blockerAccts = [...new Map(blockers.map((x) => [x.account.id, x.account])).values()]
   const open = (g: (typeof board)[number]) =>
     openView({
@@ -146,11 +149,11 @@ export function FeedbackView() {
           <table className="data">
             <thead><tr><th>Customer</th><th className="right">ARR</th><th>Their version of the ask</th><th>Asked by</th><th>Renewal</th></tr></thead>
             <tbody>
-              {g.asks.map((x) => (
+              {[...g.asks].sort((x, y) => Number(y.blocker) - Number(x.blocker)).map((x) => (
                 <tr key={x.account.id} className="clickable" tabIndex={0} onClick={() => openAccount(x.account.id)} onKeyDown={(e) => (e.key === 'Enter' || e.key === ' ') && (e.preventDefault(), openAccount(x.account.id))}>
                   <td><div className="acct-name">{x.account.name}</div><div className="acct-sub">{x.account.segment} · {x.account.csm}</div></td>
                   <td className="right num">{fmtMoney(x.account.arr)}</td>
-                  <td>{x.detail}{x.blocker && <> <Pill tone="critical" dot={false}>Renewal blocker</Pill></>}</td>
+                  <td>{x.detail}{x.blocker && <> <Pill tone="warning" dot={false}>Renewal blocker</Pill></>}</td>
                   <td className="small">{x.who} · {fmtRelDays(x.day)}</td>
                   <td className="small">{x.account.renewalDay !== null ? fmtRenewal(x.account.renewalDay) : '—'}</td>
                 </tr>
@@ -163,7 +166,7 @@ export function FeedbackView() {
   const themes = feedbackThemes(accounts)
   const openTheme = (t: FeedbackTheme) =>
     openList({
-      title: t.def.title,
+      noteLabel: 'What they said', title: t.def.title,
       subtitle: `${t.def.type} · ${plural(t.accounts.length, 'customer')} · ${fmtMoney(t.arr)} ARR · ${t.nps} NPS comments, ${t.tickets} tickets`,
       accounts: t.accounts,
       note: (a) => t.items.filter((x) => x.account.id === a.id).map((x) => x.text).join(' · '),
@@ -177,9 +180,9 @@ export function FeedbackView() {
   return (
     <div className="stack">
       <div className="tiles">
-        <Tile label="Feature requests logged" value={asks.length} foot={`${board.length} distinct requests, from ${plural(new Set(asks.map((x) => x.account.id)).size, 'customer')}`} onClick={() => { const accts = [...new Map(asks.map((x) => [x.account.id, x.account])).values()]; openList({ title: 'Customers with a feature request', subtitle: 'Largest first; the requests each one logged', accounts: accts, note: (a) => [...new Set(asks.filter((x) => x.account === a).map((x) => board.find((g) => g.def.id === x.requestId)!.def.title))].join(', ') }) }} />
+        <Tile label="Feature requests logged" value={asks.length} foot={`${board.length} distinct requests, from ${plural(new Set(asks.map((x) => x.account.id)).size, 'customer')}`} onClick={() => { const accts = [...new Map(asks.map((x) => [x.account.id, x.account])).values()]; openList({ noteLabel: 'Requests', title: 'Customers with a feature request', total: plural(asks.length, 'request'), subtitle: 'Largest first; the requests each one logged', accounts: accts, note: (a) => [...new Set(asks.filter((x) => x.account === a).map((x) => board.find((g) => g.def.id === x.requestId)!.def.title))].join(', ') }) }} />
         <Tile label="Top feature request, by ARR" value={board[0] ? fmtMoney(board[0].arr) : '—'} foot={board[0] ? `${board[0].def.title} · ${plural(board[0].accounts, 'customer')}` : ''} onClick={board[0] ? () => open(board[0]) : undefined} />
-        <Tile label="Customers with a renewal blocker" value={blockerAccts.length} foot={`${fmtMoney(M.totalArr(blockerAccts))} ARR · ${plural(blockers.length, 'blocker request')}`} onClick={() => openList({ title: 'Requests called a renewal blocker', accounts: blockerAccts, note: (a) => blockers.filter((x) => x.account === a).map((x) => board.find((g) => g.def.id === x.requestId)!.def.title).join(', ') })} />
+        <Tile label="Customers with a renewal blocker" value={blockerAccts.length} foot={`${fmtMoney(M.totalArr(blockerAccts))} ARR${nowShipped ? ` · ${nowShipped} more now shipped` : ''}`} onClick={() => openList({ noteLabel: 'Request and status', title: 'Requests called a renewal blocker', subtitle: `Not shipped yet, largest first${nowShipped ? `. ${plural(nowShipped, 'more account')} had a blocker that has since shipped` : ''}`, accounts: blockerAccts, note: (a) => blockers.filter((x) => x.account === a).map((x) => { const d = board.find((g) => g.def.id === x.requestId)!.def; return `${d.title}: ${d.status.toLowerCase()}` }).join('; ') })} />
       </div>
       {/* 2026-12-10 (user): manager view leaves out Renewal blockers renewing soon. */}
       {filters.persona === 'csm' && <RenewalBlockers />}

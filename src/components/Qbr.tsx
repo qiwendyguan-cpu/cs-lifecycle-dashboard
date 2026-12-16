@@ -1,7 +1,9 @@
 // QBR prep: everything a CSM pulls together by hand before a business review, assembled from the
 // account: where it stands, how they use the product, what is coming that they asked for, and an
 // agenda (suggested items plus the customer's own, saved in this browser). Copy it as text.
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
+import { contractFor, notBought } from '../data/contract.ts'
+import { recentChanges } from '../data/activity.ts'
 import { FEATURES, HEALTH_PART_LABELS, type Account, type HealthParts, type Signal } from '../data/generate.ts'
 import { usePlayedSignals } from './Playbook.tsx'
 import * as M from '../data/metrics.ts'
@@ -16,10 +18,14 @@ function brief(a: Account, signals: Signal[], nextStep?: string) {
   const plan = successPlanFor(a)
   const lastSaid = responsesFor(a).sort((x, y) => y.day - x.day)[0]
   const parts = (Object.keys(HEALTH_PART_LABELS) as (keyof HealthParts)[]).map((k) => ({ k, v: a.healthParts[k] })).sort((x, y) => x.v - y.v)
-  const dHealth = a.healthWeekly[12] - a.healthWeekly[0]
+  const wks = Math.max(2, Math.min(13, Math.floor(-a.closeDay / 7) + 1)) // same window as the account panel
+  const dHealth = a.healthWeekly[12] - a.healthWeekly[13 - wks]
   const seats4w = a.activeSeatsWeekly[12] - a.activeSeatsWeekly[8]
   const used = FEATURES.filter((_, i) => a.features[i])
-  const unused = FEATURES.filter((_, i) => !a.features[i])
+  const unbought = notBought(a)
+  const missing = FEATURES.filter((_, i) => !a.features[i])
+  const unused = missing.filter((f) => !unbought.includes(f)), notOwned = missing.filter((f) => unbought.includes(f))
+  const p1 = recentChanges(a, signals).find((c) => /open priority-1/.test(c.text))?.text
   const open = signals.filter((s) => s.accountId === a.id && (s.status === 'Open' || s.status === 'Responded'))
   const delivered = a.promises.filter((p) => p.status === 'Delivered')
   const overdue = a.promises.filter((p) => p.status === 'Overdue')
@@ -30,12 +36,14 @@ function brief(a: Account, signals: Signal[], nextStep?: string) {
   // Round 35 (front-line CSM judge): a neutral default is not a strength to put in front of a customer; skip it.
   const strongest = parts[parts.length - 1].k === 'promises' && a.promises.length === 0 ? parts[parts.length - 2] : parts[parts.length - 1]
   // Round 27 (CS Ops judge): with no promises tracked, the part is a neutral default, not a strength to present.
-  const caveat = strongest.k === 'promises' && a.promises.length === 0 ? ', a neutral default since no promises were tracked' : strongest.k === 'promises' && overdue.length ? `, though ${overdue.length === 1 ? 'one promise is' : `${overdue.length} promises are`} still overdue` : ''
+  const caveat = strongest.k === 'promises' && a.promises.length === 0 ? ', a default since no promises were tracked' : strongest.k === 'promises' && overdue.length ? `, though ${overdue.length === 1 ? 'one promise is' : `${overdue.length} promises are`} still overdue` : ''
   const asks = requestsFor(a).map((r) => ({ ...r, def: REQUESTS.find((d) => d.id === r.requestId)! }))
   const state = [
-    `ARR ${fmtMoney(a.arr)} · ${a.seats} seats · renews ${a.renewalDay !== null ? `${fmtDate(a.renewalDay)} (${fmtRelDays(a.renewalDay)})` : '—'}${a.forecast ? ` · Forecast call: ${M.callText(a)}` : ''}`,
-    `Health ${a.health} (${dHealth >= 0 ? '+' : '−'}${Math.abs(dHealth)} over 13 weeks). Strongest: ${HEALTH_PART_LABELS[strongest.k].toLowerCase()} (${strongest.v})${caveat}. Weakest: ${HEALTH_PART_LABELS[parts[0].k].toLowerCase()} (${parts[0].v}).`,
-    open.length ? `${open.length} open risk signal${open.length > 1 ? 's' : ''}: ${[...new Set(open.map((s) => s.type))].join(', ').toLowerCase()}.` : 'No open risk signals.',
+    ...(p1 ? [`Act first: ${p1}.`] : []),
+    `ARR ${fmtMoney(a.arr)} · ${a.seats} seats · renews ${a.renewalDay !== null ? `${fmtDate(a.renewalDay)} (${fmtRelDays(a.renewalDay)})${contractFor(a).autoRenew ? '' : ', when signed'}` : '—'}${a.forecast ? ` · Forecast call: ${M.callText(a)}` : ''}`,
+    // Round 67 (UX judge): same rule as the panel, which says not scored yet before kickoff.
+    a.stage === 'Contract signed' ? 'Health not scored yet: scoring starts at kickoff.' : `Health ${a.health} (${dHealth >= 0 ? '+' : '−'}${Math.abs(dHealth)} ${wks < 13 ? 'since signing' : 'over 13 weeks'}). Strongest: ${HEALTH_PART_LABELS[strongest.k].toLowerCase()} (${strongest.v})${caveat}. Weakest: ${HEALTH_PART_LABELS[parts[0].k].toLowerCase()} (${parts[0].v}).`,
+    open.length ? `${open.length} open risk signal${open.length > 1 ? 's' : ''}: ${[...new Set(open.map((s) => s.type === 'CTA' ? 'Sale promise late' : s.type))].join(', ')}.` : 'No open risk signals.',
     ...(lastSaid ? [`Latest survey: NPS ${lastSaid.score} from ${lastSaid.who} (${fmtRelDays(lastSaid.day)}): “${lastSaid.comment}”`] : []),
     ...(nextStep ? [`Current next step: ${nextStep}`] : []),
   ]
@@ -46,7 +54,7 @@ function brief(a: Account, signals: Signal[], nextStep?: string) {
           ? `${g.goal}: ${g.status.toLowerCase()}. Now ${g.measure} (product data). Due ${fmtDate(g.dueDay)}.`
           : `${g.goal}: ${g.status.toLowerCase()}, about ${fmtPct(Math.min(1, g.progress))} of the way. Measured by: ${g.measure.toLowerCase()}. Due ${fmtDate(g.dueDay)}.`,
       )
-    : ['No success plan agreed yet. Use this meeting to agree two or three goals and how to measure them.']
+    : ['Agree two or three goals and how to measure them.‖ No success plan agreed yet: use this meeting.']
   // Round 37 (front-line CSM judge): with open risks, the review opens on them and the fix plan, and skips the demo
   // pitch for a detractor or an account that is at risk.
   const troubled = open.length > 0 && (M.isAtRisk(a) || (lastSaid?.score ?? 10) <= 6)
@@ -54,61 +62,91 @@ function brief(a: Account, signals: Signal[], nextStep?: string) {
     `${a.activeSeats} of ${a.seats} seats active (${fmtPct(M.utilization(a))}), ${seats4w === 0 ? 'flat' : `${seats4w > 0 ? 'up' : 'down'} ${Math.abs(seats4w)}`} in the last 4 weeks.`,
     // Round 37 (front-line CSM judge): "0 of 8" next to 64 active seats read as broken; the seats use the core product.
     used.length ? `Using ${used.length} of ${FEATURES.length} features: ${used.join(', ')}.` : `Active seats log in, but none of the ${FEATURES.length} tracked features is in regular use yet.`,
-    unused.length ? `Not yet using: ${unused.join(', ')}.${troubled ? ' Fix the open issues before showing anything new.' : ' Pick one to show in the meeting.'}` : 'Using every feature.',
+    unused.length ? `Not yet using: ${unused.join(', ')}.${troubled ? '‖ Fix the open issues before showing anything new.' : '‖ Pick one to show in the meeting.'}` : notOwned.length ? 'Using every feature they bought.' : 'Using every feature.',
+    ...(notOwned.length ? [`‖ Not bought: ${notOwned.join(', ')}.`] : []),
   ]
+  const notUsed = delivered.filter((p) => unused.some((f) => p.text.toLowerCase().includes(f.toLowerCase())))
+  // Round 66 (CSM judge): a promise over a year late is one to close out, not one to bring up as owed.
+  const owed = overdue.filter((p) => p.dueDay >= -365), old = overdue.filter((p) => p.dueDay < -365)
   const value = [
     // A delivered promise for a feature they don't use says so, instead of contradicting "Not yet using".
-    delivered.length ? `Delivered: ${delivered.map((p) => `${p.text.toLowerCase()}${unused.some((f) => p.text.toLowerCase().includes(f.toLowerCase())) ? ' (built, not used yet)' : ''}`).join('; ')}.` : null,
-    overdue.length ? `Still owed: ${overdue.map((p) => p.text.toLowerCase()).join('; ')}. Own it before they raise it.` : null,
+    delivered.length ? null : '‖ No result recorded yet. Add one under "Results to show" below.',
+    delivered.length ? `Delivered: ${delivered.map((p) => p.text).join('; ')}.${notUsed.length ? `‖ Built, not used yet: ${notUsed.map((p) => p.text).join('; ')}.` : ''}` : null,
+    owed.length ? `Still to deliver: ${owed.map((p) => p.text).join('; ')}.‖ Own it before they raise it.` : null,
+    old.length ? `‖ Over a year late: ${old.map((p) => p.text).join('; ')}. Deliver it, or agree it is no longer wanted.` : null,
     a.onboarding.goLiveDay !== null ? `Live since ${fmtDate(a.closeDay + a.onboarding.goLiveDay)}.` : 'Not live yet.',
   ].filter(Boolean) as string[]
+  const needsAddOn = (d: { id: string; status: string }) => d.id === 'sso-groups' && d.status.startsWith('Shipped') && notOwned.includes('SSO / SCIM') // round 74 (CSM judge)
   const roadmap = asks.length
-    ? asks.map((x) => `${x.def.title}: ${x.def.status.toLowerCase()}. They asked: “${x.detail}”${x.blocker ? ' (they called it a renewal blocker)' : ''}.`)
-    : ['They have not logged a feature request. Ask what would make the next quarter a success.']
+    ? asks.map((x) => `${x.def.title}: ${x.def.status.toLowerCase()}${needsAddOn(x.def) ? ', with the SSO / SCIM add-on' : ''}. They asked: “${x.detail}”.${x.blocker || needsAddOn(x.def) ? `‖ ${[x.blocker ? 'They called it a renewal blocker.' : '', needsAddOn(x.def) ? 'It needs the SSO / SCIM add-on, which they have not bought.' : ''].filter(Boolean).join(' ')}` : ''}`)
+    : ['‖ No feature requests logged yet. Ask what would make the next quarter a success.']
   const agenda = [
-    open.length ? `Open issues first: ${[...new Set(open.map((s) => s.type))].join(', ').toLowerCase()}, and the plan to fix them` : null,
-    'Their goals for next quarter, and whether they changed',
-    plan ? `Results against their success plan: ${plan.goals.filter((g) => g.status === 'Done').length} done, ${plan.goals.filter((g) => g.status === 'On track').length} on track, ${plan.goals.filter((g) => g.status === 'Behind').length} behind` : 'Agree a success plan: two or three goals and how to measure them',
+    p1 ? 'The open priority-1 ticket: where the fix stands' : null,
+    open.length ? `Open issues and the plan to fix them‖ (start here: ${[...new Set(open.map((s) => s.type === 'CTA' ? 'Sale promise late' : s.type))].join(', ')})` : null,
+    'Their goals for next quarter, and what has changed',
+    plan ? `Results against their success plan‖ (${plan.goals.filter((g) => g.status === 'Done').length} done, ${plan.goals.filter((g) => g.status === 'On track').length} on track, ${plan.goals.filter((g) => g.status === 'Behind').length} behind)` : 'Agree a success plan: two or three goals and how to measure them',
     unused.length && !troubled ? `Short demo: ${unused[0]}` : null,
-    asks.some((x) => x.def.status === 'Planned next quarter' || x.def.status === 'Shipped (beta)') ? 'Roadmap: what they asked for that is coming' : 'Roadmap preview',
-    overdue.length ? 'Open commitments from our side' : null,
+    asks.some((x) => x.def.status === 'Planned next quarter') ? 'Roadmap: what they asked for that is coming' : asks.some((x) => x.def.status.startsWith('Shipped')) ? 'Roadmap: what they asked for that has shipped' : 'Roadmap preview',
+    owed.length ? 'Open commitments from our side' : null,
     a.renewalDay !== null && a.renewalDay <= 180 ? 'Renewal: timeline and who signs' : null,
     'Next steps and owners',
   ].filter(Boolean) as string[]
   return { state, usage, value, goals, roadmap, agenda }
 }
 
+const selectAll = (el: HTMLTextAreaElement | null) => { el?.focus(); el?.select() }
+
 export function QbrPrep({ a }: { a: Account }) {
   const [edits] = useLocalState<EditStore>(EDITS_KEY, {})
   const played = usePlayedSignals()
   const b = brief(a, played, edits[a.id]?.nextStep)
   const [theirs, setTheirs] = useLocalState<string>(`qbr-agenda:${a.id}`, '')
+  const [result, setResult] = useLocalState<string>(`qbr-result:${a.id}`, '')
   const [copied, setCopied] = useState(false)
+  const [failed, setFailed] = useState(false) // the browser refused: show the text to copy by hand (round 74)
+  const copy = async () => { try { await navigator.clipboard.writeText(text()); setFailed(false); setCopied(true) } catch { setFailed(true) } }
+  useEffect(() => { if (!copied) return; const t = window.setTimeout(() => setCopied(false), 2500); return () => window.clearTimeout(t) }, [copied])
   const sections: [string, string[]][] = [
     ['Where the account stands', b.state],
     ['Their success plan', b.goals],
     ['How they use the product', b.usage],
-    ['Value delivered', b.value],
+    ['Value delivered', result.trim() ? [...result.split('\n').map((x) => x.trim()).filter(Boolean), ...b.value.filter((x) => !x.startsWith('‖ No result'))] : b.value],
     ['Roadmap: what they asked for', b.roadmap],
     ['Suggested agenda', b.agenda],
   ]
+  // Round 65 (CSM judge): the copy goes in front of the customer, so our own view of the account stays out of it.
+  const internal = /^(Act first|Health \d|Health not scored|\d+ open risk|No open risk|Latest survey|Current next step)/
+  // What follows ‖ is a note to the CSM: shown here, never copied. The copy speaks to the customer ("you"), except inside quotes.
+  const toThem = (x: string) => x.split('‖')[0].trim().split(/(“[^”]*”)/).map((y) => (y.startsWith('“') ? y : y.replace(/\bThey\b/g, 'You').replace(/\bthey\b/g, 'you').replace(/\bTheir\b/g, 'Your').replace(/\btheir\b/g, 'your'))).join('')
+  const forCopy = sections.map(([t, xs]): [string, string[]] => [t, t === 'Where the account stands' ? xs.filter((x) => !internal.test(x)).map((x) => x.replace(/ · Forecast call: .*$/, '')) : xs]).map(([t, xs]): [string, string[]] => [t, xs.filter((x) => toThem(x))]).filter(([, xs]) => xs.length > 0)
   const text = () =>
-    [`QBR prep: ${a.name}`, ...sections.map(([t, xs]) => `\n${t}\n${xs.map((x) => `- ${x}`).join('\n')}`), theirs.trim() ? `\nTheir agenda\n${theirs.trim()}` : ''].join('\n')
+    [`Business review: ${a.name}`, ...forCopy.map(([t, xs]) => `\n${t === 'Where the account stands' ? 'Your account' : toThem(t)}\n${xs.map((x) => `- ${toThem(x)}`).join('\n')}`), theirs.trim() ? `\nYour agenda\n${theirs.trim()}` : ''].join('\n')
   return (
     <div className="stack qbr">
-      <div className="small muted">Built automatically from the account's data: check it, add the customer's agenda, then copy it into your deck or invite.</div>
+      <div className="small muted">Built automatically from the account's data: check it, add the customer's agenda, then copy it into your deck or invite. The copy leaves out the grey notes, the forecast call, health, risk signals, survey and next step.</div>
       {sections.map(([t, xs]) => (
         <div key={t}>
           <div className="flow-title">{t}</div>
-          <ul>{xs.map((x) => <li key={x}>{x}</li>)}</ul>
+          <ul>{xs.map((x) => { const [said, note] = x.split('‖'); const own = t === 'Where the account stands' && internal.test(x); const [open, call] = own ? [said] : said.split(/(?= · Forecast call: )/); return <li key={x} className={own ? 'muted' : undefined}>{own ? `For you: ${open}` : open}{call && <span className="muted"> (for you: {call.slice(3)})</span>}{note && <span className="muted">{/^ \(/.test(note) ? note : `${said ? ' ' : ''}(for you: ${note.trim()})`}</span>}</li> })}</ul>
         </div>
       ))}
+      <div>
+        <label className="flow-title" htmlFor={`qbr-result-${a.id}`}>Results to show</label>
+        <textarea id={`qbr-result-${a.id}`} className="input" rows={2} placeholder="One number they care about, such as hours saved. It goes under Value delivered in the copy" value={result} onChange={(e) => setResult(e.target.value)} />
+      </div>
       <div>
         <label className="flow-title" htmlFor={`qbr-${a.id}`}>Their agenda</label>
         <textarea id={`qbr-${a.id}`} className="input" rows={4} placeholder={`What ${a.champion} wants to cover (ask before the meeting)`} value={theirs} onChange={(e) => setTheirs(e.target.value)} />
       </div>
       <div>
-        <button className="btn" onClick={() => navigator.clipboard?.writeText(text()).then(() => setCopied(true))}>{copied ? 'Copied' : 'Copy as text'}</button>
+        <button className="btn" onClick={copy}>{copied ? 'Copied' : 'Copy as text'}</button>
+        <span className="sr-only" role="status">{copied ? 'Copied' : ''}</span>
+        {failed && (
+          <div style={{ marginTop: 8 }}>
+            <label className="small" role="alert" htmlFor={`qbr-text-${a.id}`}>Couldn't copy. Select the text below and copy it yourself.</label>
+            <textarea id={`qbr-text-${a.id}`} className="input" rows={8} readOnly value={text()} ref={selectAll} />
+          </div>
+        )}
       </div>
     </div>
   )

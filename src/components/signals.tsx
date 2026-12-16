@@ -21,8 +21,8 @@ export const SIGNAL_TRIGGER: Record<SignalType, string> = {
 export const SIGNAL_TONE: Record<SignalType, Tone> = {
   'Champion or sponsor left': 'serious',
   'Support escalation': 'serious',
-  'Onboarding late': 'serious',
-  'Late payment': 'serious',
+  'Onboarding late': 'warning',
+  'Late payment': 'warning',
   'Usage drop': 'serious',
   'Seat reduction': 'serious',
   'CTA': 'serious',

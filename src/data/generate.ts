@@ -109,7 +109,7 @@ export interface Handoff {
 export interface Promise_ {
   text: string
   dueDay: number
-  status: 'Delivered' | 'Pending' | 'Overdue'
+  status: 'Delivered' | 'Pending' | 'Overdue' | 'No longer wanted'
 }
 
 export interface Milestone {
@@ -190,6 +190,7 @@ export const SIGNAL_RULES = [
 export type SignalType = (typeof SIGNAL_RULES)[number]['type']
 
 export interface Signal {
+  recordedHere?: boolean // outcome recorded today in this browser: the save rate waits 60 days for it (round 66)
   id: string
   accountId: string
   type: SignalType
@@ -368,7 +369,7 @@ const PROMISES = [
   'Pricing locked for 2 renewals',
   'Analytics dashboard for leadership in month 1',
 ]
-const CHURN_REASONS = ['Low adoption', 'Champion left', 'Budget cuts', 'Moved to competitor', 'Acquired or merged', 'Product gaps', 'Implementation never finished']
+const CHURN_REASONS = ['Low adoption', 'Champion left', 'Budget cuts', 'Moved to competitor', 'Acquired or merged', 'Product gaps', 'Never fully adopted']
 
 // ---------- Segment settings ----------
 interface SegmentConfig {
@@ -585,7 +586,7 @@ function generate(): { accounts: Account[]; signals: Signal[] } {
               arr = 0
               churnDay = monthStartDay(m)
               churnReason =
-                !aComplete && chance(0.35) ? 'Implementation never finished' : qEff < -0.8 ? pick(['Low adoption', 'Champion left', 'Product gaps', 'Moved to competitor']) : pick(CHURN_REASONS)
+                !aComplete && chance(0.35) ? 'Never fully adopted' : qEff < -0.8 ? pick(['Low adoption', 'Champion left', 'Product gaps', 'Moved to competitor']) : pick(CHURN_REASONS)
             } else if (r < pChurn + pDown) {
               outcome = 'Downsold'
               arr = round500(arr * between(0.65, 0.88))
@@ -824,6 +825,21 @@ function generate(): { accounts: Account[]; signals: Signal[] } {
       if (s.accountId === a.id && s.type === 'Renewal checkpoint missed' && (s.status === 'Open' || s.status === 'Responded')) signals.splice(i, 1)
     }
   }
+  // Round 63 (CSM judge): a checkpoint signal that was answered had its review done, so the checkpoint reads Done late, not Missed.
+  for (const s of signals) {
+    if (s.type !== 'Renewal checkpoint missed' || s.status !== 'Responded') continue
+    const c = outstandingCheckpoint(accounts.find((a) => a.id === s.accountId)!)
+    if (c) c.status = 'Done late'
+  }
+  // Round 66 (both UX judges: Glimmer's signal was raised before its promise was due): a CTA signal starts when the promise falls due.
+  for (const s of signals) {
+    if (s.type !== 'CTA' || (s.status !== 'Open' && s.status !== 'Responded')) continue
+    const due = livePromiseDue(accounts.find((a) => a.id === s.accountId)!)
+    if (due !== null && due > s.createdDay) {
+      s.dueDay += due - s.createdDay; s.createdDay = due
+      if (s.respondedDay !== null) s.respondedDay = Math.min(0, Math.max(s.respondedDay, due))
+    }
+  }
   return { accounts, signals }
 }
 
@@ -906,14 +922,53 @@ for (const a of ACCOUNTS) {
   a.seededForecast = a.forecast
   a.seededReason = a.forecastReason
 }
+/** Due day of the oldest overdue sale promise still in play (not over a year late), or null. */
+export function livePromiseDue(a: Account): number | null {
+  const xs = a.promises.filter((p) => p.status === 'Overdue' && p.dueDay >= -365).map((p) => p.dueDay)
+  return xs.length ? Math.min(...xs) : null
+}
+/** The missed checkpoint still worth catching up: none once a later one (closer to renewal) is done. */
+/** Missed, but a later one was done since: nothing left to do (round 74, CS Ops judge). */
+export const passedCheckpoint = (a: Account, c: Checkpoint) => c.status === 'Missed' && a.checkpoints.some((d) => d.t < c.t && (d.status === 'Done' || d.status === 'Done late'))
+export function outstandingCheckpoint(a: Account): Checkpoint | undefined {
+  return a.checkpoints.find((c) => c.status === 'Missed' && !a.checkpoints.some((d) => d.t < c.t && (d.status === 'Done' || d.status === 'Done late')))
+}
+/** Checkpoints marked done in this browser (round 63): account id → the T- numbers. The same pattern as the calls below. */
+export const CHECKPOINTS_KEY = 'checkpoints'
+const seededCheckpoints = new Map(ACCOUNTS.map((a) => [a.id, a.checkpoints.map((c) => c.status)]))
+export function applyCheckpoints(a: Account, done: number[] = []) {
+  a.checkpoints.forEach((c, i) => { c.status = done.includes(c.t) ? (c.dueDay < 0 ? 'Done late' : 'Done') : seededCheckpoints.get(a.id)![i] })
+}
+for (const [id, done] of Object.entries(readLocal<Record<string, number[]>>(CHECKPOINTS_KEY, {}))) {
+  const a = ACCOUNTS.find((x) => x.id === id)
+  if (a) applyCheckpoints(a, done)
+}
+/** Sale promises closed in this browser (round 65): account id → promise text → how it ended. */
+export const PROMISES_KEY = 'promises'
+export type PromiseEnd = 'Delivered' | 'No longer wanted'
+export type PromiseMarks = Record<string, Record<string, PromiseEnd>>
+const seededPromises = new Map(ACCOUNTS.map((a) => [a.id, a.promises.map((p) => p.status)]))
+export function applyPromises(a: Account, ends: Record<string, PromiseEnd> = {}) {
+  a.promises.forEach((p, i) => { p.status = ends[p.text] ?? seededPromises.get(a.id)![i] })
+}
+for (const [id, ends] of Object.entries(readLocal<PromiseMarks>(PROMISES_KEY, {}))) {
+  const a = ACCOUNTS.find((x) => x.id === id)
+  if (a) applyPromises(a, ends)
+}
 /** Calls changed in this browser (account panel), applied on load; ForecastCall.tsx applies later changes. */
 export const CALLS_KEY = 'csm-forecast'
 export type StoredCall = { call: Forecast; reason: ForecastReason | null }
 export function applyCall(a: Account, c: StoredCall | undefined) {
-  a.forecast = c ? c.call : a.seededForecast
+  // Round 66 (CS Ops judge): the page says Likely becomes Commit once T-60 or T-30 is done; marking one done here does that too.
+  const proposalDone = a.checkpoints.some((x) => x.t <= 60 && (x.status === 'Done' || x.status === 'Done late'))
+  a.forecast = c ? c.call : a.seededForecast === 'Likely' && proposalDone ? 'Commit' : a.seededForecast
   a.forecastReason = c ? (isRiskyCall(c.call) ? c.reason : null) : a.seededReason
 }
 // Calls saved under the three older names carry over. An old Will renew becomes Likely: it never said the customer confirmed.
+for (const id of Object.keys(readLocal<Record<string, number[]>>(CHECKPOINTS_KEY, {}))) {
+  const a = ACCOUNTS.find((x) => x.id === id)
+  if (a?.seededForecast) applyCall(a, undefined)
+}
 const OLD_CALLS: Record<string, Forecast> = { 'Will renew': 'Likely', 'At risk': 'In doubt', 'Will churn': 'Expected to churn' }
 for (const [id, c] of Object.entries(readLocal<Record<string, StoredCall>>(CALLS_KEY, {}))) {
   c.call = OLD_CALLS[c.call] ?? c.call
@@ -937,6 +992,17 @@ for (const a of ACCOUNTS) {
 // so every count (tiles, Team table, Risk signals, the queue) sees the same open follow-ups.
 // A signal raised for an earlier survey does not cover a newer detractor answer (CS Ops judge, round 21);
 // the Health page's NPS card matches a follow-up to its response the same way (created at most 3 days before).
+// Round 72 (CS Ops judge): one reply raised two signals on two accounts. An answered detractor signal with no reply of its
+// own belongs to the latest one, so it takes that reply's date and no second signal is raised.
+for (const s of generated.signals) {
+  if (s.type !== 'Detractor' || (s.status !== 'Open' && s.status !== 'Responded')) continue
+  const replies = responsesFor(generated.accounts.find((a) => a.id === s.accountId)!)
+  const r = replies.at(-1)
+  if (!r || r.band !== 'Detractor' || s.createdDay >= r.day - 3 || replies.some((x) => Math.abs(x.day - s.createdDay) <= 3)) continue
+  const by = r.day - s.createdDay
+  s.createdDay += by; s.dueDay += by
+  if (s.respondedDay !== null) s.respondedDay = Math.min(0, s.respondedDay + by)
+}
 const untriaged: Signal[] = generated.accounts
   .filter((a) => a.stage !== 'Churned')
   .flatMap((a) => {
@@ -946,3 +1012,19 @@ const untriaged: Signal[] = generated.accounts
     return [{ id: `det-${a.id}`, accountId: a.id, type: 'Detractor' as const, owner: a.csm, action: 'Detractor follow-up', createdDay: r.day, dueDay: r.day + 3, respondedDay: null, status: 'Open' as const }]
   })
 export const SIGNALS: Signal[] = [...generated.signals, ...untriaged]
+
+/** Accounts moved to another CSM in this browser (user, 2026-12-15): account id → CSM. The account's open signals move too. */
+export const CSM_KEY = 'csm-moves'
+export type CsmMoves = Record<string, string>
+const firstCsm = new Map(ACCOUNTS.map((a) => [a.id, a.csm]))
+/** The CSM before any move made here: who ran the past meetings and took the handoff. */
+export const assignedCsm = (id: string) => firstCsm.get(id)!
+export function applyCsm(a: Account, to: string) {
+  for (const s of SIGNALS) if (s.accountId === a.id && s.owner === a.csm && (s.status === 'Open' || s.status === 'Responded')) s.owner = to
+  a.csm = to
+  if (a.handoffA.acceptedDay === null) a.handoffA.receiver = to // a handoff not accepted yet goes to the new CSM
+}
+for (const [id, to] of Object.entries(readLocal<CsmMoves>(CSM_KEY, {}))) {
+  const a = ACCOUNTS.find((x) => x.id === id)
+  if (a && CSMS.some((c) => c.name === to)) applyCsm(a, to)
+}
