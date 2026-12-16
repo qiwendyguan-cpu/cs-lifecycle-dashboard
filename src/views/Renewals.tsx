@@ -2,7 +2,7 @@
 // checkpoints happening on time, and why do customers leave?
 import { useState } from 'react'
 import { AS_OF, isRiskyCall, type Account, type Checkpoint, type Forecast } from '../data/generate.ts'
-import { outstandingCheckpoint } from '../data/generate.ts'
+import { outstandingCheckpoint, passedCheckpoint } from '../data/generate.ts'
 import * as M from '../data/metrics.ts'
 import * as D from '../data/drill.ts'
 import { ACCOUNT_BY_ID, useAppState } from '../state.tsx'
@@ -14,6 +14,10 @@ import { AccountTable } from '../components/AccountTable.tsx'
 import { ForecastCallCard, useForecastCalls, useForecastLabel } from '../components/ForecastCall.tsx'
 import { FORECAST_COLOR, FORECAST_ORDER } from '../data/forecastCall.ts'
 import { RetentionCutsCard } from '../components/ScaledCs.tsx'
+import { useLocalVersion } from '../localState.ts'
+import { dueIn, ownSteps, planFor } from '../components/plan.ts'
+import { noPlanText } from '../components/managerList.ts'
+import { dueWords } from '../components/NextStep.tsx'
 import { contractFor } from '../data/contract.ts'
 
 
@@ -65,7 +69,9 @@ export function RenewalsView() {
   const due30 = upcoming.filter((a) => a.renewalDay! <= 30)
   // Round 43 (usability judge): a notice deadline inside 30 days is as pressing as a renewal date, so the tile names them.
   const noticeSoon = upcoming.filter((a) => { const n = M.noticeDayOf(a); return n !== null && n >= 0 && n <= 30 && a.renewalDay! > 30 }).length
-  const { open: work } = useWorkItems()
+  const { open: work, played } = useWorkItems(undefined, true)
+  const covered = mine ? new Set(work.filter((i) => i.kind === 'Renewal' && i.owner !== filters.csm).map((i) => i.owner)) : new Set<string>()
+  const kr = M.retentionAt(accounts, 24)
   const renewalWork = work.filter((i) => i.kind === 'Renewal')
   const nextSteps = renewalWork.filter((i) => i.id.startsWith('task:')).length
   const cpWork = renewalWork.filter((i) => i.id.startsWith('cp:')).length
@@ -77,6 +83,8 @@ export function RenewalsView() {
   const noticeIn = mine ? [] : M.activeAccounts(accounts).filter((a) => a.renewalDay !== null && a.renewalDay > 120 && M.isAtRisk(a) && (() => { const n = contractFor(a).noticeDay; return n !== null && n >= 0 && n <= M.RENEWAL_WINDOW })())
   // Round 63 (Head of CS judge: Zephyrine, $306K, Expected to churn with notice in 91 days, was nowhere on the manager's page).
   const laterCalls = M.activeAccounts(accounts).filter((a) => isRiskyCall(a.forecast) && !(mine ? toWork : [...upcoming, ...noticeIn]).includes(a) && a.renewalDay !== null).sort((a, b) => (mine ? a.renewalDay! - b.renewalDay! : b.arr - a.arr))
+  // Round 76 (Head of CS): a doubtful call with health 50 or more was named nowhere on this page.
+  const doubtful = (mine ? toWork : upcoming).filter((a) => isRiskyCall(a.forecast) && !riskyHere(a)).sort((a, b) => b.arr - a.arr)
   const laterToWork = mine ? toWork.filter((a) => !upcoming.includes(a)) : []
 
   const monthCard = (
@@ -122,12 +130,12 @@ export function RenewalsView() {
               })
             }
           />
-        <Tile label="Risk-adjusted renewals" value={fmtMoney(radj.riskAdjusted)} foot={`${fmtPct(M.ratio(radj.riskAdjusted, radj.renewing))} of ${fmtMoney(radj.renewing)}${mine ? ', renewals to work' : ''}`} onClick={() => openList(D.riskAdjustedList(mine ? toWork : upcoming, mine))} />
+        <Tile label="Risk-adjusted renewals" value={fmtMoney(radj.riskAdjusted)} foot={`${fmtPct(M.ratio(radj.riskAdjusted, radj.renewing))} of ${fmtMoney(radj.renewing)}${mine ? ', renewals to work' : ''}`} onClick={() => openList(D.riskAdjustedList(mine ? toWork : upcoming, mine, (a) => { const s = ownSteps(planFor(a.id))[0]; return s ? `next, ${s.text.charAt(0).toLowerCase()}${s.text.slice(1)}, ${dueWords(dueIn(s))}` : noPlanText(a, played) }, `Retention over 12 months: GRR ${fmtPct(kr.grr, 1)}, NRR ${fmtPct(kr.nrr, 1)}.`))} />
         {/* New to this tab (NRR and GRR, with their trend, are on Overview). */}
         <Tile
           label="Renewing in 30 days"
           value={fmtMoney(M.totalArr(due30))}
-          foot={`${plural(due30.length, 'account')} · ${due30.filter(riskyHere).length} with health under 50`}
+          foot={`${plural(due30.length, 'account')}${mine ? ` · ${due30.filter(riskyHere).length} with health under 50` : ` · ${fmtMoney(M.sum(upcoming.filter((a) => a.renewalDay! <= M.quarterEnd()).map((a) => a.arr * (a.forecast ? M.FORECAST_WEIGHT[a.forecast] : 1))))} expected this quarter`}`}
           hint={`${due30.filter((a) => isRiskyCall(a.forecast)).length} are called In doubt or Expected to churn${noticeSoon ? `; ${plural(noticeSoon, 'later renewal')} also ${noticeSoon === 1 ? 'has its' : 'have their'} notice deadline in 30 days` : ''}.`}
           onClick={() => openList({ noteLabel: 'Forecast', title: 'Renewing in 30 days', subtitle: D.RISKIEST, keepOrder: true, accounts: [...due30].sort(D.riskiestFirst), note: (a) => `${forecastLabel(a) ?? 'No call yet'}${D.renewalFlags(a)}` })}
         />
@@ -136,7 +144,7 @@ export function RenewalsView() {
         <Tile
           label="Renewal tasks open"
           value={renewalWork.length}
-          foot={`${cpWork} checkpoints · ${renewalWork.filter((i) => i.id.startsWith('fc:')).length} risky calls · ${renewalWork.filter((i) => i.id.startsWith('rc:')).length} to confirm${nextSteps ? ` · ${plural(nextSteps, 'next step')}` : ''}`}
+          foot={`${cpWork} checkpoints · ${renewalWork.filter((i) => i.id.startsWith('fc:')).length} risky calls · ${renewalWork.filter((i) => i.id.startsWith('rc:')).length} to confirm${nextSteps ? ` · ${plural(nextSteps, 'next step')}` : ''}${covered.size ? ` · some with ${[...covered].join(', ')}` : ''}`}
           onClick={() => openList({ noteLabel: 'Tasks', title: 'Open renewal tasks', total: plural(renewalWork.length, 'task'), subtitle: 'The same tasks and order as Renewals in the work list', keepOrder: true, accounts: [...new Map(accountRows(renewalWork).map((i) => [i.accountId, ACCOUNT_BY_ID.get(i.accountId)!])).values()], note: (a) => renewalWork.filter((i) => i.accountId === a.id).map((i) => i.title).join(' · ') })}
         />
       </div>
@@ -161,6 +169,14 @@ export function RenewalsView() {
             noteLabel="Renewal"
             note={(a) => { const n = contractFor(a).noticeDay; const when = n !== null && n >= 0 ? `Notice deadline ${fmtRelDays(n)}, renews ${fmtRelDays(a.renewalDay!)}` : `Renews ${fmtRelDays(a.renewalDay!)}`; return (a.forecast ? `${when} · call: ${M.callText(a)}${a.forecastReason ? ` (${a.forecastReason.toLowerCase()})` : ''}` : when) }}
           />}
+          {doubtful.length > 0 && (
+            <div style={{ marginTop: 10 }}>
+              <button type="button" className="link-btn" onClick={() => openList({ noteLabel: 'Forecast', title: 'Doubtful renewals with health 50 or more', subtitle: 'Called In doubt or Expected to churn, largest first', keepOrder: true, accounts: doubtful, note: (a) => `${forecastLabel(a)}${D.renewalFlags(a)}` })}>
+                Also doubtful, with health 50 or more ({plural(doubtful.length, 'account')}, {fmtMoney(M.totalArr(doubtful))}) ›
+              </button>
+              <div className="small muted">{doubtful.slice(0, 4).map((a) => { const n = M.noticeDayOf(a); return `${a.name} ${fmtMoney(a.arr)}, ${n !== null && n >= 0 && n <= 30 ? `notice ${fmtRelDays(n)}` : `renews ${fmtRelDays(a.renewalDay!)}`}` }).join('; ')}{doubtful.length > 4 ? `; ${doubtful.length - 4} more` : ''}</div>
+            </div>
+          )}
           {/* Round 39 (front-line CSM judge): the CSM's own In doubt / Expected to churn calls renewing after the window. */}
           {laterCalls.length > 0 && (
             <button type="button" className="link-btn" style={{ marginTop: 8 }} onClick={() => openList({ noteLabel: 'Forecast', title: `${mine ? 'Your ' : ''}In doubt or Expected to churn calls, renewing later`, subtitle: `Outside the 120-day window. Expected to churn first, then soonest`, keepOrder: true, accounts: [...laterCalls].sort(D.riskiestFirst), note: (a) => forecastLabel(a) })}>
@@ -199,6 +215,7 @@ export function RenewalsView() {
 const nextDate = M.nextDeadline
 const noticeAhead = (a: Account, days = 30) => { const n = M.noticeDayOf(a); return n !== null && n >= 0 && n <= days }
 function CheckpointCard() {
+  useLocalVersion() // a renewal confirmed anywhere shows here
   const { accounts, openAccount } = useAppState()
   const rows = M.activeAccounts(accounts)
     // Round 31 (front-line judge): a renewal whose notice deadline falls in the window is in this table too.
@@ -230,19 +247,17 @@ function CheckpointCard() {
                 <tr
                   key={a.id}
                   className="clickable"
-                  tabIndex={0}
                   onClick={() => openAccount(a.id)}
-                  onKeyDown={(e) => (e.key === 'Enter' || e.key === ' ') && (e.preventDefault(), openAccount(a.id))}
                 >
                   <td>
-                    <div className="acct-name">{a.name}</div>
-                    <div className="acct-sub">{fmtMoney(a.arr)} · {byNotice(a) ? <span className="warn-text">notice {fmtRelDays(M.noticeDayOf(a)!)}</span> : fmtRelDays(a.renewalDay!)}{a.forecast && <> · call: {M.callText(a)}</>}{M.forecastConflict(a) && <strong> · conflicts with health {a.health}</strong>}</div>
+                    <button type="button" className="row-link acct-name">{a.name}</button>
+                    <div className="acct-sub">{fmtMoney(a.arr)} · {D.confirmedHere(a) ? 'renewal confirmed' : byNotice(a) ? <span className="warn-text">notice {fmtRelDays(M.noticeDayOf(a)!)}</span> : fmtRelDays(a.renewalDay!)}{a.forecast && <> · call: {M.callText(a)}</>}{M.forecastConflict(a) && <strong> · {a.health >= 50 && a.seatReductionRequested ? 'asked to cut seats' : `conflicts with health ${a.health}`}</strong>}</div>
                   </td>
                   {([120, 90, 60, 30] as const).map((t) => {
                     const c = a.checkpoints.find((x) => x.t === t)
                     return (
                       <td key={t} title={c ? `${CP_NAME[t]}: ${c.status}` : undefined}>
-                        {c ? <Pill tone={CP_TONE[c.status]} dot={false}>{CP_SHORT[c.status]}</Pill> : <span className="muted" title="Not due yet">—</span>}
+                        {c ? passedCheckpoint(a, c) ? <Pill tone="neutral" dot={false} title="Missed, but a later checkpoint is done">Skipped</Pill> : <Pill tone={CP_TONE[c.status]} dot={false}>{CP_SHORT[c.status]}</Pill> : <span className="muted" title="Not due yet">—</span>}
                       </td>
                     )
                   })}

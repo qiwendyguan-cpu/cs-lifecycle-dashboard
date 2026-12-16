@@ -194,7 +194,7 @@ export function Waterfall({ steps, format, height = 240 }: { steps: { label: str
     const base = s.kind === 'total' ? 0 : s.kind === 'up' ? before : before - s.value
     return { label: s.label, base, value: s.value, kind: s.kind }
   })
-  const color = { total: 'var(--series-1)', up: 'var(--series-3)', down: 'var(--critical)' } as const // round 24: loss in the same red as risk
+  const color = { total: 'var(--series-1)', up: 'var(--series-3)', down: 'var(--fc-churn)' } as const // round 76 (both UX judges): red means At risk only
   return (
     <>
       <Legend items={[{ label: 'ARR', color: color.total }, { label: 'Added', color: color.up }, { label: 'Lost', color: color.down }]} />

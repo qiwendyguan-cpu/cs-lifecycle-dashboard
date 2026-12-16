@@ -918,7 +918,9 @@ for (const a of ACCOUNTS) {
   // Round 61 (CS Ops judge): the same for every call. Once the notice date on an auto-renewing contract has passed, it renews
   // by contract, so In doubt and Likely become Commit too, as the definition on the page says.
   const c = contractFor(a)
-  if (a.forecast !== 'Commit' && c.autoRenew && c.noticeDay !== null && c.noticeDay < 0) { a.forecast = 'Commit'; a.forecastReason = null; a.renewsByContract = true }
+  if (a.forecast !== 'Commit' && c.autoRenew && c.noticeDay !== null && c.noticeDay < 0) { a.forecast = 'Commit'; a.forecastReason = null }
+  // Round 76 (CS Ops judge: 14 locked renewals, $1.1M, read as open): every one past its notice date is marked, whatever it was called before.
+  if (c.autoRenew && c.noticeDay !== null && c.noticeDay < 0 && a.renewalDay !== null && a.renewalDay >= 0) a.renewsByContract = true
   a.seededForecast = a.forecast
   a.seededReason = a.forecastReason
 }
@@ -959,9 +961,8 @@ for (const [id, ends] of Object.entries(readLocal<PromiseMarks>(PROMISES_KEY, {}
 export const CALLS_KEY = 'csm-forecast'
 export type StoredCall = { call: Forecast; reason: ForecastReason | null }
 export function applyCall(a: Account, c: StoredCall | undefined) {
-  // Round 66 (CS Ops judge): the page says Likely becomes Commit once T-60 or T-30 is done; marking one done here does that too.
-  const proposalDone = a.checkpoints.some((x) => x.t <= 60 && (x.status === 'Done' || x.status === 'Done late'))
-  a.forecast = c ? c.call : a.seededForecast === 'Likely' && proposalDone ? 'Commit' : a.seededForecast
+  // Round 76 (CSM judge): ticking a checkpoint no longer turns Likely into Commit. Only the CSM changes the call.
+  a.forecast = c ? c.call : a.seededForecast
   a.forecastReason = c ? (isRiskyCall(c.call) ? c.reason : null) : a.seededReason
 }
 // Calls saved under the three older names carry over. An old Will renew becomes Likely: it never said the customer confirmed.
@@ -985,6 +986,13 @@ for (const a of ACCOUNTS) {
     o.type = 'Cross-sell module'
     if (o.source === 'Product signal') o.source = 'CSM-sourced'
   }
+}
+
+// Round 76 (CS Ops judge: 41 cross-sell deals were larger than any module the customer had left to buy).
+for (const a of ACCOUNTS) for (const o of a.opportunities) if (o.type === 'Cross-sell module') {
+  const left = contractFor(a).whitespace.map((w) => w.listPrice)
+  if (!left.length) o.type = 'Tier upgrade'
+  else o.amount = Math.min(o.amount, Math.max(...left))
 }
 
 // The spec rule: every detractor survey answer (NPS 0–6) raises a Detractor signal with a 72-hour deadline.

@@ -3,7 +3,8 @@
 import { requestBoard, type RoadmapStatus } from '../data/requests.ts'
 import * as M from '../data/metrics.ts'
 import { useAppState } from '../state.tsx'
-import { fmtRenewal, fmtMoney, fmtRelDays, plural } from '../format.ts'
+import { npsByQuarter } from '../data/voc.ts'
+import { fmtRenewal, fmtMoney, fmtPct, fmtRelDays, plural } from '../format.ts'
 import { Card, Pill, Tile, type Tone } from '../components/ui.tsx'
 import { useLocalState } from '../localState.ts'
 import { useState } from 'react'
@@ -129,7 +130,7 @@ const TYPE_TONE: Record<'Feature request' | FeedbackType, Tone> = { 'Feature req
 const STATUS_TONE: Record<RoadmapStatus, Tone> = { 'Shipped (beta)': 'good', 'Planned next quarter': 'accent', 'Under review': 'warning', 'Not planned': 'neutral' }
 
 export function FeedbackView() {
-  const { accounts, openView, openAccount, openList, filters } = useAppState()
+  const { accounts, signals, openView, openAccount, openList, filters } = useAppState()
   const [all, setAll] = useState(false) // round 60: ten rows first, like the other tabs
   const [type, setType] = useState<'All' | 'Feature requests' | FeedbackType>('All')
   const board = requestBoard(accounts)
@@ -164,6 +165,10 @@ export function FeedbackView() {
       ),
     })
   const themes = feedbackThemes(accounts)
+  const sign = (n: number) => (n > 0 ? `+${n}` : n < 0 ? `−${-n}` : "0")
+  // The same score and follow-up rate as My book's Health page (round 76, CS Ops: the manager could not see NPS).
+  const nps = npsByQuarter(M.activeAccounts(accounts)), det = signals.filter((s) => s.type === 'Detractor' && (s.respondedDay !== null || s.dueDay < 0))
+  const onTime = M.ratio(det.filter((s) => s.respondedDay !== null && s.respondedDay <= s.dueDay).length, det.length)
   const openTheme = (t: FeedbackTheme) =>
     openList({
       noteLabel: 'What they said', title: t.def.title,
@@ -192,7 +197,7 @@ export function FeedbackView() {
         title="Customer feedback, grouped"
         sub={type === 'Feature requests'
           ? 'Each request once, with every customer who asked for it, sorted by the ARR behind it. Click ✎ to rewrite how the asks differ as a summary for Product.'
-          : `Feature requests, plus NPS comments (last two quarters) and open or priority-1 support tickets (last 90 days) grouped by theme. Sorted by the ARR behind each. Click a row for every customer and what they said.`}
+            : `${filters.persona === 'csm' ? '' : `NPS is ${sign(nps[3].nps)} this quarter (${sign(nps[2].nps)} last quarter), with ${fmtPct(onTime)} of detractors followed up on time. `}Feature requests, plus NPS comments (last two quarters) and open or priority-1 support tickets (last 90 days) grouped by theme. Sorted by the ARR behind each. Click a row for every customer and what they said.`}
       >
         <div role="group" aria-label="Filter by feedback type" style={{ display: 'flex', flexWrap: 'wrap', gap: 8, marginBottom: 12 }}>
           {(['All', 'Feature requests', ...FEEDBACK_TYPES] as const).map((t) => (

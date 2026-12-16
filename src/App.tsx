@@ -1,4 +1,4 @@
-import { lazy, Suspense, useEffect, useState, type ComponentType, type KeyboardEvent } from 'react'
+import { lazy, Suspense, useEffect, useRef, useState, type ComponentType, type KeyboardEvent } from 'react'
 import { watchTableLabels } from './tableLabels.ts'
 import { StateProvider, useAppState, TOP_TABS, SUB_TABS, topOf, PERIODS, type Persona, type TabId } from './state.tsx'
 import { AS_OF, CSMS } from './data/generate.ts'
@@ -97,6 +97,7 @@ function Shell() {
   // Health and Risk signals share one sub-tab (2026-12-08).
   const sub: TabId = tab === 'signals' ? 'health' : tab
   // Keep the selected sub-tab in view in its one-row phone bar.
+  const shownAt = useRef<string | null>(null)
   useEffect(() => {
     // Scroll only the sub-tab row (UX judge, round 23: "Health & risk" was off screen on phones; the lookup used
     // the tab id, so the Risk signals page never matched).
@@ -110,6 +111,11 @@ function Shell() {
     window.scrollTo({ top: 0 })
     // Focus lost with the old page (a tile that navigates, a link) lands on the new page, not on <body>
     // (UX judge, round 24). Tab keys keep their own focus.
+    // Not on the first load: there the first Tab should reach the header (round 76, UX judge).
+    const here = `${filters.persona}/${tab}`
+    const fresh = shownAt.current === null || shownAt.current === here
+    shownAt.current = here
+    if (fresh) return
     if (document.activeElement === document.body || !document.activeElement?.isConnected) document.getElementById('tabpanel')?.focus({ preventScroll: true })
   }, [tab, sub, filters.persona])
   // Standard tab-list keys: arrows move between tabs, Home and End jump to the ends.

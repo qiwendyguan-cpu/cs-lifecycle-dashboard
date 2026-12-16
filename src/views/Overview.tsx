@@ -1,4 +1,4 @@
-import { CSMS, HANDOFF_A_ITEMS, passedCheckpoint, type Account, type Handoff, type Stage } from '../data/generate.ts'
+import { CSMS, isRiskyCall, HANDOFF_A_ITEMS, passedCheckpoint, type Account, type Handoff, type Stage } from '../data/generate.ts'
 import * as M from '../data/metrics.ts'
 import * as D from '../data/drill.ts'
 import { useAppState } from '../state.tsx'
@@ -9,10 +9,10 @@ import { sortForAttention } from '../components/signals.tsx'
 import { AccountTable } from '../components/AccountTable.tsx'
 import { useLocalState } from '../localState.ts'
 import { contactTarget } from '../components/ContactLine.tsx'
-import { useCover } from '../components/WorkQueue.tsx'
+import { useCovers } from '../components/WorkQueue.tsx'
 import { OneOnOne } from '../components/OneOnOne.tsx'
-import { askCsm, managerNeeds } from '../components/managerList.ts'
-import { MANAGER, usePlans } from '../components/plan.ts'
+import { managerNeeds } from '../components/managerList.ts'
+import { ownSteps, usePlans } from '../components/plan.ts'
 import { TOUCHES_KEY, type Touches } from '../components/AccountActivity.tsx'
 import { usePlays, usePlayedSignals } from '../components/Playbook.tsx'
 import { useState } from 'react'
@@ -25,7 +25,7 @@ import { RetentionChart, useNarrow } from '../components/charts.tsx'
 import { whyAtRisk } from '../data/riskReason.ts'
 import { RETENTION_BENCHMARK } from '../data/metrics.ts'
 import { useForecastLabel } from '../components/ForecastCall.tsx'
-import { retentionMovers, retentionStory, ttvMostlyPlan, ttvStory } from '../data/changeStory.ts'
+import { retentionMovers, retentionStory, ttvWhy, ttvStory } from '../data/changeStory.ts'
 
 /** Round 29 (user): the Active ARR tile moved here from All accounts, for both views (My book shows the CSM's book). */
 function ActiveArrTile({ accounts }: { accounts: Account[] }) {
@@ -103,7 +103,7 @@ function HeadlineTiles() {
       <Tile
         label="Time to value"
         value={ttv.n ? `${Math.round(ttv.days)} days` : '—'}
-        foot={ttvPrev.n && ttv.n ? <Delta value={ttv.days - ttvPrev.days} unit="days" goodWhen="down" neutral={ttvMostlyPlan(accounts, p)} suffix={`vs prior ${p} days`} /> : 'Signature to go-live, median'}
+        foot={ttvPrev.n && ttv.n ? <Delta value={ttv.days - ttvPrev.days} unit="days" goodWhen="down" neutral={!!ttvWhy(accounts, p)} suffix={`vs prior ${p} days${ttvWhy(accounts, p) ? `: ${ttvWhy(accounts, p)}` : ''}`} /> : 'Signature to go-live, median'}
         hint="Median days from signature to go-live, for customers who went live in the period"
         onClick={() => openList({ story: { title: `What moved time to value, last ${p} days`, lines: ttvStory(accounts, p) }, noteLabel: 'Signature to go-live', title: 'Time to value', subtitle: `Went live in the last ${p} days, slowest first`, keepOrder: true, accounts: [...goLives].sort((a, b) => b.onboarding.goLiveDay! - a.onboarding.goLiveDay!), note: (a) => { const l = a.onboarding.goLiveDay! - a.onboarding.plannedGoLiveDay; return `${a.onboarding.goLiveDay} days · ${l > 0 ? `${l} late` : 'on plan'}` } })}
       />
@@ -258,12 +258,12 @@ function TopAtRisk() {
   const byArr = [...atRisk].sort((x, y) => y.arr - x.arr)
   const top = byArr.slice(0, 5)
   const planOf = usePlans()
-  const every = managerNeeds(accounts, usePlayedSignals(), planOf), needs = every.filter((x) => top.includes(x.a)), more = every.length - needs.length
+  const every = managerNeeds(accounts, usePlayedSignals(), planOf), needs = every.filter((x) => top.includes(x.a)), more = every.filter((x) => !x.asked).length - needs.filter((x) => !x.asked).length
   return (
     <Card
       title="Largest accounts at risk"
       sub={atRisk.length > top.length ? `These ${top.length} hold ${fmtMoney(M.totalArr(top))} of the ${fmtMoney(M.totalArr(atRisk))} at risk (${fmtPct(M.ratio(M.totalArr(top), M.totalArr(atRisk)))}). ${atRisk.length} accounts have a health score under 50.` : `${plural(atRisk.length, 'account')} with a health score under 50, ${fmtMoney(M.totalArr(atRisk))} ARR.`}
-      actions={<button className="btn" onClick={() => setTab('signals')}>Risk signals</button>}
+      actions={<>{more > 0 && <button type="button" className="btn" onClick={() => { const c = document.querySelector('.work-card'), h = c?.querySelector<HTMLElement>('h2'); c?.scrollIntoView({ block: 'start', behavior: 'smooth' }); if (h) { h.tabIndex = -1; h.focus({ preventScroll: true }) } }}>{more} more {more === 1 ? 'needs' : 'need'} you ›</button>}<button className="btn" onClick={() => setTab('signals')}>Risk signals</button></>}
     >
       {/* 2026-12-14 (three judges, after the user called it plain): how much, how bad and which way it is moving, why, when,
           what next. One fact per column with its number under it. Red = health under 50, amber = overdue, nothing else. */}
@@ -292,18 +292,18 @@ function TopAtRisk() {
           { label: 'Next step', cell: (a) => {
             const n = nextAction(a, signals)
             const x = needs.find((y) => y.a === a)
-            const ask = x && !x.asked && !x.answered && x.step?.owner !== MANAGER && <button type="button" className="link-btn small" onKeyDown={(e) => e.stopPropagation()} onClick={(e) => { e.stopPropagation(); askCsm(a, x.why) }}>Ask {a.csm.split(' ')[0]}</button>
-            if (!n) return <><span className="muted">No open step</span>{ask && <div>{ask}</div>}</>
+            if (!n) return <><span className="muted">No open step</span></>
+            // Round 76 (Head of CS): the missing plan is the story, not the billing step under it.
+            if (isRiskyCall(a.forecast) && a.renewalDay !== null && a.renewalDay <= 180 && !x?.asked && !x?.answered && !ownSteps(planOf(a.id)).length) return <><strong>{a.forecast === 'Expected to churn' ? 'No save plan yet' : 'No renewal step yet'}</strong><div className="acct-sub">Under way: {n.step.charAt(0).toLowerCase()}{n.step.slice(1)}, <span className={n.late ? 'warn-text' : undefined}>{n.when.toLowerCase()}</span></div></>
             if (x?.answered) return <><strong>{x.answered.owner.split(' ')[0]}:</strong> {x.answered.result || 'done'}<div className="acct-sub">Answered your question</div></>
-            return <>{n.step}<div className={`acct-sub${n.late ? ' warn-text' : ''}`}>{n.when}{n.owner !== a.csm ? `, ${n.owner}` : ''}</div>{ask}</>
+            return <>{n.step}<div className={`acct-sub${n.late ? ' warn-text' : ''}`}>{n.when}{n.owner !== a.csm ? `, ${n.owner}` : ''}</div></>
           } },
         ]}
       />
       {/* The renewal forecast in one line, no extra tile (Head of CS judge, round 22). */}
       <div className="small" style={{ marginTop: 10 }}>
-        Renewing in 120 days: <strong className="num">{fmtMoney(fc.renewing)}</strong>; risk-adjusted <strong className="num">{fmtMoney(fc.riskAdjusted)}</strong> ({fmtPct(M.ratio(fc.riskAdjusted, fc.renewing))}, CSM forecast).{' '}
+        This quarter: <strong className="num">{fmtMoney(M.renewalForecast(accounts, M.quarterEnd()).riskAdjusted)}</strong> expected of <strong className="num">{fmtMoney(M.renewalForecast(accounts, M.quarterEnd()).renewing)}</strong>. Next 120 days: <strong className="num">{fmtMoney(fc.renewing)}</strong>; risk-adjusted <strong className="num">{fmtMoney(fc.riskAdjusted)}</strong> ({fmtPct(M.ratio(fc.riskAdjusted, fc.renewing))}, CSM forecast).{' '}
         <button className="link-btn" onClick={() => setTab('renewals')}>Renewal forecast ›</button>
-        {more > 0 && <>{' · '}<button className="link-btn" onClick={() => document.querySelector('.work-card')?.scrollIntoView({ block: 'start', behavior: 'smooth' })}>{plural(more, 'more account')} {more === 1 ? 'needs' : 'need'} you ›</button></>}
       </div>
     </Card>
   )
@@ -333,7 +333,7 @@ function BookOfBusiness() {
   const { accounts, signals, filters, setFilters, openView } = useAppState()
   const [sort, setSort] = useState<{ key: BookKey; dir: 1 | -1 }>({ key: 'arr', dir: -1 })
   const [allOnPhone, setAllOnPhone] = useState(false)
-  const cover = useCover(), [openedAt] = useState(() => Date.now())
+  const [covers] = useCovers(), [openedAt] = useState(() => Date.now())
   const books = M.csmBooks(accounts, signals).filter((b) => filters.csm === 'All' || b.csm === filters.csm)
   const rows = [...books].sort((x, y) => {
     const d = sort.key === 'csm' ? x.csm.localeCompare(y.csm) : (x[sort.key] as number) - (y[sort.key] as number)
@@ -401,15 +401,12 @@ function BookOfBusiness() {
                 <tr
                   key={b.csm}
                   className="clickable"
-                  tabIndex={0}
                   onClick={() => setFilters({ persona: 'csm', csm: b.csm })}
-                  onKeyDown={(e) => (e.key === 'Enter' || e.key === ' ') && (e.preventDefault(), setFilters({ persona: 'csm', csm: b.csm }))}
-                  title={`Open ${b.csm}'s book`}
                 >
                   <td>
-                    <div className="acct-name">{b.csm}</div>
-                    {cover?.from === b.csm && <div className="acct-sub"><strong>{cover.start && cover.start > openedAt ? 'Away soon' : 'Away'}</strong>, {cover.to.split(' ')[0]} {cover.start && cover.start > openedAt ? 'will cover' : 'covers'} {cover.accounts.length}</div>}
-                    <div className="acct-sub">{b.coverage} · <button type="button" className="link-btn small" onKeyDown={(e) => e.stopPropagation()} onClick={(e) => { e.stopPropagation(); openView({ title: `1:1 with ${b.csm}`, subtitle: 'What to praise, what to push on, and three accounts to discuss', body: () => <OneOnOne csmName={b.csm} /> }) }}>1:1 brief</button></div>
+                    <button type="button" className="row-link acct-name" aria-label={`Open ${b.csm}'s book`}>{b.csm}</button>
+                    {covers.filter((c) => c.from === b.csm).map((c) => <div key={c.until} className="acct-sub">{c.share ? <>{c.to.split(' ')[0]} helps with {c.accounts.length}</> : <><strong>{c.start && c.start > openedAt ? 'Away soon' : 'Away'}</strong>, {c.to.split(' ')[0]} {c.start && c.start > openedAt ? 'will cover' : 'covers'} {c.accounts.length}</>}</div>)}
+                    <div className="acct-sub">{b.coverage} · <button type="button" className="link-btn small" onKeyDown={(e) => e.stopPropagation()} onClick={(e) => { e.stopPropagation(); openView({ title: `1:1 with ${b.csm}`, subtitle: 'What to praise, what to push on, and the accounts to discuss', body: () => <OneOnOne csmName={b.csm} /> }) }}>1:1 brief</button></div>
                   </td>
                   {/* Round 29 (user): accounts against capacity as a bar again; amber above 90% of the benchmark. */}
                   <td title={`${b.accounts} accounts of a ${b.benchmark}-account benchmark for ${b.coverage.toLowerCase()} coverage${near ? ': near the limit' : ''}`}>
@@ -442,12 +439,12 @@ function BookOfBusiness() {
 function MyBook() {
   const { accounts, signals, filters, openList } = useAppState()
   const csm = CSMS.find((c) => c.name === filters.csm)!
+  const phone = useNarrow(600)
   const book = M.activeAccounts(accounts)
-  // Signals the CSM marked done or snoozed in the queue, or closed in the playbook, leave the count too.
+  // Round 76 (CSM judge): a snoozed signal is still unanswered, so it stays in the count.
   const [marks] = useLocalState<Record<string, { status: string; until?: number }>>('work-queue', {})
   const [plays] = usePlays()
-  const [now] = useState(() => Date.now())
-  const cleared = (id: string) => { const m = marks[`sig:${id}`]; return !!plays[id]?.outcome || (!!m && (m.status === 'done' || (m.until ?? 0) > now)) }
+  const cleared = (id: string) => { const m = marks[`sig:${id}`]; return !!plays[id]?.outcome || m?.status === 'done' }
   const open = sortForAttention(signals).filter((s) => !cleared(s.id))
   const overdue = open.filter((s) => s.dueDay < 0)
   // Round 31: one definition (renewing, or a notice deadline, within 120 days) for this tile and the My renewals card.
@@ -465,8 +462,10 @@ function MyBook() {
         <Tile label="Renewals to work, 120 days" value={fmtMoney(M.totalArr(renewingSoon))} foot={`${plural(renewingSoon.length, 'account')}${byNotice ? ` · ${byNotice} by notice deadline` : ''}`} hint="Renewing in the next 120 days, or with a notice deadline inside them: the same accounts as My renewals below" onClick={() => openList(D.renewalsToWorkList(renewingSoon))} />
       </div>
 
-      <MyOpenItems />
+      {/* Round 76 (UX judge): on a phone the first task sat below the fold. */}
+      {!phone && <MyOpenItems />}
       <WorkQueue csmName={csm.name} />
+      {phone && <MyOpenItems />}
       {/* Round 30 (front-line judge): a renewal whose notice deadline falls in the window belongs here too. */}
       <MyRenewals accounts={renewingSoon} />
     </>
@@ -510,6 +509,7 @@ function MyOpenItems() {
 /** Round 30 (user): my renewals in the next 120 days, with the notice date, forecast and checkpoint status together. */
 function MyRenewals({ accounts }: { accounts: Account[] }) {
   const forecastLabel = useForecastLabel()
+  const [marks] = useLocalState<Record<string, { status: string }>>('work-queue', {})
   const xs = [...accounts].sort((a, b) => M.nextDeadline(a) - M.nextDeadline(b)) // round 66 (UX judge): by next deadline, as Renewal checkpoints
   return (
     <Card title="My renewals" sub={`${plural(xs.length, 'account')} renewing, or with a notice deadline, in the next 120 days (${fmtMoney(M.totalArr(xs))}), soonest deadline first.`}>
@@ -525,7 +525,7 @@ function MyRenewals({ accounts }: { accounts: Account[] }) {
           const done = a.checkpoints.filter((c) => c.status === 'Done' || c.status === 'Done late').length
           return (
             <>
-              {n !== null && n >= 0 ? <span className={n <= 21 ? 'warn-text' : undefined}>Notice deadline {fmtRelDays(n)}</span> : n !== null ? `Notice deadline passed ${fmtRelDays(n)}` : 'No notice clause'}
+              {marks[`rc:${a.id}`]?.status === 'done' ? 'Renewal confirmed' : n !== null && n >= 0 ? <span className={n <= 1 ? 'warn-text' : undefined}>Notice deadline {fmtRelDays(n)}</span> : n !== null ? `Notice deadline passed ${fmtRelDays(n)}` : 'No notice clause'}
               {' · call: '}{forecastLabel(a) ?? '—'}
               <div className="acct-sub">{plural(done, 'checkpoint')} done{missed ? <span className="warn-text"> · {missed} missed</span> : ''}</div>
             </>

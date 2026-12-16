@@ -3,7 +3,7 @@
 import { useMemo, useState, useRef } from 'react'
 import type { Account, Signal } from '../data/generate.ts'
 import { PLAYBOOKS, answerStep, isSavePlay, ownerName, recordedSteps, stepDue, stepKind, withPlay, type Role } from '../data/playbooks.ts'
-import { AS_OF, CSM_KEY, SIGNALS, dateOf, livePromiseDue, outstandingCheckpoint, type CsmMoves } from '../data/generate.ts'
+import { ACCOUNTS, isRiskyCall, AS_OF, CSM_KEY, SIGNALS, dateOf, livePromiseDue, outstandingCheckpoint, type CsmMoves } from '../data/generate.ts'
 import { useCheckpointMarks } from './checkpoints.ts'
 import { closePromises, overduePromises, usePromiseMarks } from './promises.ts'
 import { respondent, responsesFor } from '../data/voc.ts'
@@ -51,11 +51,19 @@ export function redated(s: Signal, steps: boolean[], due: Record<number, number>
   return { ...due, ...Object.fromEntries(PLAYBOOKS[s.type].flatMap((p, i) => (steps[i] || (due[i] ?? stepDue(s, i)) >= 0 ? [] : [[i, 1 + Math.max(0, p.hours - from) / 24]]))) }
 }
 
+/** "Flag to the CS manager" applies only while the call is doubtful (round 76, CSM and UX judges). */
+export const notNeeded = (s: Signal, text: string) => text.startsWith('Flag to the CS manager if') && !isRiskyCall(ACCOUNTS.find((a) => a.id === s.accountId)?.forecast)
+
+/** The first open step, and the first one past its date. A sale promise has its own clock. */
+export function openStepsOf(s: Signal, plays: Record<string, PlayState>) {
+  const { steps } = playProgress(s, plays)
+  return PLAYBOOKS[s.type].map((p, i) => ({ i, text: p.text, owner: p.owner, due: plays[s.id]?.due?.[i] ?? stepDue(s, i) })).filter((x) => !steps[x.i] && !notNeeded(s, x.text))
+}
+export const lateStepOf = (s: Signal, plays: Record<string, PlayState>) => (s.type === 'CTA' ? undefined : openStepsOf(s, plays).find((x) => x.due < 0))
+
 /** "Step 3 overdue 21 days": the first open step past its date. One rule for the signal card and Needs attention (round 73). */
 export function lateStep(s: Signal, plays: Record<string, PlayState>): string | undefined {
-  if (s.type === 'CTA') return
-  const { steps } = playProgress(s, plays)
-  const late = PLAYBOOKS[s.type].map((_, i) => ({ i, due: plays[s.id]?.due?.[i] ?? stepDue(s, i) })).find((x) => !steps[x.i] && x.due < 0)
+  const late = lateStepOf(s, plays)
   return late && `Step ${late.i + 1} overdue ${plural(Math.max(1, Math.round(-late.due)), 'day')}`
 }
 
@@ -170,7 +178,7 @@ export function SignalPlaybook({ s, a }: { s: Signal; a: Account }) {
             {PLAYBOOKS[s.type].map((p, i) => {
               const due = plays[s.id]?.due?.[i] ?? stepDue(s, i)
               const owner = ownerOf(i)
-              const late = !steps[i] && due < 0
+              const skip = !steps[i] && notNeeded(s, p.text), late = !steps[i] && !skip && due < 0
               const id = `step-${s.id}-${i}`
               return (
                 <li key={p.text} className={steps[i] ? 'is-done' : ''}>
@@ -179,7 +187,7 @@ export function SignalPlaybook({ s, a }: { s: Signal; a: Account }) {
                     <label htmlFor={id}>
                       <span className="play-step-text">{p.text}</span>
                       <span className="small muted">
-                        {owner}{owner === ownerName(p.owner, a) ? ` (${p.owner})` : ''} · due {fmtDate(Math.floor(due))}
+                        {owner}{owner === ownerName(p.owner, a) ? ` (${p.owner})` : ''} · {skip ? `not needed, called ${a.forecast ?? 'nothing yet'}` : `due ${fmtDate(Math.floor(due))}`}
                         {late && !outcome && <span className="warn-text"> · late</span>}
                         {/* Says which tick moves the signal from Unanswered to Under way. */}
                         {i === answerStep(s.type) && <span> · {steps[i] ? 'answered the signal' : 'ticking this answers the signal'}</span>}

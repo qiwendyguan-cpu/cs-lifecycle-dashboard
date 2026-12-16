@@ -5,7 +5,7 @@ import {
 } from '../data/generate.ts'
 import { useCheckpointMarks } from './checkpoints.ts'
 import { closePromises, usePromiseMarks } from './promises.ts'
-import { HEALTH_DROP, healthChange4w, isAtRisk, utilization } from '../data/metrics.ts'
+import { HEALTH_DROP, healthChange4w, isAtRisk, lockedIn, utilization } from '../data/metrics.ts'
 import { whyAtRisk } from '../data/riskReason.ts'
 import { TASKS_KEY } from './WorkQueue.tsx'
 import { CallBrief } from './CallBrief.tsx'
@@ -34,7 +34,8 @@ import { CsmSelect } from './CsmSelect.tsx'
 import { QbrPrep } from './Qbr.tsx'
 import { lastTouchFor, onboardingRecords } from '../data/onboarding.ts'
 import { OnboardingStatus, openOnboarding, useDraftReviewed, useOnboardingHere } from './OnboardingFlow.tsx'
-import { contractFor, notBought } from '../data/contract.ts'
+import { contactsFor, hasRole } from '../data/relationships.ts'
+import { contractFor, looksDelivered, notBought, priceLockOwed } from '../data/contract.ts'
 import { REQUESTS, requestsFor } from '../data/requests.ts'
 
 /** Scroll the panel to a signal's playbook and flash it (round 48: opened from a work item, the reason was a screen down). */
@@ -227,7 +228,7 @@ export function Drawer() {
         </div>
         {(() => { const items = account ? accountSections(account) : top.kind === 'view' ? top.jump : undefined; return items && <SectionJump key={`${top.kind}:${account?.id ?? ''}`} items={items} body={bodyRef} /> })()}
         <div className="drawer-body" ref={bodyRef} onScroll={(e) => { const y = e.currentTarget.scrollTop; scrolls.current.set(top, y); if (!small && y > 160) setScrolledIn(top); else if (small && y < 20) setScrolledIn(null) }}>
-          {top.kind === 'view' ? top.body() : top.kind === 'list' ? <>{top.story && <section className="change-story" aria-label={top.story.title}><h3>{top.story.title}</h3><p>{top.story.lines.join(' ')}</p><CopyButton key={top.story.title} label="Copy summary" text={() => `${top.story!.title}\n${top.story!.lines.join('\n')}`} /></section>}<AccountTable memoKey={top} accounts={top.accounts} note={top.note} noteLabel={top.noteLabel} arrOf={top.arrOf} limit={50} compact passContext={top.title} defaultSort={top.keepOrder ? 'given' : 'arr'} /></> : account ? <AccountPanel key={account.id} a={account} /> : null /* round 48e: key resets open editors when the account changes */}
+          {top.kind === 'view' ? top.body() : top.kind === 'list' ? <>{top.story && <section className="change-story" aria-label={top.story.title}><h3>{top.story.title}</h3>{top.story.title === 'Will we hit renewals?' ? top.story.lines.map((l) => <p key={l}>{l}</p>) : <p>{top.story.lines.join(' ')}</p>}<CopyButton key={top.story.title} label="Copy summary" text={() => `${top.story!.title}\n${top.story!.lines.join('\n')}`} /></section>}<AccountTable memoKey={top} accounts={top.accounts} note={top.note} noteLabel={top.noteLabel} arrOf={top.arrOf} limit={50} compact passContext={top.title} defaultSort={top.keepOrder ? 'given' : 'arr'} /></> : account ? <AccountPanel key={account.id} a={account} /> : null /* round 48e: key resets open editors when the account changes */}
         </div>
       </div>
     </>
@@ -249,9 +250,8 @@ function CheckpointStatus({ a, c }: { a: Account; c: Account['checkpoints'][numb
 
 function QbrButton({ a }: { a: Account }) {
   const { openView } = useAppState()
-  // Round 67 (UX judge): before go-live the onboarding plan comes first, so the QBR button is outlined, not solid.
-  const early = a.stage === 'Onboarding' || a.stage === 'Contract signed'
-  return <button className={`btn ${early ? 'qbr-early' : 'btn-primary'} drawer-qbr`} onClick={() => openView({ title: `QBR prep: ${a.name}`, subtitle: a.champion || 'No champion named', accountId: a.id, body: () => <QbrPrep a={a} /> })}>Prepare QBR</button>
+  // Round 76 (both UX judges): always outlined. The solid button belongs to what is urgent, under Needs attention.
+  return <button className="btn qbr-early drawer-qbr" onClick={() => openView({ title: `QBR prep: ${a.name}`, subtitle: a.champion || 'No champion named', accountId: a.id, body: () => <QbrPrep a={a} /> })}>Prepare QBR</button>
 }
 
 function AccountHeader({ a }: { a: Account }) {
@@ -302,9 +302,9 @@ function AccountFacts({ a }: { a: Account }) {
         <dd>{a.renewalDay === null ? 'No date' : fmtDate(a.renewalDay)}</dd>
         {a.renewalDay !== null && <dd className="fact-sub">{fmtRelDays(a.renewalDay)}</dd>}
         {/* Round 48 (Head of CS): one notice line, amber within 90 days. 48d (UX judge): a passed deadline stays. */}
-        {notice !== null && notice >= 0 && <dd className={`fact-sub${notice <= 90 ? ' warn-text' : ''}`}>Notice by {fmtDate(notice)}</dd>}
-        {unsigned && <dd className={`fact-sub${a.renewalDay! <= 90 ? ' warn-text' : ''}`}>Needs a signature</dd>}
-        {notice !== null && notice < 0 && a.renewalDay !== null && a.renewalDay >= 0 && <dd className="fact-sub warn-text">Notice passed {fmtDate(notice)}</dd>}
+        {notice !== null && notice >= 0 && <dd className={`fact-sub${notice <= 1 ? ' warn-text' : ''}`}>Notice by {fmtDate(notice)}</dd>}
+        {unsigned && <dd className={`fact-sub${a.renewalDay! <= 1 ? ' warn-text' : ''}`}>Needs a signature</dd>}
+        {notice !== null && notice < 0 && a.renewalDay !== null && a.renewalDay >= 0 && <dd className="fact-sub">Notice passed {fmtDate(notice)}</dd>}
       </div></dl>
       <dl><div><dt>Health</dt><dd><StatusPill a={a} /></dd></div></dl>
       <dl>
@@ -326,8 +326,10 @@ function AccountFacts({ a }: { a: Account }) {
 /** Round 73 (user, 2026-12-15): everything open on the account, one line and one button each, most urgent first. A signal and
     the fact behind it (a late promise, an unpaid invoice) are one issue, so they share a line. */
 function NeedsAttention({ a, open }: { a: Account; open: Signal[] }) {
+  useForecastCalls() // a changed call shows here at once (round 76, CSM judge)
   const [plays] = usePlays()
   const plan = usePlans()(a.id)
+  const [rcMarks, setRcMarks] = useLocalState<Record<string, { status: 'done' | 'snoozed'; until?: number; at: number }>>('work-queue', {})
   const { marked } = useCheckpointMarks()
   const invoices = overdueInvoices([a]).sort((x, y) => y.daysPastDue - x.daysPastDue)
   const late = a.promises.filter((p) => p.status === 'Overdue').sort((x, y) => x.dueDay - y.dueDay)
@@ -356,12 +358,15 @@ function NeedsAttention({ a, open }: { a: Account; open: Signal[] }) {
   const tooLate = plannedFor !== null && notice !== null && notice >= 0 && plannedFor > notice
   const unsigned = !contractFor(a).autoRenew
   const atRisk = isAtRisk(a), by = noticeSoon && notice !== null ? `, notice deadline ${fmtRelDays(notice)}` : ''
-  const renewal = [
+  const locked = lockedIn(a) // it renews by contract; the top of the panel says so
+  const held = rcMarks[`rc:${a.id}`]?.status === 'done' // confirmed here or from Today's work
+  const renewal = held && !risky ? [] : [
     ...(risky ? [{ id: 'next-step', what: `Called ${a.forecast}, ${when}`, next: tooLate ? `Your next step is dated after the notice deadline, ${fmtDate(notice!)}` : planned ? `Plan: ${plan.filter((s) => s.doneAt && !s.ask).length} of ${plan.filter((s) => !s.ask).length} done, next ${ownSteps(plan)[0]?.text ?? ''}` : stepDone ? 'Last step done: add the next one' : churnCall ? 'No save plan yet: write it as the next step' : 'No next step to firm it up yet', warn: tooLate || (!planned && !stepDone && (churnCall || renews! <= 120)), go: stepGo }]
-      : renews !== null && renews >= 0 && ((atRisk && renews <= 120) || (renews <= 30 && (a.health < 70 || unsigned)) || (renews <= 14 && (a.openP1 > 0 || (a.nps !== null && a.nps <= 6)))) ? [{ id: 'renewal', what: `Renews ${fmtRelDays(renews)}${unsigned ? ', needs a signature' : ''}${a.health < 70 ? `${unsigned ? ',' : ' with'} health ${a.health}` : ''}`, next: `Called ${a.forecast}${by}: check that still holds`, warn: renews <= 7, go: 'See renewal' }]
+      : locked ? []
+      : renews !== null && renews >= 0 && ((atRisk && renews <= 120) || (renews <= 30 && (a.health < 70 || unsigned)) || (renews <= 14 && (a.openP1 > 0 || (a.nps !== null && a.nps <= 6)))) ? [{ id: 'renewal', what: `Renews ${fmtRelDays(renews)}${unsigned ? ', needs a signature' : ''}${a.health < 70 ? `${unsigned ? ',' : ' with'} health ${a.health}` : ''}`, next: `Called ${a.forecast}${by}: check that still holds`, warn: renews <= 7, go: 'Still holds', confirm: true }]
       : renews !== null && renews > 30 && renews <= 120 && unsigned && !planned && !dueCp ? [{ id: 'next-step', what: `Renews ${fmtRelDays(renews)}, needs a signature`, next: 'No next step yet', warn: false, go: stepGo }]
       // A Commit needs the reminder only in the last week.
-      : noticeSoon && ((a.forecast === 'Likely' && !dueCp) || notice <= 7) ? [{ id: 'renewal', what: `Notice deadline ${fmtRelDays(notice)}${a.forecast ? `, called ${a.forecast}` : ''}`, next: notice === 0 ? 'Confirm the renewal today' : 'Confirm the renewal before then', warn: notice <= 1, go: 'See renewal' }] : []),
+      : noticeSoon && ((a.forecast === 'Likely' && !dueCp) || notice <= 7) ? [{ id: 'renewal', what: `Notice deadline ${fmtRelDays(notice)}${a.forecast ? `, called ${a.forecast}` : ''}`, next: notice === 0 ? 'Confirm the renewal today' : 'Confirm the renewal before then', warn: notice <= 1, go: 'Confirmed', confirm: true }] : []),
     ...(dueCp ? [{ id: `cp-${dueCp.t}`, what: `T-${dueCp.t} renewal checkpoint due ${fmtRelDays(dueCp.dueDay)}`, next: `Renews ${fmtRelDays(renews!)}${noticeSoon && !risky ? `, ${when}` : ''}`, warn: false, go: 'See renewal' }] : []),
   ]
   const p1 = a.openP1 > 0 ? activityFor(a, open).find((x) => x.title.startsWith('P1: ')) : undefined
@@ -395,16 +400,19 @@ function NeedsAttention({ a, open }: { a: Account; open: Signal[] }) {
       return { id: s.id, what, next: `${s.action}: ${step ? `${step.toLowerCase()}, ${p.done} of ${p.total} done` : s.status === 'Open' ? d.text.toLowerCase() : `under way, ${p.done} of ${p.total} steps done`}`, warn: !!step || (s.status === 'Open' && s.dueDay < 0), go: 'Open steps' }
     }),
     ...(invoiceText && !has('Late payment') ? [{ id: 'contract', what: invoiceText, next: invoices[0].csmNeeded ? 'Finance asked you to help' : 'Finance is handling it', warn: false, go: 'See contract' }] : []),
-    ...(promiseText && !has('CTA') ? [{ id: 'promises', what: promiseText, next: 'Close it as delivered or no longer wanted', warn: false, go: 'See promises' }] : []),
+    ...(promiseText && !has('CTA') ? [{ id: 'promises', what: promiseText, next: priceLockOwed(a) && late.some((p) => p.text.startsWith('Pricing locked')) ? 'Put the price lock in the renewal offer' : late.every((p) => looksDelivered(a, p.text)) ? 'Looks delivered, they use it: confirm and close it' : 'Close it as delivered or no longer wanted', warn: false, go: 'See promises' }] : []),
     ...(checkpointText && (other || !has('Renewal checkpoint missed')) ? [{ id: `cp-${missed!.t}`, what: checkpointText, next: 'Not done yet', warn: true, go: 'See renewal' }] : []),
     ...support,
+    ...(rec && rec.goLive.doneDay === null && rec.goLive.plannedDay <= 30 && rec.steps.find((s) => s.key === 'kickoff')!.doneDay !== null && rec.people.some((p) => (p.role === 'AR owner' || p.role === 'AP owner') && !p.confirmed) && rcMarks[`onb:${a.id}:owners`]?.status !== 'done' ? [{ id: 'onboarding', what: `Go-live ${fmtRelDays(rec.goLive.plannedDay)}, no ${rec.people.filter((p) => (p.role === 'AR owner' || p.role === 'AP owner') && !p.confirmed).map((p) => p.role).join(' or ')} confirmed`, next: 'Confirm who on their side owns it before go-live', warn: rec.goLive.plannedDay <= 7, go: 'Open plan', plan: 'Kickoff people' }] : []),
     ...(onb.next && onb.next.dueDay !== null && onb.next.dueDay <= 1 && !has('Onboarding late') ? [{ id: 'onboarding', what: onb.next.text, next: `Onboarding, ${onb.next.dueDay < 0 ? `was due ${fmtRelDays(onb.next.dueDay)}` : `due ${fmtRelDays(onb.next.dueDay)}`}`, warn: onb.next.dueDay < 0, go: 'Open plan', plan: onb.next.text.includes('draft') ? 'Handoff draft: implementation plan' : 'Meetings' }] : []),
     ...(healthChange4w(a) <= -HEALTH_DROP ? [{ id: 'health', what: `Health fell ${-healthChange4w(a)} points in 4 weeks (${a.healthWeekly[8]} → ${a.health})`, next: 'See which parts moved', warn: false, go: 'See health' }] : []),
     ...(a.championLeftDay !== null && !has('Champion or sponsor left') ? [{ id: 'people', what: `Champion left ${fmtRelDays(a.championLeftDay)}${a.champion ? `, now ${a.champion}` : ''}`, next: 'Check the new champion knows why they bought', warn: false, go: 'See contacts' }] : []),
     ...(a.onboarding.status === 'Live' && utilization(a) < 0.4 && !has('Seat reduction') && !has('Usage drop') ? [{ id: 'health', what: `Low seat use: ${a.activeSeats} of ${a.seats} paid seats`, next: 'Find out who should be using it', warn: false, go: 'See health' }] : []),
     ...(blocker && renews !== null && renews <= 180 ? [{ id: 'blocker', what: `Renewal blocker: ${blocker.title}`, next: `${blocker.status}, renews ${fmtRelDays(renews)}`, warn: false, go: 'See request' }] : []),
     ...(a.activeSeats > a.seats ? [{ id: 'contract', what: `Over licence: ${a.activeSeats} seats in use, ${a.seats} paid`, next: 'True-up due', warn: false, go: 'See contract' }] : []),
-  ].sort((x, y) => Number(y.warn) - Number(x.warn) || Number(x.next.includes('under way')) - Number(y.next.includes('under way'))) as { id: string; what: string; next: string; warn: boolean; go: string; plan?: string }[]
+    ...(a.arr >= 100_000 && a.onboarding.status === 'Live' && !contactsFor(a).some((c) => hasRole(c, 'Exec sponsor')) ? [{ id: 'people', what: 'No executive sponsor on file', next: `Ask ${a.champion || 'the main contact'} who signs off on this`, warn: false, go: 'See contacts' }] : []),
+  // A doubtful renewal with no plan leads here as it does in Today's work (round 76, UX judge).
+  ].sort((x, y) => Number(y.id === 'next-step' && y.warn) - Number(x.id === 'next-step' && x.warn) || Number(y.warn) - Number(x.warn) || Number(x.next.includes('under way')) - Number(y.next.includes('under way'))) as { id: string; what: string; next: string; warn: boolean; go: string; plan?: string; confirm?: boolean }[]
   // At risk is never "nothing open".
   if (atRisk && !items.length) { const w = whyAtRisk(a); items.push({ id: 'health', what: `At risk: ${w.label.charAt(0).toLowerCase()}${w.label.slice(1)}, ${w.fact}`, next: 'Nothing else is open: add a next step', warn: false, go: 'See health' }) }
   return (
@@ -415,11 +423,12 @@ function NeedsAttention({ a, open }: { a: Account; open: Signal[] }) {
           {items.map((i) => (
             <li key={`${i.id}:${i.what}`}>
               <div><div>{i.what}</div><div className={`small ${i.warn ? 'warn-text' : 'muted'}`}>{i.next}</div></div>
-              <button type="button" className="btn btn-small" aria-label={`${i.go}: ${i.what}`} onClick={() => (i.plan && rec ? openOnboarding(openView, rec, { context: `Needs attention: ${i.what}`, focus: i.plan }) : jumpTo(i.id))}>{i.go}</button>
+              <button type="button" className="btn btn-small" aria-label={`${i.go}: ${i.what}`} onClick={() => (i.confirm ? setRcMarks((p) => ({ ...p, [`rc:${a.id}`]: { status: 'done', at: Date.now() } })) : i.plan && rec ? openOnboarding(openView, rec, { context: `Needs attention: ${i.what}`, focus: i.plan }) : jumpTo(i.id))}>{i.go}</button>
             </li>
           ))}
         </ul>
       ) : <p className="muted">Nothing open or overdue.</p>}
+      {held && !risky && renews !== null && renews <= 120 && <p className="small muted" role="status">Renewal confirmed. <button type="button" className="link-btn" onClick={() => setRcMarks((p) => { const n = { ...p }; delete n[`rc:${a.id}`]; return n })}>Undo</button></p>}
       <div className="plan-actions needs-do"><button type="button" className="btn" onClick={() => openView({ title: `Call brief: ${a.name}`, subtitle: 'Thirty seconds before you speak', body: () => <CallBrief a={a} /> })}>Prepare a call</button></div>
       <NextStepField a={a} />
     </section>

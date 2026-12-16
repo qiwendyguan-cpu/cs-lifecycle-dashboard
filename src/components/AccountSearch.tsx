@@ -6,7 +6,8 @@ import { useAppState } from '../state.tsx'
 import { fmtMoney } from '../format.ts'
 
 export function AccountSearch() {
-  const { openAccount } = useAppState()
+  const { openAccount, filters } = useAppState()
+  const mine = filters.persona === 'csm' ? filters.csm : null // a CSM's own accounts come first (round 76)
   const [q, setQ] = useState('')
   const [open, setOpen] = useState(false)
   const [active, setActive] = useState(0)
@@ -16,9 +17,9 @@ export function AccountSearch() {
     const n = q.trim().toLowerCase()
     if (!n) return []
     return ACCOUNTS.filter((a) => a.name.toLowerCase().includes(n))
-      .sort((a, b) => Number(!a.name.toLowerCase().startsWith(n)) - Number(!b.name.toLowerCase().startsWith(n)) || b.arr - a.arr)
+      .sort((a, b) => (mine ? Number(a.csm !== mine) - Number(b.csm !== mine) : 0) || Number(!a.name.toLowerCase().startsWith(n)) - Number(!b.name.toLowerCase().startsWith(n)) || b.arr - a.arr)
       .slice(0, 8)
-  }, [q])
+  }, [q, mine])
 
   const pick = (id: string) => {
     setQ('')

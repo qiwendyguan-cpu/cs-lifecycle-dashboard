@@ -74,7 +74,7 @@ export function HealthView({ manager = false }: { manager?: boolean }) {
           <button
             type="button"
             className="link-btn"
-            onClick={() => openList({ title: 'Scored on partial data', subtitle: 'One data source was missing; the score uses the remaining parts, reweighted', accounts: partial })}
+            onClick={() => openList({ title: 'Scored on partial data', subtitle: 'Some product-usage data is missing this week, so the usage parts of the score may be low', accounts: partial })}
           >
             see which
           </button>

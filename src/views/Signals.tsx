@@ -166,13 +166,11 @@ function Feed({ manager = false }: { manager?: boolean }) {
                     <tr
                       key={s.id}
                       className="clickable"
-                      tabIndex={0}
                       onClick={() => openAccount(a.id)}
-                      onKeyDown={(e) => (e.key === 'Enter' || e.key === ' ') && (e.preventDefault(), openAccount(a.id))}
                     >
-                      <td><Pill title={SIGNAL_TRIGGER[s.type]}>{s.type}</Pill></td>
+                      <td><span className="cat cat-risk" title={SIGNAL_TRIGGER[s.type]}>{s.type}</span></td>
                       <td>
-                        <div className="acct-name">{a.name}</div>
+                        <button type="button" className="row-link acct-name">{a.name}</button>
                         <div className="acct-sub">{fmtMoney(a.arr)} · {a.segment}</div>
                         {s.type === 'Detractor' && npsSnippet(a) && <div className="acct-sub">{npsSnippet(a)}</div>}
                       </td>

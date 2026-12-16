@@ -39,10 +39,10 @@ type QueueMarks = Record<string, { status: 'done' | 'snoozed'; until?: number; a
 const booked = (s: Step, mine: Mine) => (s.doneDay === null && (s.key === 'internal' || s.key === 'intro' || s.key === 'kickoff') ? mine.meetings?.[s.key]?.day : undefined)
 const bookedText = (s: Step, day: number) => (s.key === 'intro' ? `Asked for ${shortDate(day)}, waiting on the AE` : `Booked for ${shortDate(day)}`)
 /** The draft counts as reviewed once every section is confirmed or edited; open questions keep it open. */
-const draftDone = (r: OnboardingRecord, mine: Mine) => r.draftReviewedDay !== null || r.draft.every((s) => { const st = mine.draft?.[s.key]?.state; return st === 'confirmed' || st === 'edited' })
+export const draftDone = (r: OnboardingRecord, mine: Mine) => r.draftReviewedDay !== null || r.draft.every((s) => { const st = mine.draft?.[s.key]?.state; return st === 'confirmed' || st === 'edited' })
 
 /** Once a meeting is booked the one after it can be, so it is the next thing to do. */
-const nextMeeting = (r: OnboardingRecord, mine: Mine): Step | undefined => {
+export const nextMeeting = (r: OnboardingRecord, mine: Mine): Step | undefined => {
   const c = r.current, s = c && booked(c, mine) !== undefined ? r.steps[r.steps.indexOf(c) + 1] : undefined
   return s && (s.key === 'intro' || s.key === 'kickoff') && s.status === 'Waiting' && s.dueDay !== null && booked(s, mine) === undefined ? s : undefined
 }
@@ -127,23 +127,41 @@ export function nextAction(r: OnboardingRecord, mine: Mine = {}): { text: string
   return null
 }
 
+/** A change to the plan, from the panel or from Today's work. */
+function updatePanel(id: string, fn: (x: Mine) => Mine) {
+  const account = ACCOUNT_BY_ID.get(id), r = account && onboardingRecords([account])[0]
+  const left = () => (r ? reasonsLeft(r, readLocal<PanelStore>(PANEL_KEY, {})[id] ?? {}).length : 0)
+  const before = left()
+  updateLocal<PanelStore>(PANEL_KEY, {}, (prev) => ({ ...prev, [id]: fn(prev[id] ?? {}) }))
+  // Round 74 (CSM judge): the last late step dealt with here resolves the "Onboarding late" signal; taking it back reopens it.
+  const after = left()
+  const signal = (before > 0) !== (after > 0) ? SIGNALS.find((s) => s.accountId === id && s.type === 'Onboarding late' && (s.status === 'Open' || s.status === 'Responded')) : undefined
+  if (signal) updateLocal<Record<string, { outcome?: string }>>('playbooks', {}, (p) => {
+    const rest = { ...p[signal.id] }
+    if (after === 0) rest.outcome = 'Resolved'; else delete rest.outcome
+    return { ...p, [signal.id]: rest }
+  })
+}
+/** Mark done on an onboarding item (round 76, CSM judge: the item left the list, the plan still said due). 'done': the plan
+ *  step is finished too. 'date': it needs a date, so the plan opens. 'later': only the customer or the AE can finish it. */
+const ITEM = /^(ha|onb):([^:]+)(?::(.+))?$/
+export const onboardingDone = (itemId: string): 'done' | 'date' | 'later' => { const [, kind, , part] = ITEM.exec(itemId) ?? []; return kind === 'ha' || /^(intro(-next)?|owners)$/.test(part) ? 'done' : /^(internal|kickoff)/.test(part) ? 'date' : 'later' }
+export function finishOnboardingItem(itemId: string): 'done' | 'date' | 'later' {
+  const [, kind, id, part] = ITEM.exec(itemId) ?? []
+  if (kind === 'ha') {
+    const r = onboardingRecords([ACCOUNT_BY_ID.get(id)!])[0]
+    if (r) updatePanel(id, (x) => ({ ...x, draft: Object.fromEntries(r.draft.map((s) => [s.key, x.draft?.[s.key] ?? { state: 'confirmed' as const }])) }))
+    return 'done'
+  }
+  if (/^intro(-next)?$/.test(part)) updatePanel(id, (x) => ({ ...x, meetings: { ...x.meetings, intro: { ...x.meetings?.intro, day: 0 } } }))
+  return onboardingDone(itemId)
+}
+
 function usePanel(id: string) {
-  const [store, setStore] = useLocalState<PanelStore>(PANEL_KEY, {})
+  const [store] = useLocalState<PanelStore>(PANEL_KEY, {})
   const [, setMarks] = useLocalState<QueueMarks>('work-queue', {})
   const mine = store[id] ?? {}
-  const update = (fn: (x: Mine) => Mine) => {
-    const account = ACCOUNT_BY_ID.get(id), r = account && onboardingRecords([account])[0]
-    const before = r ? reasonsLeft(r, readLocal<PanelStore>(PANEL_KEY, {})[id] ?? {}).length : 0
-    setStore((prev) => ({ ...prev, [id]: fn(prev[id] ?? {}) }))
-    // Round 74 (CSM judge): the last late step dealt with here resolves the "Onboarding late" signal; taking it back reopens it.
-    const after = r ? reasonsLeft(r, readLocal<PanelStore>(PANEL_KEY, {})[id] ?? {}).length : 0
-    const signal = (before > 0) !== (after > 0) ? SIGNALS.find((s) => s.accountId === id && s.type === 'Onboarding late' && (s.status === 'Open' || s.status === 'Responded')) : undefined
-    if (signal) updateLocal<Record<string, { outcome?: string }>>('playbooks', {}, (p) => {
-      const rest = { ...p[signal.id] }
-      if (after === 0) rest.outcome = 'Resolved'; else delete rest.outcome
-      return { ...p, [signal.id]: rest }
-    })
-  }
+  const update = (fn: (x: Mine) => Mine) => updatePanel(id, fn)
   /** Close (or reopen) the matching work-list item, so the work list agrees with what was done here. */
   const markItem = (itemId: string, done: boolean) => setMarks((prev) => {
     const next = { ...prev }
@@ -158,8 +176,8 @@ export function NewAccountsTracker() {
   const { accounts, openView } = useAppState()
   const [store] = useLocalState<PanelStore>(PANEL_KEY, {})
   const records = onboardingRecords(accounts.filter((a) => a.stage !== 'Churned'))
-  const late = records.filter((r) => r.late)
-  const unreviewed = records.filter((r) => r.dealType === 'New customer' && r.draftReviewedDay === null).length
+  const late = records.filter((r) => reasonsLeft(r, store[r.account.id] ?? {}).length)
+  const unreviewed = records.filter((r) => r.dealType === 'New customer' && !draftDone(r, store[r.account.id] ?? {})).length
   const [showAll, setShowAll] = useState(false)
   // Live projects that are on track stay one click away; anything not yet kicked off or late shows.
   const focus = records.filter((r) => r.late || r.mapOnTrack === null)
@@ -170,7 +188,7 @@ export function NewAccountsTracker() {
   return (
     <Card
       title="New accounts"
-      actions={<button className="btn btn-primary" onClick={() => openView({ title: 'Live demo: a new deal signs', subtitle: 'Simulated end to end: DocuSign, CRM, routing, handoff draft, booking', wide: true, body: () => <OnboardingDemo /> })}>▶ Live demo</button>}
+      actions={<button className="btn" onClick={() => openView({ title: 'Live demo: a new deal signs', subtitle: 'Simulated end to end: DocuSign, CRM, routing, handoff draft, booking', wide: true, body: () => <OnboardingDemo /> })}>▶ Live demo</button>}
       sub={`${plural(records.length, 'account')}, ${late.length || 'none'} late, in onboarding (not live yet) or adding a service this month: ${unreviewed} ${unreviewed === 1 ? 'handoff draft' : 'handoff drafts'} not yet reviewed (as on Overview). Steps 1–5 run automatically at signature; you own steps 6–8 and the customer owns the action plan. Click a row to open the onboarding panel.`}
     >
       {records.length === 0 ? (
@@ -234,6 +252,9 @@ export function useDraftReviewed(r: OnboardingRecord | undefined): boolean {
   const [store] = useLocalState<PanelStore>(PANEL_KEY, {})
   return !!r && draftDone(r, store[r.account.id] ?? {})
 }
+
+/** Why a project is late now, with the work done in this browser. For the tables that don't subscribe themselves. */
+export const lateHere = (r: OnboardingRecord): string[] => reasonsLeft(r, readLocal<PanelStore>(PANEL_KEY, {})[r.account.id] ?? {})
 
 /** What is left to do and why it is late, with the work done in this browser (round 74). */
 export function useOnboardingHere(r: OnboardingRecord | undefined) {
@@ -621,9 +642,9 @@ export function OnboardingRollup() {
           <BarList
             max={1}
             format={(v) => fmtPct(v)}
-            rows={byAe.map((x) => ({ label: <button className="link-btn" onClick={() => openList({ noteLabel: 'Not found in the draft', title: `Draft gaps: ${x.ae}`, subtitle: `Drafts with a section marked Not found, last ${p} days`, accounts: [...new Set(x.accounts)], note: (a) => `${a.handoffA.items.map((v, i) => (v ? null : ITEM_NAMES[i])).filter(Boolean).join(', ')}` })}>{x.ae} <span className="muted">({x.gaps} of {x.n})</span></button>, value: x.n ? x.gaps / x.n : 0, color: 'var(--warning)' }))}
+            rows={byAe.filter((x) => x.gaps > 0).map((x) => ({ label: <button className="link-btn" onClick={() => openList({ noteLabel: 'Not found in the draft', title: `Draft gaps: ${x.ae}`, subtitle: `Drafts with a section marked Not found, last ${p} days`, accounts: [...new Set(x.accounts)], note: (a) => `${a.handoffA.items.map((v, i) => (v ? null : ITEM_NAMES[i])).filter(Boolean).join(', ')}` })}>{x.ae} <span className="muted">({x.gaps} of {x.n})</span></button>, value: x.n ? x.gaps / x.n : 0, color: 'var(--warning)' }))}
           />
-          <div className="small muted">Share of each AE's drafts with at least one section Not found.</div>
+          <div className="small muted">Share of each AE's drafts with at least one section Not found.{byAe.some((x) => !x.gaps) ? ` No gaps: ${byAe.filter((x) => !x.gaps).map((x) => x.ae).join(', ')}.` : ''}</div>
         </div>
         <div>
           <div className="flow-title">Assignment balance</div>

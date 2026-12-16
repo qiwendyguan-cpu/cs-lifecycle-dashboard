@@ -85,7 +85,7 @@ export function AdoptionDefinition({ model }: { model: Model }) {
           const xs = by(l)
           return (
             <button key={l} type="button" className="chip" onClick={() => openList({ noteLabel: 'Usage', title: l, subtitle: 'Live accounts, by the definition above', accounts: xs, note })}>
-              <Pill tone={l === 'Adopted' ? 'good' : l === 'Partly adopted' ? 'neutral' : 'warning'} dot={false}>{l}</Pill> {xs.length} ({fmtPct(M.ratio(xs.length, live.length))}) · {fmtMoney(M.totalArr(xs))}
+              <span className={`level-dot adopt-${LEVELS.indexOf(l)}`} aria-hidden="true" /><Pill tone={l === 'Adopted' ? 'good' : l === 'Partly adopted' ? 'neutral' : 'warning'} dot={false}>{l}</Pill> {xs.length} ({fmtPct(M.ratio(xs.length, live.length))}) · {fmtMoney(M.totalArr(xs))}
             </button>
           )
         })}

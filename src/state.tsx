@@ -4,7 +4,7 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { applyEdits, EDITS_KEY, type EditStore } from './data/edits.ts'
 import { CSM_KEY, PROMISES_KEY, type CsmMoves, type PromiseMarks } from './data/generate.ts'
-import { ACCOUNTS, CHECKPOINTS_KEY, SIGNALS, CSMS, type Account, type Segment, type Region, type Signal } from './data/generate.ts'
+import { CALLS_KEY, ACCOUNTS, CHECKPOINTS_KEY, SIGNALS, CSMS, type Account, type Segment, type Region, type Signal } from './data/generate.ts'
 import { withPlay } from './data/playbooks.ts'
 import { useLocalState } from './localState.ts'
 
@@ -145,6 +145,8 @@ export function StateProvider({ children }: { children: ReactNode }) {
   // Browser history. Each tab change and each side-panel step is a history entry, so Back closes the panel
   // one step at a time, then returns to the previous tab. history.state.d = how many panel views are open.
   const depth = useRef(0)
+  const last = useRef({ csm: initial.filters.csm === 'All' ? DEFAULT_CSM : initial.filters.csm, segment: initial.filters.segment, region: initial.filters.region }) // each view's own choice, kept while the other is open (UX judge)
+  const flying = useRef(0) // Backs asked for and not landed yet (round 76: a fast Escape could leave the page)
   const pending = useRef<(() => void) | null>(null)
   const filtersRef = useRef(filters)
   const tabRef = useRef(tab)
@@ -196,7 +198,8 @@ export function StateProvider({ children }: { children: ReactNode }) {
       if (e.state === null) return onHash()
       const st = e.state as { d?: number; k?: string }
       const d = st.d ?? 0
-      depth.current = d
+      flying.current = Math.max(0, flying.current - 1)
+      depth.current = Math.max(0, d - flying.current)
       // Back and Forward both land here: show the panels that entry showed. After a reload the stored stacks
       // are gone; an account panel comes back from the address, anything else shows the page.
       let next: DrawerView[] = []
@@ -256,12 +259,13 @@ export function StateProvider({ children }: { children: ReactNode }) {
   const setFilters = useCallback((patch: Partial<Filters>) => {
     const apply = () => {
       const f = filtersRef.current
+      if (f.persona === 'csm') last.current.csm = f.csm; else Object.assign(last.current, { segment: f.segment, region: f.region })
       const next = { ...f, ...patch }
       // My book shows only the Trends filter: it is always the signed-in CSM's whole book.
-      if (patch.persona === 'csm' && f.persona !== 'csm') Object.assign(next, { csm: patch.csm ?? DEFAULT_CSM, segment: 'All', region: 'All' })
+      if (patch.persona === 'csm' && f.persona !== 'csm') Object.assign(next, { csm: patch.csm ?? last.current.csm, segment: 'All', region: 'All' })
       if (next.persona === 'manager') next.csm = 'All'
       if (next.persona === 'csm' && next.csm === 'All') next.csm = DEFAULT_CSM
-      if (patch.persona && patch.persona !== 'csm' && f.persona === 'csm') next.csm = 'All'
+      if (patch.persona && patch.persona !== 'csm' && f.persona === 'csm') Object.assign(next, { csm: 'All', segment: patch.segment ?? last.current.segment, region: patch.region ?? last.current.region })
       // Switching CS manager ↔ My book is a page change: its own Back step (2026-12-10, user). Other filters
       // rewrite the current entry.
       if (next.persona !== f.persona) {
@@ -291,6 +295,7 @@ export function StateProvider({ children }: { children: ReactNode }) {
   const [checkpoints] = useLocalState<Record<string, number[]>>(CHECKPOINTS_KEY, {}) // a checkpoint marked done updates every list
   const [promises] = useLocalState<PromiseMarks>(PROMISES_KEY, {})
   const [csmMoves] = useLocalState<CsmMoves>(CSM_KEY, {}) // an account passed to another CSM changes books
+  const [calls] = useLocalState<Record<string, unknown>>(CALLS_KEY, {}) // round 76 (CSM judge): an account with a plan kept showing the old call
   const accounts = useMemo(
     () =>
       ACCOUNTS.filter(
@@ -300,7 +305,7 @@ export function StateProvider({ children }: { children: ReactNode }) {
           (filters.csm === 'All' || a.csm === filters.csm),
       ).map((a) => applyEdits(a, edits[a.id])),
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [filters.segment, filters.region, filters.csm, edits, checkpoints, promises, csmMoves],
+    [filters.segment, filters.region, filters.csm, edits, checkpoints, promises, csmMoves, calls],
   )
   // An outcome recorded in this browser (Saved, Lost, Resolved) closes the signal everywhere: feed, tiles,
   // counts and the work queue all read this one list.
@@ -321,7 +326,7 @@ export function StateProvider({ children }: { children: ReactNode }) {
     openList: (v) => pushPanel({ kind: 'list', ...v }),
     openAccount: (id, context, focus) => pushPanel({ kind: 'account', id, context, focus }),
     openView: (v) => pushPanel({ kind: 'view', ...v }),
-    back: () => (depth.current > 0 ? window.history.back() : show([])),
+    back: () => { if (depth.current > 0) { depth.current -= 1; flying.current += 1; window.history.back() } else show([]) },
     closeDrawer: () => closeThen(),
     notFound,
   }

@@ -76,7 +76,7 @@ export function NextStepField({ a }: { a: Account }) {
     change('Step added', () => addSteps(a.id, [newStep({ text: draft.text.trim(), owner: draft.owner, due: draft.due < 0 ? null : draft.due, agreed: manager && follow })]))
     reset()
   }
-  const suggest = () => change('Plan added: change anything that does not fit', () => addSteps(a.id, suggestPlan(a).map((s) => newStep({ ...s, agreed: manager }))))
+  const suggest = () => change('Plan added: change anything that does not fit', () => { addSteps(a.id, suggestPlan(a).map((s) => newStep({ ...s, agreed: manager }))); window.setTimeout(() => document.querySelector<HTMLElement>('.drawer .plan li input')?.focus(), 60) })
   const line = (s: PlanStep) => {
     const d = dueIn(s)
     if (finishing?.id === s.id) return (
@@ -107,7 +107,7 @@ export function NextStepField({ a }: { a: Account }) {
         <div className="plan-offer">
           <h4>Suggested plan</h4>
           <ul className="small">{suggestPlan(a).map((s) => <li key={s.text}>{s.text} <span className="muted">({s.owner}, {dueWords(s.due)})</span></li>)}</ul>
-          <div className="plan-actions"><button type="button" className="btn btn-small" onClick={suggest}>Use this plan</button><button ref={addBtn} type="button" className="link-btn add-step" onClick={() => { setUndo(null); setAddingState(true) }}>Write my own</button></div>
+          <div className="plan-actions"><button type="button" className="btn btn-primary" onClick={suggest}>Use this plan</button><button ref={addBtn} type="button" className="link-btn add-step" onClick={() => { setUndo(null); setAddingState(true) }}>Write my own</button></div>
         </div>
       ) : adding ? (
         <form className="edit-form" onSubmit={save} onKeyDown={(e) => { if (e.key === 'Escape') { e.stopPropagation(); reset() } }}>

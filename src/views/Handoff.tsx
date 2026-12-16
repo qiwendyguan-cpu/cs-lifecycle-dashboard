@@ -7,9 +7,10 @@ import { fmtLate, fmtMoney, fmtPct, fmtRelDays, plural } from '../format.ts'
 import { useState } from 'react'
 import { Card, Delta, MiniBar, Pill, Tile, type Tone } from '../components/ui.tsx'
 import { AccountTable } from '../components/AccountTable.tsx'
-import { handoffStory, onTimeStory, slowStep, reviewStory, ttvMostlyPlan, ttvStory } from '../data/changeStory.ts'
+import { handoffStory, onTimeStory, slowStep, reviewStory, ttvWhy, ttvStory } from '../data/changeStory.ts'
 import { onboardingRecords } from '../data/onboarding.ts'
-import { NewAccountsTracker, OnboardingProcess, OnboardingRollup, nextAction } from '../components/OnboardingFlow.tsx'
+import { useLocalVersion } from '../localState.ts'
+import { NewAccountsTracker, OnboardingProcess, OnboardingRollup, lateHere, nextAction } from '../components/OnboardingFlow.tsx'
 
 const missing = (h: Handoff) => HANDOFF_A_ITEMS.filter((_, i) => !h.items[i])
 
@@ -66,7 +67,7 @@ export function HandoffView() {
         {show(ttv.n) && <Tile
           label="Time to value"
           value={ttv.n ? `${Math.round(ttv.days)} days` : '—'}
-          foot={ttvPrev.n && ttv.n ? <Delta value={ttv.days - ttvPrev.days} unit="days" goodWhen="down" neutral={ttvMostlyPlan(accounts, p)} suffix={`vs prior ${p} days`} /> : 'Signature → go-live, median'}
+          foot={ttvPrev.n && ttv.n ? <Delta value={ttv.days - ttvPrev.days} unit="days" goodWhen="down" neutral={!!ttvWhy(accounts, p)} suffix={`vs prior ${p} days${ttvWhy(accounts, p) ? `: ${ttvWhy(accounts, p)}` : ''}`} /> : 'Signature → go-live, median'}
           onClick={() => openList({ story: ttvPrev.n && ttv.n ? { title: `What moved time to value, last ${p} days`, lines: ttvStory(accounts, p) } : undefined, noteLabel: 'Signature to go-live', title: 'Time to value', subtitle: `Went live in the last ${p} days, slowest first`, keepOrder: true, accounts: [...goLives].sort((a, b) => b.onboarding.goLiveDay! - a.onboarding.goLiveDay!), note: (a) => { const l = a.onboarding.goLiveDay! - a.onboarding.plannedGoLiveDay; return `${a.onboarding.goLiveDay} days · ${l > 0 ? `${l} late` : 'on plan'}` } })}
         />}
         {show(goLives.length) && <Tile
@@ -78,7 +79,7 @@ export function HandoffView() {
         {show(accepted.length) && <Tile
           label="Draft review time"
           value={Number.isFinite(acceptA) ? `${acceptA.toFixed(1)} days` : '—'}
-          foot={Number.isFinite(acceptA) && Number.isFinite(acceptAPrev) ? <Delta value={acceptA - acceptAPrev} unit="days" goodWhen="down" suffix={`vs ${acceptAPrev.toFixed(1)} in the prior ${p} days`} /> : 'Draft ready → CSM reviews it, median'}
+          foot={Number.isFinite(acceptA) && acceptAPrev === 0 ? `Median; same day in the prior ${p} days` : Number.isFinite(acceptA) && Number.isFinite(acceptAPrev) ? <Delta value={acceptA - acceptAPrev} unit="days" goodWhen="down" suffix={`vs ${acceptAPrev.toFixed(1)} in the prior ${p} days`} /> : 'Draft ready → CSM reviews it, median'}
           onClick={() => openList({ story: Number.isFinite(acceptA) && Number.isFinite(acceptAPrev) ? { title: `What moved draft review time, last ${p} days`, lines: reviewStory(accounts, p) } : undefined, noteLabel: 'Review time', title: 'Slowest draft reviews', subtitle: `Drafts sent in the last ${p} days, slowest first`, keepOrder: true, accounts: [...new Set(accepted.sort((x, y) => y.days - x.days).map((x) => x.account))], note: (a) => accepted.filter((x) => x.account === a).map((x) => x.days === 0 ? 'Same day' : plural(x.days, 'day')).join(' · ') })}
         />}
       </div>}
@@ -87,8 +88,8 @@ export function HandoffView() {
           charts (completeness trend, items, sender, outcome) were cut; the process explainer is last. */}
       {/* 2026-12-10: the four-stage handoff checklist became the nine-step flow. The manager sees it as numbers
           plus the projects table; My book works it in the tracker, whose action plans carry the projects. */}
-      {!mine && <OnboardingRollup />}
       {!mine && <OnboardingProjects />}
+      {!mine && <OnboardingRollup />}
       {!promisesFirst && <PromisesCard />}
       <OnboardingProcess />
     </div>
@@ -105,17 +106,21 @@ function OnboardingProjects() {
   const { accounts, openAccount } = useAppState()
   const order: Record<PlanStatus, number> = { Late: 0, 'Not kicked off': 1, 'On track': 2 }
   const inFlight = accounts.filter((a) => a.stage === 'Onboarding' || a.stage === 'Contract signed')
-  const recs = new Map(onboardingRecords(inFlight).map((r) => [r.account.id, r]))
+  useLocalVersion()
+  const recs = new Map(onboardingRecords(inFlight).map((r) => { const why = lateHere(r); return [r.account.id, { ...r, lateReasons: why, late: why.length > 0 }] }))
+  // Close to go-live with nobody named to own receivables or payables: say it beside the status (CS Ops judge).
+  const gap = (r: ReturnType<typeof onboardingRecords>[number] | undefined) => { const xs = r && r.goLive.doneDay === null && r.goLive.plannedDay <= 14 ? r.people.filter((p) => (p.role === 'AR owner' || p.role === 'AP owner') && !p.confirmed).map((p) => p.role.slice(0, 2)) : []; return xs.length ? `Go-live ${fmtRelDays(r!.goLive.plannedDay)}, no ${xs.join(' or ')} owner confirmed` : '' }
   const statusOf = (a: Account) => planStatus(recs.get(a.id))
   const live = [...inFlight].sort((a, b) => order[statusOf(a)] - order[statusOf(b)] || b.arr - a.arr)
   // Problems first: on-track projects stay one click away.
   const [showAll, setShowAll] = useState(false)
-  const problems = live.filter((a) => statusOf(a) === 'Late')
+  const problems = live.filter((a) => statusOf(a) === 'Late' || gap(recs.get(a.id)))
+  const lates = live.filter((a) => statusOf(a) === 'Late')
   const rows = showAll ? live : problems
   return (
     <Card
       title="Onboarding projects in flight"
-      sub={`${problems.length} of ${plural(live.length, 'new-customer project')} late: ${problems.filter((a) => a.stage === 'Onboarding').length} in onboarding, ${problems.filter((a) => a.stage === 'Contract signed').length} before kickoff${showAll ? '' : ' (shown below)'}. Late: a step past its target date or a customer task overdue, the same rule as the tracker in My book. ${live.filter((a) => a.stage === 'Contract signed').length} of the projects are signed, not yet kicked off. Add-on onboardings are in each CSM's tracker in My book.`}
+      sub={`${lates.length} of ${plural(live.length, 'new-customer project')} late (${fmtMoney(M.totalArr(lates))} ARR): ${lates.filter((a) => a.stage === 'Onboarding').length} in onboarding, ${lates.filter((a) => a.stage === 'Contract signed').length} before kickoff${problems.length > lates.length ? `; ${problems.length - lates.length} more near go-live without an owner` : ''}${showAll ? '' : ' (shown below)'}. Late: a step past its target date or a customer task overdue, the same rule as the tracker in My book. ${live.filter((a) => a.stage === 'Contract signed').length} of the projects are signed, not yet kicked off. Add-on onboardings are in each CSM's tracker in My book.`}
     >
       {rows.length === 0 ? (
         <div className="empty">{live.length ? 'No late projects.' : 'No onboarding projects for this filter.'}</div>
@@ -136,12 +141,10 @@ function OnboardingProjects() {
                   <tr
                     key={a.id}
                     className="clickable"
-                    tabIndex={0}
                     onClick={() => openAccount(a.id)}
-                    onKeyDown={(e) => (e.key === 'Enter' || e.key === ' ') && (e.preventDefault(), openAccount(a.id))}
                   >
                     <td>
-                      <div className="acct-name">{a.name}</div>
+                      <button type="button" className="row-link acct-name">{a.name}</button>
                       <div className="acct-sub">{a.segment} · day {day}, go-live planned day {a.onboarding.plannedGoLiveDay}{day > a.onboarding.plannedGoLiveDay ? ` (${day - a.onboarding.plannedGoLiveDay} days past)` : ''}</div>
                     </td>
                     <td className="right num">{fmtMoney(a.arr)}</td>
@@ -158,6 +161,7 @@ function OnboardingProjects() {
                     })()}</td>
                     <td><Pill tone={PLAN_TONE[statusOf(a)]}>{statusOf(a)}</Pill></td>
                     <td className="small">
+                      {gap(rec) && <div className="warn-text">{gap(rec)}</div>}
                       {rec?.late ? rec.lateReasons.join(' · ') : (() => { const x = rec ? nextAction(rec) : null; return x ? (x.dueDay === null ? x.text : `${x.text}, ${fmtRelDays(x.dueDay)}`) : !next ? 'Go-live' : `${next.name}, ${fmtRelDays(a.closeDay + next.plannedDay)}` })()}
                     </td>
                   </tr>
@@ -196,7 +200,7 @@ function PromisesCard() {
         limit={filters.persona === 'csm' ? 10 : 5} // round 32 (usability judge): the manager sees the top 5, the rest one click away
         noteLabel="Overdue"
         // Round 25: the due date stays on one line with its promise.
-        note={(a) => a.promises.filter(overdue).map((p, i) => <div key={i}>{p.text} <span className="nowrap muted">({fmtLate(p.dueDay)})</span></div>)}
+        note={(a) => a.promises.filter(overdue).map((p, i) => <div key={i}>{p.text} <span className={`nowrap ${p.dueDay < -365 ? 'muted' : 'warn-text'}`}>({fmtLate(p.dueDay)})</span></div>)}
       />}
       {stale.length > 0 && (
         <button type="button" className="link-btn" style={{ marginTop: 8 }} onClick={() => openList({ noteLabel: 'Promises', title: 'Close out: promises over a year late', subtitle: 'Deliver it, or agree with the customer that it is no longer wanted', accounts: stale, note: (a) => a.promises.filter(overdue).map((p) => p.text).join(' · ') })}>

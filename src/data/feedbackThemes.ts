@@ -25,6 +25,9 @@ const THEMES: ThemeDef[] = [
   { id: 'rollout', type: 'Praise', title: 'Smooth rollout, reporting leaders use', nps: ['Rollout went better than we expected.', 'Reporting finally gives leadership what they ask for.'] },
 ]
 
+/** The theme a survey comment belongs to, praise left out (round 76). */
+export const themeOfComment = (comment: string): { id: string; title: string } | undefined => THEMES.find((t) => t.type !== 'Praise' && t.nps?.includes(comment))
+
 export interface FeedbackItem { account: Account; source: 'NPS' | 'Ticket'; text: string; who: string; day: number }
 export interface FeedbackTheme { def: ThemeDef; items: FeedbackItem[]; accounts: Account[]; arr: number; nps: number; tickets: number; example: string }
 
