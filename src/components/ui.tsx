@@ -1,7 +1,7 @@
 import { useId, useState, type ReactNode } from 'react'
 import { healthBand } from '../data/generate.ts'
 
-export type Tone = 'good' | 'warning' | 'serious' | 'critical' | 'neutral' | 'accent' | 'watch'
+export type Tone = 'good' | 'warning' | 'serious' | 'critical' | 'neutral' | 'accent' | 'healthy' | 'watch' | 'atrisk'
 
 export function Pill({ tone = 'neutral', children, dot = true, title }: { tone?: Tone; children: ReactNode; dot?: boolean; title?: string }) {
   return (
@@ -14,7 +14,7 @@ export function Pill({ tone = 'neutral', children, dot = true, title }: { tone?:
 
 export const healthTone = (score: number): Tone => {
   const b = healthBand(score)
-  return b === 'Healthy' ? 'good' : b === 'Watch' ? 'watch' : 'critical'
+  return b === 'Healthy' ? 'healthy' : b === 'Watch' ? 'watch' : 'atrisk'
 }
 export function HealthPill({ score }: { score: number }) {
   return (

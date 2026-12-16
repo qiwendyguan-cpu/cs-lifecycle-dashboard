@@ -20,7 +20,7 @@ export function StatusPill({ a }: { a: Account }) {
   if (a.stage === 'Contract signed') return <Pill>Not scored yet</Pill>
   // Round 26 tried the reason alone in the pill with the score beside it: two formats in one column, and it overflowed
   // phones. Usability fell on both runs, so the single pill (score + reason) is back.
-  if (M.isAtRisk(a)) return <span title="At risk: health score under 50"><Pill tone="critical"><span className="num">{a.health}</span> {M.riskReason(a)}</Pill>{a.partialData && <span className="acct-sub"> partial data</span>}</span>
+  if (M.isAtRisk(a)) return <span title="At risk: health score under 50"><Pill tone="atrisk"><span className="num">{a.health}</span> {M.riskReason(a)}</Pill>{a.partialData && <span className="acct-sub"> partial data</span>}</span>
   return a.partialData ? <><HealthPill score={a.health} /> <span className="acct-sub" title="Some product-usage data is missing this week, so the score may be low">partial data</span></> : <HealthPill score={a.health} />
 }
 
