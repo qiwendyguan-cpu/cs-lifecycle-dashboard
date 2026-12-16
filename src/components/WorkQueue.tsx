@@ -3,34 +3,40 @@
 // done, snoozed or reassigned to another CSM. Those choices live in this browser only (see localState.ts).
 import { useEffect, useState, useRef } from 'react'
 import { ACCOUNTS, CSMS, isRiskyCall } from '../data/generate.ts'
-import { riskBump, taskItems, teamQueue, type CustomTask, type TeamItem, type WorkKind } from '../data/workQueue.ts'
+import { taskItems, teamQueue, type CustomTask, type TeamItem, type WorkKind } from '../data/workQueue.ts'
 import { ACCOUNT_BY_ID, useAppState } from '../state.tsx'
-import { useLocalState } from '../localState.ts'
+import { useLocalState, useLocalVersion } from '../localState.ts'
 import { fmtMoney, fmtRelDays, plural } from '../format.ts'
 import { Card, Pill, Select, type Tone } from './ui.tsx'
 import * as M from '../data/metrics.ts'
-import { playProgress, usePlayedSignals, usePlays, type Outcome } from './Playbook.tsx'
-import { isSavePlay } from '../data/playbooks.ts'
+import { playProgress, usePlayedSignals, usePlays } from './Playbook.tsx'
 import { npsSnippet } from '../data/voc.ts'
 import { TOUCHES_KEY, type Touches } from './AccountActivity.tsx'
-import { ContactLine } from './ContactLine.tsx'
 import { onboardingRecords, prevBusinessDay } from '../data/onboarding.ts'
 import { openOnboarding } from './OnboardingFlow.tsx'
 
 /** Round 48d (all judges): where in the account panel each kind of work item lands. */
 const FOCUS_OF: Partial<Record<WorkKind, string>> = { Renewal: 'next-step', Promise: 'promises', Billing: 'contract', 'Health drop': 'next-step', Outreach: 'next-step', Task: 'next-step' }
-import { stepKind } from '../data/playbooks.ts'
-import { useCheckpointMarks } from './checkpoints.ts'
-import { EDITS_KEY, type EditStore } from '../data/edits.ts'
-import { readLocal, updateLocal } from '../localState.ts'
 import { closePromises, overduePromises } from './promises.ts'
 import type { PromiseEnd } from '../data/generate.ts'
-import { outstandingCheckpoint } from '../data/generate.ts'
 import { contractFor } from '../data/contract.ts'
 import { useForecastCalls } from './ForecastCall.tsx'
+import { addNote, backIn, openSteps, ownSteps, planFor, pressing, snapshot, spokeToday, usePlans } from './plan.ts'
+import { Answer, useSettle } from './Settle.tsx'
+import { AgreedRows, NeedRows } from './ManagerRows.tsx'
+import { agreements, managerNeeds } from './managerList.ts'
 
+/** One CSM's urgent accounts, worked by a colleague until a date (round 75, CS manager). */
+export interface Cover { from: string; to: string; start?: number; until: number; accounts: string[] }
+export const COVER_KEY = 'cover'
+/** The cover in force or planned, if any. */
+export function useCover(): Cover | null {
+  const [cover] = useLocalState<Cover | null>(COVER_KEY, null)
+  const [now] = useState(() => Date.now())
+  return cover && cover.until > now ? cover : null
+}
 type Mark = { status: 'done' | 'snoozed'; until?: number; at: number }
-type Filter = 'All' | WorkKind
+type Filter = 'Needs me' | 'Agreed' | 'All' | WorkKind
 const DAY_MS = 86_400_000
 // Round 66 (UX judge): type pills are neutral, so colour marks only the deadline.
 const REASSIGN_KEY = 'reassigned'
@@ -95,7 +101,7 @@ function dueText(i: TeamItem): { text: string; overdue: boolean } | null {
   const notice = /notice deadline in (\d+) days?/i.exec(i.why)
   // Round 28b (UX judges: the #1 row was grey while #2–5 were red, so the top item looked least urgent): a near
   // notice deadline is urgent too, in the same short form; "Why here?" explains what the deadline means.
-  if (notice && (i.dueDay ?? 0) >= 0) return { text: `Notice deadline in ${plural(+notice[1], "day")}`, overdue: true }
+  if (notice && (i.dueDay ?? 0) >= 0) return { text: +notice[1] === 0 ? 'Notice deadline today' : +notice[1] === 1 ? 'Notice deadline tomorrow' : `Notice deadline in ${plural(+notice[1], "day")}`, overdue: true }
   if (i.dueDay < 0) {
     const d = Math.max(1, Math.round(-i.dueDay))
     // Round 46 (CSM judge): a missed checkpoint is named, so "Overdue" is not read as the renewal itself.
@@ -104,7 +110,22 @@ function dueText(i: TeamItem): { text: string; overdue: boolean } | null {
     return { text: `Overdue ${d} ${d === 1 ? 'day' : 'days'}`, overdue: true }
   }
   if (i.dueDay < 1) return { text: 'Due today', overdue: false }
+  if (Math.round(i.dueDay) === 1) return { text: 'Due tomorrow', overdue: false }
   return { text: `Due ${fmtRelDays(i.dueDay)}`, overdue: false }
+}
+
+/** One colour per kind of work (2026-12-15, user). None of them is red or the amber of a late deadline. */
+const CAT: Record<WorkKind, string> = { Renewal: 'renewal', Onboarding: 'onboarding', 'Risk signal': 'risk', 'Health drop': 'risk', Billing: 'billing', Promise: 'promise', Outreach: 'plain', Task: 'plain' }
+const catOf = (i: TeamItem) => (i.title.startsWith('Close out') ? 'promise' : CAT[i.kind])
+/** "Build a save plan: call is Expected to churn (low usage or value)" → the task, and the reason in quiet text. What the
+ *  deadline chip already says is left out. */
+function taskParts(title: string, due = ''): [string, string] {
+  const m = /^(Build a save plan|Firm up the renewal|Confirm the renewal|Confirm the renewal in \d+ days?|Get the renewal signed|Overdue invoice, \d+ days?|Deliver or close out|Close out|Next step|Go-live trending past plan|New account assigned|New service sold[^:]*): (.*)$/.exec(title)
+  if (!m) return [title.charAt(0).toUpperCase() + title.slice(1), '']
+  if (m[1] === 'Next step') return [m[2], '']
+  if (/^New /.test(m[1])) return [m[2].charAt(0).toUpperCase() + m[2].slice(1), m[1].charAt(0).toLowerCase() + m[1].slice(1)]
+  const rest = m[2].replace(/^call is /, '').replace(/ \(([^)]*)\)$/, ', $1')
+  return [m[1], /deadline/.test(rest) && /deadline/i.test(due) ? '' : rest]
 }
 
 /** `csmName` set: that CSM's queue. Not set: the whole team's (narrowed by the CSM, segment and region filters). */
@@ -128,6 +149,7 @@ export function useWorkItems(csmName?: string) {
     return (!who || i.owner === who) && (filters.segment === 'All' || a.segment === filters.segment) && (filters.region === 'All' || a.region === filters.region)
   }
   const [tasks, setTasks] = useLocalState<CustomTask[]>(TASKS_KEY, [])
+  const planOf = usePlans()
   const { calls } = useForecastCalls()
   // Signals wear the same pill as on the Risk signals tab (their type); the line under it is the next step.
   // A kickoff booked in the onboarding panel moves "Confirm the AR and AP owners" to the business day before it.
@@ -142,7 +164,11 @@ export function useWorkItems(csmName?: string) {
     const n = r.draft.filter((x) => st[x.key].state === 'question').length
     return n ? { ...i, title: `Waiting on ${r.account.ae}: ${n === 1 ? '1 question' : `${n} questions`} on the handoff draft`, dueDay: null } : i
   }
+  const [cover] = useLocalState<Cover | null>(COVER_KEY, null)
+  const covered = cover && cover.until > now && (cover.start ?? 0) <= now ? cover : null
   const all: (TeamItem & { pill: string; tone: Tone; leads?: boolean })[] = [...teamQueue(ACCOUNTS, played, new Set(Object.keys(touches)), reassigned, calls), ...taskItems(tasks, ACCOUNTS, now)]
+    // Cover while someone is away: the work shows on the colleague's list, the account stays where it is.
+    .map((i) => (covered && i.owner === covered.from && covered.accounts.includes(i.accountId) ? { ...i, owner: covered.to, assignedFrom: covered.from } : i))
     .map(waitingOnAe)
     .map((i) => { const m = /^onb:(.+):owners$/.exec(i.id); const k = m ? panel[m[1]]?.meetings?.kickoff?.day : undefined; return k !== undefined ? { ...i, dueDay: prevBusinessDay(k) } : i })
     // One order: priority. Round 23 tried overdue-first tiers with headings; usability fell on two UX runs (79, 79)
@@ -154,7 +180,7 @@ export function useWorkItems(csmName?: string) {
       const asks = (id: string) => list.filter((x) => x.accountId === id && x.kind !== 'Task' && !x.id.startsWith('cp:') && FOCUS_OF[x.kind] === 'next-step')
       const leadOf = (id: string) => { const xs = asks(id); return xs.find((x) => x.id.startsWith('fc:')) ?? xs.sort((x, y) => y.score - x.score)[0] }
       const task = list.find((t) => t.id === `task:next-${i.accountId}` && marks[t.id]?.status !== 'done')
-      if (!task) return [i]
+      if (!task || !ownSteps(planOf(i.accountId)).length) return [i] // only a plan answers the ask for one
       const lead = leadOf(i.accountId)
       if (i === lead) return []
       return i === task && lead && lead.score > i.score ? [{ ...i, kind: lead.kind, leads: lead.id.startsWith('fc:'), score: lead.score, urgency: lead.urgency, reason: lead.reason, why: lead.why }] : [i]
@@ -176,18 +202,32 @@ export function useWorkItems(csmName?: string) {
     const m = marks[i.id]
     return !!m && (m.status === 'done' || (m.until ?? 0) > now)
   }
-  const open = all.filter((i) => !isCleared(i))
+  // Round 75 (CSM judges): an account with a dated next step leaves the list until then, so finishing things shortens it.
+  const away = new Map<string, boolean>()
+  const live = all.filter((i) => !isCleared(i))
+  const isParked = (i: TeamItem) => {
+    if (!away.has(i.accountId)) {
+      const a = ACCOUNT_BY_ID.get(i.accountId)!
+      away.set(i.accountId, backIn(a, planOf(i.accountId)) !== null && (spokeToday(a.id) || !pressing(a, live.filter((x) => x.accountId === a.id))))
+    }
+    return away.get(i.accountId)!
+  }
+  const open = live.filter((i) => !isParked(i)), parked = live.filter(isParked)
   const cleared = all.filter(isCleared)
-  return { marks, setMarks, reassigned, setReassigned, now, plays, setPlays, played, signalById, outcomeOf, touches, inFilters, tasks, setTasks, all, isCleared, open, cleared }
+  return { marks, setMarks, reassigned, setReassigned, now, plays, setPlays, played, signalById, outcomeOf, touches, inFilters, tasks, setTasks, all, isCleared, open, parked, cleared }
 }
 
 const groupKey = (i: TeamItem) => `${i.accountId}|${i.owner}`
+/** A question from the manager: never folded away. */
+const isAsk = (i: TeamItem) => i.id.startsWith('task:next-') && !!openSteps(planFor(i.accountId))[0]?.ask
 /** The item an account's row leads with: a save plan, or the saved next step that answers it. */
-export const leadsAccount = (i: TeamItem & { leads?: boolean }) => i.id.startsWith('fc:') || !!i.leads
+export const leadsAccount = (i: TeamItem & { leads?: boolean }) => i.id.startsWith('fc:') || !!i.leads || isAsk(i)
 // Round 46 (CSM judge): a renewal soon that is called In doubt or Expected to churn leads too (two weeks since round 52).
 // Round 53 (CSM judge: Indigo Bay Mobility, called In doubt, notice in 5 days, sat at #7): an In doubt or Expected to churn
 // call counts as at risk here, not only health under 50.
 const pin = (i: TeamItem): { d: number; why: string } | null => {
+  // A safe call with a deadline today or a signature due within days (round 75).
+  if (i.id.startsWith('rc:') && i.urgency >= 150 && i.dueDay !== null) return { d: i.dueDay, why: i.title.charAt(0).toLowerCase() + i.title.slice(1) }
   const text = `${i.reason ?? ''} ${i.why}`
   const a = ACCOUNT_BY_ID.get(i.accountId)
   const called = isRiskyCall(a?.forecast)
@@ -210,8 +250,8 @@ export function accountRows<T extends TeamItem>(rows: T[], others = new Map<stri
     return true
   }).map((lead) => {
     const rest = others.get(groupKey(lead))!
-    const plan = rest.find(leadsAccount)
-    if (!plan || leadsAccount(lead)) return lead
+    const ask = isAsk(lead) ? undefined : rest.find(isAsk), plan = ask ?? rest.find(leadsAccount)
+    if (!plan || (!ask && leadsAccount(lead))) return lead
     others.set(groupKey(lead), [lead, ...rest.filter((x) => x !== plan)])
     return plan
   })
@@ -229,18 +269,22 @@ export function accountRows<T extends TeamItem>(rows: T[], others = new Map<stri
 
 export function WorkQueue({ csmName }: { csmName?: string }) {
   const team = !csmName
-  const [filter, setFilter] = useState<Filter>('All')
+  const [filter, setFilter] = useState<Filter>(team ? 'Needs me' : 'All')
   const [showAll, setShowAll] = useState(false)
   const [showCleared, setShowCleared] = useState(false)
   const [asking, setAsking] = useState<string | null>(null) // risk item whose Done is asking for an outcome
   const [adding, setAdding] = useState(false)
-  const { closeCheckpoint, setDone } = useCheckpointMarks()
   const [at, setAt] = useState(0) // the row last acted on: its Undo sits there, next in Tab order
   const { openAccount, openView, filters, accounts: visible } = useAppState()
-  const { marks, setMarks, setReassigned, plays, setPlays, signalById, outcomeOf, tasks, setTasks, open, cleared } = useWorkItems(csmName)
+  const { marks, setMarks, setReassigned, signalById, outcomeOf, setTasks, open, parked, cleared } = useWorkItems(csmName)
+  useLocalVersion() // the day's record
+  const planOf = usePlans(), settle = useSettle()
+
   // Round 65 (UX judge): a promise raised as a risk signal is CTA work too, so this filter agrees with the CTA chip.
   const isCta = (i: TeamItem) => i.kind === 'Promise' || (i.kind === 'Risk signal' && signalById.get(i.id.slice(4))?.type === 'CTA')
-  const rows = open.filter((i) => filter === 'All' || (filter === 'Promise' ? isCta(i) : i.kind === filter))
+  const own = filter === 'Needs me' || filter === 'Agreed' // the manager's own two lists (round 75)
+  // Promises over a year late are a clean-up: they wait under their own type, not in the day.
+  const rows = own ? [] : open.filter((i) => (filter === 'All' && (team || !isCloseOut(i))) || (filter === 'Promise' ? isCta(i) : i.kind === filter))
   // One row per account (round 22, front-line CSM judge: Deltaview listed 4 times). The account's most urgent item
   // leads; its other items open under it. Filter-chip counts stay per item.
   const others = new Map<string, typeof rows>()
@@ -255,7 +299,26 @@ export function WorkQueue({ csmName }: { csmName?: string }) {
   const [expanded, setExpanded] = useState<Set<string>>(new Set())
   const toggle = (k: string) => setExpanded((prev) => { const next = new Set(prev); if (next.has(k)) next.delete(k); else next.add(k); return next })
   const top = team ? 3 : 10 // the manager sees the three that matter most, above the team table; the rest is one click away
-  const shown = showAll ? leads : leads.slice(0, top)
+  // Round 75: today's ten are picked once a day and don't refill, so the day has an end.
+  const [ten, setTen] = useLocalState<{ day: string; ids: string[] }>(`today-${csmName ?? 'team'}`, { day: '', ids: [] })
+  const today = new Date().toDateString()
+  // Two places are kept for accounts just starting to slip, so the day isn't only late-stage renewals.
+  const pick = () => {
+    const early = leads.slice(top - 2).filter((i) => i.kind === 'Health drop' || signalById.get(i.id.slice(4))?.type === 'Usage drop').slice(0, 2)
+    setTen({ day: today, ids: [...leads.slice(0, top - early.length), ...early].map((i) => i.accountId) })
+  }
+  useEffect(() => {
+    if (!team && filter === 'All' && ten.day !== today && leads.length) pick()
+    // Once a day: later changes to the list don't change the ten.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [ten.day, today, filter])
+  const pinned = !team && filter === 'All' && ten.day === today
+  const todays = pinned ? leads.filter((i) => ten.ids.includes(i.accountId) || (i.assignedFrom && ACCOUNT_BY_ID.get(i.accountId)!.csm !== csmName)) : leads.slice(0, top)
+  const worked = pinned ? ten.ids.length - todays.filter((i) => ten.ids.includes(i.accountId)).length : 0
+  const shown = showAll ? leads : todays
+  const inScope = M.activeAccounts(visible).filter((a) => !above.has(a.id))
+  const needs = team ? managerNeeds(inScope, [...signalById.values()], planOf) : []
+  const agreed = team ? agreements(M.activeAccounts(visible), planOf) : []
   const count = (k: WorkKind) => open.filter((i) => (k === 'Promise' ? isCta(i) : i.kind === k)).length
   const overdueItems = open.filter((i) => i.dueDay !== null && i.dueDay < 0)
   const overdue = overdueItems.length
@@ -283,58 +346,35 @@ export function WorkQueue({ csmName }: { csmName?: string }) {
       return next
     })
   const mark = (item: TeamItem, m: Mark) => {
+    const back = snapshot([item.accountId])
     setMark(item.id, m)
+    if (m.status === 'done') addNote(item.accountId, { text: `Done: ${item.title}`, at: m.at, kind: 'Note' })
     // Say what happened and offer Undo right there, since the row disappears from the list.
-    setToast({ undo: () => setMark(item.id, null), text: `${m.status === 'done' ? 'Marked done' : `Snoozed for ${plural(Math.max(1, Math.round((m.until! - m.at) / DAY_MS)), 'day')}`}: ${label(item)}` })
+    setToast({ undo: back, text: `${m.status === 'done' ? 'Marked done' : `Snoozed for ${plural(Math.max(1, Math.round((m.until! - m.at) / DAY_MS)), 'day')}`}: ${label(item)}` })
   }
   // A risk item closes with an outcome when its playbook isn't finished, so the save rate stays true.
-  function markDone(i: TeamItem, now: number) {
-    // Round 64 (CSM judge): done here is done on the account too.
-    const cp = /^cp:(.+):(\d+)$/.exec(i.id)
-    if (cp) {
-      closeCheckpoint(cp[1], +cp[2], true)
-      return setToast({ undo: () => closeCheckpoint(cp[1], +cp[2], false), text: `Marked done: ${label(i)}` })
+  function markDone(i: TeamItem, now: number, sub = false) {
+    const asked = i.id.startsWith('task:next-') && openSteps(planFor(i.accountId))[0]?.ask
+    if (asked) { setToast(null); return setAsking(i.id) } // the manager's question needs a one-line answer
+    // 2026-12-15 (user: logging calls "becomes too admin for CSM"): one click, no form. The item is done and the account
+    // leaves for today; anything else open on it comes back tomorrow.
+    if (!isCta(i)) {
+      const a = ACCOUNT_BY_ID.get(i.accountId)!, back = snapshot([a.id])
+      const rest = sub ? [] : (others.get(groupKey(i)) ?? []), noPlan = i.id.startsWith('fc:')
+      const undo = noPlan ? undefined : settle(i)
+      if (!/^(cp:|task:next-)/.test(i.id)) addNote(a.id, { text: noPlan ? `Worked on: ${i.title}` : `Done: ${i.title}`, at: now, kind: 'Note' })
+      const until = new Date(now).setHours(24, 0, 0, 0)
+      const later = noPlan ? [i, ...rest] : rest
+      if (later.length) setMarks((p) => ({ ...p, ...Object.fromEntries(later.map((x) => [x.id, { status: 'snoozed' as const, at: now, until }])) }))
+      return setToast({ undo: () => { undo?.(); back() }, text: sub ? `Marked done: ${label(i)}` : `Done for today: ${a.name}${noPlan ? '. It comes back tomorrow until it has a plan' : rest.length ? `. ${plural(rest.length, 'other item')} ${rest.length === 1 ? 'comes' : 'come'} back tomorrow` : ''}` })
     }
     setToast(null) // the bar covered the question on phones
-    if (isCta(i)) return setAsking(i.id)
-    // Round 66 (CSM judge): a finished next step came back as the old ask, still showing the step. Done clears it and logs it.
-    const nextId = /^task:(next-(.+))$/.exec(i.id)
-    if (nextId) {
-      const task = tasks.find((t) => t.id === nextId[1]), edit = readLocal<EditStore>(EDITS_KEY, {})[nextId[2]], note = `Done: ${edit?.nextStep ?? i.title}`
-      setTasks((p) => p.filter((t) => t.id !== nextId[1]))
-      updateLocal<EditStore>(EDITS_KEY, {}, (p) => { const rest = { ...p[nextId[2]] }; delete rest.nextStep; return { ...p, [nextId[2]]: rest } })
-      updateLocal<{ text: string; at: number; kind?: string }[]>(`notes:${nextId[2]}`, [], (p) => [...p, { text: note, at: now, kind: stepKind(note.slice(6)) }])
-      if (stepKind(note.slice(6)) !== 'Note') updateLocal<Touches>(TOUCHES_KEY, {}, (p) => ({ ...p, [nextId[2]]: now }))
-      return setToast({ text: `Marked done: ${label(i)}`, undo: () => {
-        if (task) setTasks((p) => [...p, task])
-        updateLocal<Touches>(TOUCHES_KEY, {}, (p) => { if (p[nextId[2]] !== now) return p; const rest = { ...p }; delete rest[nextId[2]]; return rest })
-        if (edit) updateLocal<EditStore>(EDITS_KEY, {}, (p) => ({ ...p, [nextId[2]]: edit }))
-        updateLocal<{ text: string; at: number }[]>(`notes:${nextId[2]}`, [], (p) => p.filter((n) => n.at !== now || n.text !== note))
-      } })
-    }
-    const s = i.kind === 'Risk signal' ? signalById.get(i.id.slice(4)) : undefined
-    if (s && playProgress(s, plays).done < playProgress(s, plays).total) setAsking(i.id)
-    else mark(i, { status: "done", at: now })
+    setAsking(i.id)
   }
   // Focus stays in the list: on the account row that was acted on, or the one now in its place. Undo is next in Tab order.
   const list = useRef<HTMLOListElement>(null)
-  const focusRow = (n: number) => window.setTimeout(() => { const xs = list.current?.querySelectorAll<HTMLElement>(':scope > li:not(.queue-sub)'); xs?.[Math.min(n, xs.length - 1)]?.querySelector('select')?.focus() }, 60)
-  const focusItem = (id: string) => window.setTimeout(() => list.current?.querySelector<HTMLElement>(`[data-item="${CSS.escape(id)}"] select`)?.focus(), 60)
-  const record = (i: TeamItem, o: Outcome) => {
-    focusRow(at)
-    const sid = i.id.slice(4)
-    const missed = signalById.get(sid)?.type === 'Renewal checkpoint missed' ? outstandingCheckpoint(ACCOUNT_BY_ID.get(i.accountId)!)?.t : undefined
-    if (missed) setDone(i.accountId, missed, true)
-    setPlays((prev) => ({ ...prev, [sid]: { ...prev[sid], outcome: o } }))
-    setAsking(null)
-    setToast({ undo: () => { if (missed) setDone(i.accountId, missed, false); setPlays((prev) => { const rest = { ...prev[sid] }; delete rest.outcome; return { ...prev, [sid]: rest } }) }, text: `Recorded ${o.toLowerCase()}: ${label(i)}` })
-  }
-  function stillWorking(i: TeamItem) {
-    focusRow(at)
-    setAsking(null)
-    const now = Date.now()
-    mark(i, { status: 'snoozed', until: now + Math.min(3, Math.max(1, (daysLeft(i) ?? 9) - 1)) * DAY_MS, at: now })
-  }
+  const focusRow = (n: number) => window.setTimeout(() => { const xs = list.current?.querySelectorAll<HTMLElement>(':scope > li:not(.queue-sub)'); xs?.[Math.min(n, xs.length - 1)]?.querySelector<HTMLElement>('.work-more')?.focus() }, 60)
+  const focusItem = (id: string) => window.setTimeout(() => list.current?.querySelector<HTMLElement>(`[data-item="${CSS.escape(id)}"] .work-more`)?.focus(), 60)
   const undoBar = toast && (
     <div className="toast">
       <span>{toast.text}</span>
@@ -358,23 +398,7 @@ export function WorkQueue({ csmName }: { csmName?: string }) {
         <button className="link-btn" onClick={() => { setAsking(null); focusItem(i.id) }}>Cancel</button>
       </div>
     )
-    const s = signalById.get(i.id.slice(4))!
-    const p = playProgress(s, plays)
-    return (
-      <div className="outcome-ask" role="group" aria-label={`How did it end: ${label(i)}`}>
-        <span className="small">Playbook is {p.done} of {p.total} steps. How did it end?</span>
-        {isSavePlay(s.type) ? (
-          <>
-            <button className="btn" autoFocus onClick={() => record(i, 'Saved')}>Saved</button>
-            <button className="btn" onClick={() => record(i, 'Lost')}>Lost</button>
-          </>
-        ) : (
-          <button className="btn" autoFocus onClick={() => record(i, 'Resolved')}>Resolved</button>
-        )}
-        <button className="btn" onClick={() => stillWorking(i)}>Still working: snooze {plural(Math.min(3, Math.max(1, (daysLeft(i) ?? 9) - 1)), 'day')}</button>
-        <button className="link-btn" onClick={() => { setAsking(null); focusItem(i.id) }}>Cancel</button>
-      </div>
-    )
+    return null
   }
   const setOwner = (item: TeamItem, to: string) =>
     setReassigned((prev) => {
@@ -389,13 +413,11 @@ export function WorkQueue({ csmName }: { csmName?: string }) {
     setToast({ undo: () => setOwner(item, item.owner), text: `Reassigned to ${to}: ${label(item)}` })
   }
 
-  // Round 63 (CSM judge): an invoice opened "What they bought", which has no invoice step; its playbook does.
-  const latePayment = (id: string) => [...signalById.values()].find((s) => s.accountId === id && s.type === 'Late payment' && (s.status === 'Open' || s.status === 'Responded'))?.id
   const renderItem = (i: (typeof rows)[number], n: number, sub = false) => {
     const a = ACCOUNT_BY_ID.get(i.accountId)!
     // A notice deadline in the reason is a due date too: it shows as the chip on the right, red within three weeks.
     const nm = !dueText(i) ? /^Notice deadline in (\d+) days?(?: \((renews in \d+)\))?,? ?(.*)$/.exec(i.reason ?? '') : null
-    const own = dueText(i) ?? (nm ? { text: `Notice deadline in ${plural(+nm[1], "day")}`, overdue: Number(nm[1]) <= 21 } : null)
+    const own = dueText(i) ?? (nm ? { text: +nm[1] === 1 ? "Notice deadline tomorrow" : `Notice deadline in ${plural(+nm[1], "day")}`, overdue: Number(nm[1]) <= 21 } : null)
     // Round 29 (front-line judge): an overdue item folded under this account must not hide. If this row has no
     // red chip, show the hidden item's overdue chip, named.
     // Round 44 (usability judge): every row gets a pill; invoices and renewal confirmations carry their own clock.
@@ -409,97 +431,94 @@ export function WorkQueue({ csmName }: { csmName?: string }) {
     const k = groupKey(i)
     const extra = others.get(k) ?? []
     const open = expanded.has(k)
+    const [task, why] = taskParts(i.title, due?.text)
+    const detail = why || (i.kind === "Risk signal" && /Detractor/.test(i.title) ? npsSnippet(a, 70) ?? "" : "") // their own words
+    const go = () => {
+      // Round 48c (front-line CSM): an onboarding item opens the onboarding panel, where its work is.
+      const r = i.kind === 'Onboarding' ? onboardingRecords([a])[0] : undefined
+      const ctx = `From ${team ? 'Most urgent this week' : "Today's work"}: ${i.title}`
+      // Round 48e (front-line CSM): land on the part of the plan the item is about.
+      const target = /:(tasks|slip)$/.test(i.id) ? 'Mutual action plan' : /:owners$/.test(i.id) ? 'Kickoff people' : i.id.startsWith('ha:') ? 'Handoff draft: implementation plan' : /:(kickoff|internal)$/.test(i.id) ? 'Meetings' : 'Onboarding checklist'
+      if (r) return openOnboarding(openView, r, { context: ctx, focus: target })
+      // 2026-12-15 (user): no banner in the pop-in, so every account opens at the top, on Needs attention.
+      openAccount(a.id, ctx)
+    }
+    const done = () => { setAt(n); markDone(i, Date.now(), sub); window.setTimeout(() => { if (document.activeElement === document.body) focusRow(n) }, 60) }
     return (
-      <li key={i.id} data-item={i.id} className={`queue-item${sub ? ' queue-sub' : ''}`}>
-        <span className="queue-rank num" aria-hidden="true">{sub ? '' : n + 1}</span>
-        {/* Round 29 (user: Today's work still cramped): two lines. Line 1 is who and what; line 2 is the type, size and
-            reason, with the detail (NPS comment, playbook progress, priority maths) behind "Why here?". Due and
-            actions sit on the right. */}
-        <div className="queue-body">
-          <button className="queue-main" onClick={() => {
-            // Round 48c (front-line CSM): an onboarding item opens the onboarding panel, where its work is.
-            const r = i.kind === 'Onboarding' ? onboardingRecords([a])[0] : undefined
-            const ctx = `From ${team ? 'Most urgent this week' : "Today's work"}: ${i.title}${due && !i.title.toLowerCase().includes(due.text.toLowerCase()) ? ` · ${due.text}` : ''}`
-            // Round 48e (front-line CSM): land on the part of the plan the item is about.
-            const target = /:(tasks|slip)$/.test(i.id) ? 'Mutual action plan' : /:owners$/.test(i.id) ? 'Kickoff people' : i.id.startsWith('ha:') ? 'Handoff draft: implementation plan' : /:(kickoff|internal)$/.test(i.id) ? 'Meetings' : 'Onboarding checklist'
-            if (r) return openOnboarding(openView, r, { context: ctx, focus: target })
-            openAccount(a.id, `From ${team ? 'Most urgent this week' : "Today's work"}: ${i.title}${due && !i.title.toLowerCase().includes(due.text.toLowerCase()) ? ` · ${due.text}` : ''}`, i.kind === 'Risk signal' ? (isCta(i) ? 'promises' : i.id.slice(4)) : i.kind === 'Billing' ? latePayment(a.id) ?? 'next-step' : /^cp:/.test(i.id) ? `cp-${i.id.split(':')[2]}` : i.kind === 'Health drop' ? 'health' : FOCUS_OF[i.kind]) }} aria-label={`${i.title}, ${a.name}. ${i.kind === 'Onboarding' ? 'Open the onboarding plan' : 'Open the account'}.`}>
-            <span className="queue-line">
-              <span className="acct-name">{a.name}</span>
-              <span className="queue-title">{i.title}</span>
-            </span>
-          </button>
-          <div className="queue-ctx">
-            <Pill tone={i.tone} dot={false}>{i.pill}</Pill>
-            <span className="acct-sub">
-              {team && `${i.owner} · `}
-              {i.assignedFrom && `from ${i.assignedFrom} · `}
-              {fmtMoney(a.arr)} · {a.stage === 'Contract signed' ? 'health not scored yet' : `health ${a.health}`}
-              {(!dueText(i) && restReason) ? ` · ${restReason.charAt(0).toLowerCase()}${restReason.slice(1)}` : ''}
-            </span>
-            <WhyRanked i={i} pinned={!sub && filter !== 'Onboarding' ? pin(i)?.why : undefined} detail={[
-              !sub && extra[0] && extra[0].score > i.score ? `This account ranks by its most urgent item: ${extra[0].title} (priority ${Math.round(extra[0].score)}).` : '',
+      // 2026-12-15 (user: "usability not good"): line 1 is the account and its deadline, line 2 the category in colour and the
+      // task, line 3 quiet detail. The whole row opens the account; Done is a button, the rest is under More.
+      <li key={i.id} data-item={i.id} className={`work-row${sub ? ' queue-sub' : ''}`} onClick={(e) => { if (!(e.target as Element).closest('button, select, details, form, .outcome-ask, .toast')) go() }}>
+        <span className="work-rank num" aria-hidden="true">{sub ? '' : n + 1}</span>
+        <div className="work-who">
+          {!sub && <button className="work-open" onClick={go} aria-label={`${a.name}: ${i.title}. ${i.kind === 'Onboarding' ? 'Open the onboarding plan' : 'Open the account'}.`}>{a.name}</button>}
+          {!sub && <span className="work-meta">{fmtMoney(a.arr)} · {a.stage === 'Contract signed' ? 'not scored yet' : a.health < 50 ? <span className="work-risk">At risk, health {a.health}</span> : `health ${a.health}`}</span>}
+        </div>
+        <div className="work-side">
+          {due && <Pill tone={due.overdue ? 'warning' : 'neutral'} dot={false}>{due.text}</Pill>}
+          <select
+            className="select select-sm work-more"
+            aria-label={`Mark done, snooze or reassign: ${label(i)}`}
+            value=""
+            onChange={(e) => {
+              const v = e.target.value
+              // Round 63 (UX judge): the row leaves the list, so focus moves to the one that takes its place.
+              setAt(n)
+              if (v === 'done') return done()
+              if (v) focusRow(n)
+              if (v.startsWith('snooze:')) mark(i, { status: 'snoozed', until: Date.now() + Number(v.slice(7)) * DAY_MS, at: Date.now() })
+              else if (v) reassign(i, v)
+            }}
+          >
+            <option value="">More</option>
+            <option value="done">✓ Mark done</option>
+            {/* Round 64 (CSM judge): a snooze can't outlast the account's next deadline. */}
+            <optgroup label={(daysLeft(i) ?? 9) > 1 ? 'Snooze' : "Can't snooze: a deadline is tomorrow"}>
+              {SNOOZE_OPTIONS.filter((o) => o.days < (daysLeft(i) ?? 99)).map((o) => <option key={o.days} value={`snooze:${o.days}`}>{o.label}</option>)}
+            </optgroup>
+            <optgroup label="Reassign to">
+              {CSMS.filter((c) => c.name !== i.owner).map((c) => <option key={c.name} value={c.name}>{c.name}</option>)}
+            </optgroup>
+          </select>
+        </div>
+        <div className="work-task">
+          <span className={`cat cat-${catOf(i)}`}>{i.pill}</span>
+          <span><strong>{task}</strong>{detail && <span className="work-detail">{" · "}{detail}</span>}</span>
+          {!sub && extra.length > 0 && <button type="button" className="link-btn" aria-expanded={open} aria-label={`${open ? 'Hide' : 'Show'} ${extra.length} more for ${a.name}: ${extra.map((x) => x.title).join(', ')}`} onClick={() => toggle(k)}>{open ? 'Hide the others' : `+${extra.length} more to do`}</button>}
+        </div>
+        {/* 2026-12-15 (user): no contact line in My book; the account has it. */}
+        {!sub && (team || i.assignedFrom) && (
+          <div className="work-foot">
+            {team && <span>{i.owner}</span>}
+            {i.assignedFrom && <span>from {i.assignedFrom}</span>}
+            {team && !dueText(i) && restReason && <span>{restReason}</span>}
+            {team && <WhyRanked i={i} pinned={filter !== 'Onboarding' ? pin(i)?.why : undefined} detail={[
+              extra[0] && extra[0].score > i.score ? `This account ranks by its most urgent item: ${extra[0].title}.` : '',
               i.kind === 'Risk signal' && /Detractor/.test(i.title) ? npsSnippet(a, 120) ?? '' : '',
               i.kind === 'Risk signal' && (i as { stepsTotal?: number }).stepsTotal ? `Playbook: ${(i as { stepsDone?: number }).stepsDone} of ${(i as { stepsTotal?: number }).stepsTotal} steps done.` : '',
-            ]} />
-            {!sub && extra.length > 0 && (
-              <button type="button" className="link-btn small queue-more-link" aria-expanded={open} onClick={() => toggle(k)}>
-                {open ? 'Hide the others' : `+${extra.length} more: ${extra.map((x) => x.title).slice(0, 2).join(', ')}${extra.length > 2 ? '…' : ''}`}
-              </button>
-            )}
+            ]} />}
           </div>
-          {/* Round 30 (user): My book rows carry the champion, last touch and next step. */}
-          {!team && !sub && <ContactLine a={a} titles={[i, ...extra].map((x) => x.title)} />}
-        </div>
-        <span className="queue-side">
-          {due && <Pill tone={due.overdue ? 'warning' : 'neutral'} dot={false}>{due.text}</Pill>}
-          <span className="queue-actions">
-            {/* Round 30 (user): Done is the first choice in the one menu, so each row has a single control. */}
-            <select
-              className="select select-sm"
-              aria-label={`Mark done, snooze or reassign: ${label(i)}`}
-              value=""
-              onChange={(e) => {
-                const v = e.target.value
-                // Round 63 (UX judge): the row leaves the list, so focus moves to the one that takes its place.
-                setAt(n)
-                if (v && v !== 'done') focusRow(n)
-                if (v === 'done') { markDone(i, Date.now()); window.setTimeout(() => { if (document.activeElement === document.body) focusRow(n) }, 60) }
-                else if (v.startsWith('snooze:')) mark(i, { status: 'snoozed', until: Date.now() + Number(v.slice(7)) * DAY_MS, at: Date.now() })
-                else if (v) reassign(i, v)
-              }}
-            >
-              <option value="">Actions</option>
-              <option value="done">✓ Mark done</option>
-              {/* Round 64 (CSM judge): a snooze can't outlast the account's next deadline. */}
-              <optgroup label={(daysLeft(i) ?? 9) > 1 ? 'Snooze' : "Can't snooze: a deadline is tomorrow"}>
-                {SNOOZE_OPTIONS.filter((o) => o.days < (daysLeft(i) ?? 99)).map((o) => <option key={o.days} value={`snooze:${o.days}`}>{o.label}</option>)}
-              </optgroup>
-              <optgroup label="Reassign to">
-                {CSMS.filter((c) => c.name !== i.owner).map((c) => (
-                  <option key={c.name} value={c.name}>{c.name}</option>
-                ))}
-              </optgroup>
-            </select>
-          </span>
-        </span>
-        {asking === i.id && outcomeAsk(i)}
+        )}
+        {asking === i.id && (isCta(i) ? outcomeAsk(i) : (
+          <div className="outcome-ask wrap-slot"><Answer a={a} step={openSteps(planOf(a.id))[0]} onClose={() => { setAsking(null); focusItem(i.id) }} onSaved={(s) => { setAsking(null); setToast(s); focusRow(n) }} /></div>
+        ))}
         {!sub && toast && Math.min(at, shown.length - 1) === n && undoBar}
       </li>
     )
   }
   return (
     <Card
+      className="work-card"
       title={team ? 'Most urgent this week' : "Today's work"}
       // The subtitle follows the type filter (UX judge, round 22: "Handoffs 0" still said "8 items overdue").
-      sub={filter === 'All' && !open.length ? undefined : filter !== 'All' ? `${plural(rows.length, 'item')} of this type on ${plural(leads.length, 'account')} (one row each), ${filter === 'Billing' ? 'all past due' : `${rows.filter((i) => i.dueDay !== null && i.dueDay < 0).length} overdue`}.` : team ? `Top ${Math.min(top, leads.length)} of ${plural(new Set(leads.map((i) => i.accountId)).size, 'account')} needing action. ${overdue} of ${open.length} open items (all types) past their date: ${overdueSignals} risk signals past deadline and ${plural(overdue - overdueSignals, 'other task')} overdue.${skipped ? ` ${plural(skipped, 'account')} in the table above ${skipped === 1 ? 'is' : 'are'} left out.` : ''}` : `${showAll ? `All ${plural(leads.length, 'account')} with open work` : `Your top ${Math.min(top, leads.length)} for today`}, highest priority first. ${plural(open.length, 'open item')} across ${plural(new Set(open.map((i) => i.accountId)).size, 'account')} in all; ${plural(overdue, 'overdue item')}${overdueSplit}.`}
+      sub={filter === 'Needs me' ? `${plural(needs.length, 'account')} ${needs.length === 1 ? 'needs' : 'need'} a manager: big renewals in trouble with no plan, large accounts with late follow-ups, and your own steps.${above.size ? ' The five largest at risk have their own Ask button in the table above.' : ''}` : filter === 'Agreed' ? `${agreed.filter((x) => x.s.doneAt).length} of ${agreed.length} done in the last two weeks, late ones first.` : filter === 'All' && !open.length ? undefined : filter !== 'All' ? `${plural(rows.length, 'item')} of this type on ${plural(leads.length, 'account')} (one row each), ${filter === 'Billing' ? 'all past due' : `${rows.filter((i) => i.dueDay !== null && i.dueDay < 0).length} overdue`}.` : team ? `Top ${Math.min(top, leads.length)} of ${plural(new Set(leads.map((i) => i.accountId)).size, 'account')} needing action. ${overdue} of ${open.length} open items (all types) past their date: ${overdueSignals} risk signals past deadline and ${plural(overdue - overdueSignals, 'other task')} overdue.${skipped ? ` ${plural(skipped, 'account')} in the table above ${skipped === 1 ? 'is' : 'are'} left out.` : ''}` : `${showAll ? `All ${plural(leads.length, 'account')} with open work` : worked ? `${worked} of today's ${ten.ids.length} done, ${shown.length} to go` : `Your top ${Math.min(top, leads.length)} for today`}, highest priority first. ${plural(open.length, 'open item')} across ${plural(new Set(open.map((i) => i.accountId)).size, 'account')} in all; ${plural(overdue, 'overdue item')}${overdueSplit}.`}
       actions={
         <Select<Filter>
           label="Show work of type"
           value={filter}
           onChange={(f) => { setFilter(f); setShowAll(false) }}
           options={[
-            { value: 'All', label: `All types (${open.length})` },
+            ...(team ? [{ value: 'Needs me' as const, label: `Needs me (${needs.length})` }, { value: 'Agreed' as const, label: `Agreed with me (${agreed.length})` }] : []),
+            { value: 'All', label: team ? `All team work (${open.length})` : `All types (${open.length})` },
             { value: 'Risk signal', label: `Risk signals, unanswered (${count('Risk signal')})` },
             { value: 'Onboarding', label: `Onboarding (${count('Onboarding')})` },
             { value: 'Renewal', label: `Renewals (${count('Renewal')})` },
@@ -518,29 +537,32 @@ export function WorkQueue({ csmName }: { csmName?: string }) {
           onAdd={(t) => { setTasks((prev) => [...prev, t]); setToast({ undo: () => setTasks((prev) => prev.filter((x) => x.id !== t.id)), text: `Task added: ${t.title}` }) }}
         />
       )}
-      {rows.length === 0 ? (
+      {filter === 'Needs me' ? <NeedRows needs={needs} top={5} /> : filter === 'Agreed' ? <AgreedRows rows={agreed} /> : !shown.length && leads.length ? (
+        <div className="empty"><strong>That's today's {ten.ids.length} done.</strong> {plural(leads.length, 'more account')} can wait. <button type="button" className="link-btn" onClick={pick}>Pick {Math.min(top, leads.length)} more</button></div>
+      ) : rows.length === 0 ? (
         <div className="empty">{open.length ? 'Nothing of this type right now.' : 'All clear. Nothing needs attention right now.'}</div>
       ) : (
         <ol className="queue" ref={list}>
           {shown.flatMap((i, n) => [renderItem(i, n), ...(expanded.has(groupKey(i)) ? (others.get(groupKey(i)) ?? []).map((x) => renderItem(x, n, true)) : [])])}
         </ol>
       )}
-      <details className="small muted how-ranked">
+      {!own && <details className="small muted how-ranked">
         <summary>How is this ranked?</summary>
-        Priority = urgency (overdue work starts at 100 and rises the longer it waits; due soon 85; the rest lower; a renewal within 30 days of its notice deadline gets a boost, more the closer it is under 21 days; an account ranks by its most urgent item; a renewal within 30 days called In doubt or Expected to churn counts as overdue; an Expected to churn call with its notice deadline or renewal within 60 days does too; a missed checkpoint on an account with health 70+, no risky call and over 60 days to renewal ranks below those; a detractor on an account with health 50+ and no risky call is a follow-up, ranked low, its age shown in grey) × account size (ARR against the team median, held between 0.5× and 2×), plus up to 20 for health under 50 (more the lower it is) and 12 when the call is Expected to churn (6 when In doubt). A new customer's late onboarding counts at least at the median account size. A notice deadline within a week on an account with health under 50 or called In doubt or Expected to churn, or a renewal within two weeks called In doubt or Expected to churn, goes to the top, soonest first. Open “Why here?” on a row to see its numbers. Tasks you add, and done, snoozed and reassigned items, are saved in this browser only.
-      </details>
+        Priority = urgency (overdue work starts at 100 and rises the longer it waits; due soon 85; the rest lower; a renewal within 30 days of its notice deadline gets a boost, more the closer it is under 21 days; an account ranks by its most urgent item; a renewal within 30 days called In doubt or Expected to churn counts as overdue; an Expected to churn call with its notice deadline or renewal within 60 days does too; a missed checkpoint on an account with health 70+, no risky call and over 60 days to renewal ranks below those; a detractor on an account with health 50+ and no risky call is a follow-up, ranked low, its age shown in grey) × account size (ARR against the team median, held between 0.5× and 2×), plus up to 20 for health under 50 (more the lower it is) and 12 when the call is Expected to churn (6 when In doubt). A new customer's late onboarding counts at least at the median account size. A notice deadline within a week on an account with health under 50 or called In doubt or Expected to churn, or a renewal within two weeks called In doubt or Expected to churn, goes to the top, soonest first. An account with a dated next step leaves the list until that day, or the day before a notice deadline. Tasks you add, and done, snoozed and reassigned items, are saved in this browser only.
+      </details>}
       <div className="queue-foot">
         <button className="link-btn" onClick={() => setAdding((x) => !x)} aria-expanded={adding}>{adding ? 'Close the task form' : '+ Add a task'}</button>
-        {leads.length > top && (
-          <button className="link-btn" onClick={() => setShowAll((x) => !x)}>{showAll ? `Show top ${top}` : `Show all ${plural(leads.length, 'account')} with open work`}</button>
+        {leads.length > todays.length && (
+          <button className="link-btn" onClick={() => setShowAll((x) => !x)}>{showAll ? `Show today's ${top}` : `Show all ${plural(leads.length, 'account')} with open work`}</button>
         )}
-        {cleared.length > 0 && (
+        {parked.length > 0 && !own && <span className="small muted">{plural(new Set(parked.map((i) => i.accountId)).size, 'account')} planned for later</span>}
+        {!own && cleared.length > 0 && (
           <button className="link-btn" onClick={() => setShowCleared((x) => !x)} aria-expanded={showCleared}>
             {showCleared ? 'Hide' : 'Show'} {plural(cleared.length, 'done or snoozed item')}
           </button>
         )}
       </div>
-      {showCleared && cleared.length > 0 && (
+      {!own && showCleared && cleared.length > 0 && (
         <ul className="queue-cleared">
           {cleared.map((i) => {
             const a = ACCOUNT_BY_ID.get(i.accountId)!
@@ -580,9 +602,6 @@ export function WorkQueue({ csmName }: { csmName?: string }) {
 
 /** "Why is this ranked here?": the priority split into its parts, on demand. */
 function WhyRanked({ i, detail = [], pinned }: { i: TeamItem; detail?: string[]; pinned?: string }) {
-  const a = ACCOUNT_BY_ID.get(i.accountId)!
-  const b = riskBump(a)
-  const size = i.urgency ? (i.score - b.health - b.renewal) / i.urgency : 1
   return (
     <details className="why-rank small muted">
       <summary>Why here?</summary>
@@ -593,10 +612,6 @@ function WhyRanked({ i, detail = [], pinned }: { i: TeamItem; detail?: string[];
         {`${i.reason ?? i.why}. `}
         {/notice deadline/i.test(`${i.reason ?? ''} ${i.why}`) && 'After the notice deadline, the contract renews or ends without a conversation. '}
         {detail.filter(Boolean).map((d) => <span key={d} className="why-line">{d}</span>)}
-        Priority {Math.round(i.score)} = 
-        Urgency {Math.round(i.urgency)} × size {size.toFixed(2)}
-        {b.health > 0 && ` + ${b.health} poor health`}
-        {b.renewal > 0 && ` + ${b.renewal} ${a.forecast === 'Expected to churn' ? 'called Expected to churn' : 'renewal called In doubt'}`}
       </span>
     </details>
   )

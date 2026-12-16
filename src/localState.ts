@@ -53,3 +53,8 @@ export const readLocal = <T,>(key: string, fallback: T): T => read(key, fallback
 
 /** Change a value from a plain function; every component using the key updates. */
 export const updateLocal = <T,>(key: string, fallback: T, next: (prev: T) => T) => write(key, next(read(key, fallback)))
+
+/** Re-renders on any change here, for views that read many keys at once (round 75: the day's record). */
+let version = 0
+listeners.add(() => { version++ })
+export const useLocalVersion = () => useSyncExternalStore(subscribe, () => version)

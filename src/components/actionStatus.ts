@@ -1,4 +1,5 @@
 import type { Account, Signal } from '../data/generate.ts'
+import { dueIn, openSteps, planFor } from './plan.ts'
 import { readLocal } from '../localState.ts'
 import { PLAYS_KEY, lateStep, type PlayState } from './Playbook.tsx'
 
@@ -25,6 +26,8 @@ export const riskReason = (a: Account) =>
 /** Who is acting, on what, by when (round 24, user and UX judge: the Action column read as one run-on sentence).
  *  The most overdue open signal first, then work under way, then anything assigned. */
 export function nextAction(a: Account, signals: Signal[]) {
+  const plan = openSteps(planFor(a.id))[0] // a plan is what happens next (round 75)
+  if (plan) { const d = dueIn(plan); return { owner: plan.owner, step: plan.text, when: d === null ? 'No date' : d < 0 ? `Overdue ${-d} ${d === -1 ? 'day' : 'days'}` : d === 0 ? 'Due today' : `Due in ${d} ${d === 1 ? 'day' : 'days'}`, late: d !== null && d < 0, others: 0, working: 0 } }
   const mine = signals.filter((s) => s.accountId === a.id && (s.status === 'Open' || s.status === 'Responded'))
   const step = (s: Signal) => (s.status === 'Responded' ? lateStep(s, readLocal<Record<string, PlayState>>(PLAYS_KEY, {})) : undefined) // the account says the same (round 74)
   const pick =

@@ -9,8 +9,12 @@ import { sortForAttention } from '../components/signals.tsx'
 import { AccountTable } from '../components/AccountTable.tsx'
 import { useLocalState } from '../localState.ts'
 import { contactTarget } from '../components/ContactLine.tsx'
+import { useCover } from '../components/WorkQueue.tsx'
+import { OneOnOne } from '../components/OneOnOne.tsx'
+import { askCsm, managerNeeds } from '../components/managerList.ts'
+import { MANAGER, usePlans } from '../components/plan.ts'
 import { TOUCHES_KEY, type Touches } from '../components/AccountActivity.tsx'
-import { usePlays } from '../components/Playbook.tsx'
+import { usePlays, usePlayedSignals } from '../components/Playbook.tsx'
 import { useState } from 'react'
 import { BookMove } from '../components/BookMove.tsx'
 import { WorkQueue } from '../components/WorkQueue.tsx'
@@ -253,6 +257,8 @@ function TopAtRisk() {
   // and Most urgent skips the top 5 by ARR because they are here, so those two showed nowhere.
   const byArr = [...atRisk].sort((x, y) => y.arr - x.arr)
   const top = byArr.slice(0, 5)
+  const planOf = usePlans()
+  const every = managerNeeds(accounts, usePlayedSignals(), planOf), needs = every.filter((x) => top.includes(x.a)), more = every.length - needs.length
   return (
     <Card
       title="Largest accounts at risk"
@@ -285,8 +291,11 @@ function TopAtRisk() {
           } },
           { label: 'Next step', cell: (a) => {
             const n = nextAction(a, signals)
-            if (!n) return <span className="muted">No open step</span>
-            return <>{n.step}<div className={`acct-sub${n.late ? ' warn-text' : ''}`}>{n.when}{n.owner !== a.csm ? `, ${n.owner}` : ''}</div></>
+            const x = needs.find((y) => y.a === a)
+            const ask = x && !x.asked && !x.answered && x.step?.owner !== MANAGER && <button type="button" className="link-btn small" onKeyDown={(e) => e.stopPropagation()} onClick={(e) => { e.stopPropagation(); askCsm(a, x.why) }}>Ask {a.csm.split(' ')[0]}</button>
+            if (!n) return <><span className="muted">No open step</span>{ask && <div>{ask}</div>}</>
+            if (x?.answered) return <><strong>{x.answered.owner.split(' ')[0]}:</strong> {x.answered.result || 'done'}<div className="acct-sub">Answered your question</div></>
+            return <>{n.step}<div className={`acct-sub${n.late ? ' warn-text' : ''}`}>{n.when}{n.owner !== a.csm ? `, ${n.owner}` : ''}</div>{ask}</>
           } },
         ]}
       />
@@ -294,6 +303,7 @@ function TopAtRisk() {
       <div className="small" style={{ marginTop: 10 }}>
         Renewing in 120 days: <strong className="num">{fmtMoney(fc.renewing)}</strong>; risk-adjusted <strong className="num">{fmtMoney(fc.riskAdjusted)}</strong> ({fmtPct(M.ratio(fc.riskAdjusted, fc.renewing))}, CSM forecast).{' '}
         <button className="link-btn" onClick={() => setTab('renewals')}>Renewal forecast ›</button>
+        {more > 0 && <>{' · '}<button className="link-btn" onClick={() => document.querySelector('.work-card')?.scrollIntoView({ block: 'start', behavior: 'smooth' })}>{plural(more, 'more account')} {more === 1 ? 'needs' : 'need'} you ›</button></>}
       </div>
     </Card>
   )
@@ -323,6 +333,7 @@ function BookOfBusiness() {
   const { accounts, signals, filters, setFilters, openView } = useAppState()
   const [sort, setSort] = useState<{ key: BookKey; dir: 1 | -1 }>({ key: 'arr', dir: -1 })
   const [allOnPhone, setAllOnPhone] = useState(false)
+  const cover = useCover(), [openedAt] = useState(() => Date.now())
   const books = M.csmBooks(accounts, signals).filter((b) => filters.csm === 'All' || b.csm === filters.csm)
   const rows = [...books].sort((x, y) => {
     const d = sort.key === 'csm' ? x.csm.localeCompare(y.csm) : (x[sort.key] as number) - (y[sort.key] as number)
@@ -347,8 +358,8 @@ function BookOfBusiness() {
   return (
     <Card
       title="Book of business"
-      sub={`${plural(books.length, 'CSM')} · ${plural(live.length, 'account')} · ${fmtMoney(totalArr)} ARR. Click a CSM to open their book.`}
-      actions={<button type="button" className="btn" onClick={() => openView({ title: 'Move a book', subtitle: 'Pass every account from one CSM to another', body: () => <BookMove /> })}>Move a book</button>}
+      sub={`${plural(books.length, 'CSM')} · ${plural(live.length, 'account')} · ${fmtMoney(totalArr)} ARR. Click a CSM to open their book. Accounts bar: accounts against the industry benchmark for the CSM's coverage (about 22 high-touch, 49 mid-touch, 144 scaled); amber means above 90%. NRR and GRR cover the last 12 months. ▼ amber = below target (NRR 100%, GRR 90%, checkpoints on time 70%).`}
+      actions={<button type="button" className="btn" onClick={() => openView({ title: 'Cover or move a book', subtitle: 'When a CSM is away for a while, or leaving', body: () => <BookMove /> })}>Cover or move a book</button>}
     >
       {/* Round 28 (UX judges): on phones the 7 CSM cards pushed Most urgent 4–6 screens down; phones show the total and
           the top 3, with the rest one tap away. Desktop shows every row. */}
@@ -397,7 +408,8 @@ function BookOfBusiness() {
                 >
                   <td>
                     <div className="acct-name">{b.csm}</div>
-                    <div className="acct-sub">{b.coverage}</div>
+                    {cover?.from === b.csm && <div className="acct-sub"><strong>{cover.start && cover.start > openedAt ? 'Away soon' : 'Away'}</strong>, {cover.to.split(' ')[0]} {cover.start && cover.start > openedAt ? 'will cover' : 'covers'} {cover.accounts.length}</div>}
+                    <div className="acct-sub">{b.coverage} · <button type="button" className="link-btn small" onKeyDown={(e) => e.stopPropagation()} onClick={(e) => { e.stopPropagation(); openView({ title: `1:1 with ${b.csm}`, subtitle: 'What to praise, what to push on, and three accounts to discuss', body: () => <OneOnOne csmName={b.csm} /> }) }}>1:1 brief</button></div>
                   </td>
                   {/* Round 29 (user): accounts against capacity as a bar again; amber above 90% of the benchmark. */}
                   <td title={`${b.accounts} accounts of a ${b.benchmark}-account benchmark for ${b.coverage.toLowerCase()} coverage${near ? ': near the limit' : ''}`}>
@@ -420,9 +432,6 @@ function BookOfBusiness() {
           {allOnPhone ? 'Show the top 3' : `Show all ${rows.length} CSMs`}
         </button>
       )}
-      <div className="small muted" style={{ marginTop: 8 }}>
-        Accounts bar: accounts against the industry benchmark for the CSM's coverage (about 22 high-touch, 49 mid-touch, 144 scaled); amber means above 90%. NRR and GRR cover the last 12 months. ▼ amber = below target (NRR 100%, GRR 90%, checkpoints on time 70%).
-      </div>
     </Card>
   )
 }

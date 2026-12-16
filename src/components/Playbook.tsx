@@ -45,6 +45,12 @@ export function playProgress(s: Signal, plays: Record<string, PlayState>) {
 /** The checkpoint a missed-checkpoint signal was raised for: it opens two days after the date (round 74, CS Ops judge). */
 export const signalCheckpoint = (s: Signal, a: Account) => [...a.checkpoints].sort((x, y) => Math.abs(x.dueDay + 2 - s.createdDay) - Math.abs(y.dueDay + 2 - s.createdDay))[0]
 
+/** Answered late, the remaining steps start counting from today, so good work doesn't create new failures (round 75, CSM). */
+export function redated(s: Signal, steps: boolean[], due: Record<number, number> = {}): Record<number, number> {
+  const from = PLAYBOOKS[s.type][answerStep(s.type)].hours
+  return { ...due, ...Object.fromEntries(PLAYBOOKS[s.type].flatMap((p, i) => (steps[i] || (due[i] ?? stepDue(s, i)) >= 0 ? [] : [[i, 1 + Math.max(0, p.hours - from) / 24]]))) }
+}
+
 /** "Step 3 overdue 21 days": the first open step past its date. One rule for the signal card and Needs attention (round 73). */
 export function lateStep(s: Signal, plays: Record<string, PlayState>): string | undefined {
   if (s.type === 'CTA') return
@@ -92,7 +98,8 @@ export function SignalPlaybook({ s, a }: { s: Signal; a: Account }) {
   const ownerOf = (i: number) => plays[s.id]?.owners?.[i] ?? ownerName(PLAYBOOKS[s.type][i].owner, a)
   const toggle = (i: number) => {
     const doing = !steps[i]
-    update({ steps: steps.map((v, j) => (j === i ? !v : doing && i === answerStep(s.type) && j < i ? true : v)) })
+    const after = steps.map((v, j) => (j === i ? !v : doing && i === answerStep(s.type) && j < i ? true : v))
+    update({ steps: after, ...(doing && i === answerStep(s.type) ? { due: redated(s, after, plays[s.id]?.due) } : {}) })
     if (i === 0) syncCheckpoint(doing)
     // A finished step goes on the account's activity timeline, so the record shows what was done and by whom.
     const text = `${s.type} playbook: ${PLAYBOOKS[s.type][i].text}`
