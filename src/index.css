@@ -139,7 +139,7 @@ a { color: var(--accent-text); }
 .subtabs button { border: 0.5px solid var(--border); background: none; padding: 5px 12px; border-radius: 999px; color: var(--text-2); cursor: pointer; white-space: nowrap; font: inherit; font-size: 13px; min-height: 30px; }
 .subtabs button:hover { color: var(--text); background: var(--hover); }
 .subtabs button[aria-selected='true'] { color: var(--text); background: var(--surface-2, var(--hover)); border-color: var(--border-strong); font-weight: 500; }
-.subtabs button:focus-visible, .tabs button:focus-visible { outline: 2px solid var(--series-1); outline-offset: 2px; }
+.subtabs button:focus-visible, .tabs button:focus-visible { outline: 2px solid var(--series-1); outline-offset: -2px; }
 .footer { margin-top: 40px; padding-top: 16px; border-top: 0.5px solid var(--border); color: var(--text-3); font-size: 12px; display: flex; flex-wrap: wrap; gap: 8px 24px; }
 
 
@@ -405,7 +405,7 @@ details.ref p { font-size: 13px; line-height: 1.6; max-width: 80ch; }
 .chip:hover { background: var(--hover); }
 
 /* ---------- toast (undo after Done / Snooze) ---------- */
-.toast { position: fixed; left: 50%; bottom: 20px; transform: translateX(-50%); z-index: 60; display: flex; gap: 12px; align-items: center; padding: 10px 14px; border-radius: 10px; background: var(--text); color: var(--surface); font-size: 13px; box-shadow: 0 4px 16px rgba(0, 0, 0, 0.18); max-width: calc(100vw - 32px); }
+.toast { position: fixed; left: 50%; bottom: 20px; transform: translateX(-50%); z-index: 39 /* under an open panel, so it never covers its buttons */; display: flex; gap: 12px; align-items: center; padding: 10px 14px; border-radius: 10px; background: var(--text); color: var(--surface); font-size: 13px; box-shadow: 0 4px 16px rgba(0, 0, 0, 0.18); max-width: calc(100vw - 32px); }
 .toast button { border: 0; background: none; color: inherit; font: inherit; font-weight: 600; text-decoration: underline; cursor: pointer; min-height: 24px; }
 .add-task { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; padding: 10px 0 12px; border-bottom: 0.5px solid var(--border); margin-bottom: 8px; }
 .add-task .input-sm { font-size: 13px; padding: 4px 8px; flex: 1 1 240px; min-width: 0; }
@@ -605,8 +605,6 @@ tr.clickable:hover .acct-name, button.row:hover .acct-name { text-decoration: un
    the row is in the CSM's book, one tap away. */
 @media (max-width: 600px) {
   /* Round 29: Share of ARR removed; columns are CSM, Accounts (capacity bar), ARR, NRR, GRR, At risk, Overdue, Checkpoints. */
-  .team-table td:nth-child(4), .team-table td:nth-child(5),
-  .team-table td:nth-child(7), .team-table td:nth-child(8) { display: none; }
   .team-table tr { grid-template-columns: repeat(3, minmax(0, 1fr)); }
 }
 /* Round 25: the page area takes focus on a page change so screen readers land on it, but it is not a control, so
@@ -1176,8 +1174,8 @@ td.nowrap { white-space: nowrap; }
 .work-row:hover { background: var(--hover); }
 .work-rank { grid-row: 1; color: var(--text-3); font-size: 13px; text-align: right; }
 .work-who { grid-column: 2; grid-row: 1; display: flex; flex-wrap: wrap; align-items: baseline; gap: 2px 10px; min-width: 0; }
-.work-open { border: 0; background: none; padding: 0; font: inherit; font-size: 15px; font-weight: 600; color: var(--text); cursor: pointer; text-align: left; min-height: 24px; }
-.work-row:hover .work-open { color: var(--accent-text); }
+.work-open { border: 0; background: none; padding: 0; font: inherit; font-size: 15px; font-weight: 600; color: var(--accent-text); cursor: pointer; text-align: left; min-height: 24px; }
+.work-open:hover { text-decoration: underline; }
 .work-meta { font-size: 13px; color: var(--text-2); }
 .work-risk { color: var(--critical-text); font-weight: 500; }
 .work-task { grid-column: 2 / -1; display: flex; align-items: baseline; gap: 8px; font-size: 14px; min-width: 0; }
@@ -1189,7 +1187,20 @@ td.nowrap { white-space: nowrap; }
 .work-foot .link-btn { font-size: 13px; }
 .work-foot .text { color: var(--text); }
 .work-side { grid-column: 3; grid-row: 1; display: flex; align-items: center; gap: 8px; }
-.work-more { width: 74px; }
+.work-more { white-space: nowrap; gap: 4px; }
+.more { position: relative; }
+.level-bar .level-0, .adopt-0 { background: var(--good); }
+.level-bar .level-1, .adopt-1 { background: #64748B; }
+.level-bar .level-2, .adopt-2 { background: var(--warning); }
+.issue-said { display: block; color: var(--text-2); }
+h2:focus { outline: none; }
+@media (max-width: 600px) { table.data .row-link { padding-block: 7px; } }
+.more-menu { position: absolute; right: 0; top: calc(100% + 4px); z-index: 30; min-width: 176px; padding: 6px; border-radius: var(--radius); background: var(--surface); box-shadow: 0 0 0 1px var(--border-strong), 0 8px 24px rgba(15, 23, 42, 0.16); cursor: default; }
+.more-menu.is-up { top: auto; bottom: calc(100% + 4px); }
+.more-menu button { display: block; width: 100%; min-height: 30px; padding: 4px 10px; border: 0; border-radius: 5px; background: none; color: var(--text); font: inherit; font-size: 13px; text-align: left; cursor: pointer; }
+.more-menu button:hover, .more-menu button:focus { background: var(--hover); }
+.more-menu button:focus-visible { outline: 2px solid var(--primary); outline-offset: -2px; }
+.more-group { margin-top: 4px; padding: 6px 10px 2px; border-top: 0.5px solid var(--border); font-size: 12px; color: var(--text-2); }
 .work-row .outcome-ask { grid-column: 2 / -1; cursor: default; }
 .work-row.queue-sub { padding-block: 8px; border-top-style: dashed; }
 .work-row.queue-sub .work-task { grid-column: 2; grid-row: 1; padding-left: 12px; }
@@ -1222,7 +1233,8 @@ td.nowrap { white-space: nowrap; }
   .work-row .outcome-ask { order: 6; }
   .work-side .pill { margin-right: auto; min-width: 0; font-size: 12px; padding-inline: 7px; white-space: nowrap; }
   .work-side .btn, .work-more { flex: none; }
-  .work-more { width: 66px; padding-left: 6px; }
+  .more-menu button { min-height: 40px; }
+  .more-menu { max-height: 70vh; overflow-y: auto; }
   .work-side .btn, .work-more { min-height: 36px; }
 }
 /* 2026-12-15 (user: the rows take up too much space): two lines. Contact and "+N more" sit at the right of line 2. */
@@ -1232,4 +1244,24 @@ td.nowrap { white-space: nowrap; }
   .work-side { justify-self: end; }
   .work-task { grid-column: 2; grid-row: 2; }
   .work-foot { grid-column: 3; grid-row: 2; justify-content: flex-end; max-width: 380px; }
+}
+
+/* ---------- Round 76: what is coming up, and follow-ups that share a cause ---------- */
+.coming, .issues { margin-top: 14px; padding-top: 12px; border-top: 0.5px solid var(--border); }
+.coming h3, .issues h3 { margin: 0 0 4px; font-size: 13px; font-weight: 600; color: var(--text-2); }
+.coming section + section { margin-top: 10px; }
+.coming ul { list-style: none; margin: 0; padding: 0; }
+.coming li { display: flex; flex-wrap: wrap; align-items: baseline; gap: 2px 10px; padding: 4px 0; font-size: 14px; }
+.coming .work-open { font-size: 14px; }
+.small-urgent { display: flex; flex-wrap: wrap; align-items: baseline; gap: 2px 12px; padding: 10px 0; border-top: 0.5px solid var(--border); font-size: 13px; }
+.issue-list { list-style: none; margin: 0; padding: 0; }
+.issue-list li { display: flex; align-items: flex-start; gap: 10px; padding: 10px 0; border-bottom: 0.5px solid var(--border); }
+.issue-list input { margin-top: 3px; width: 16px; height: 16px; flex: none; }
+.issue-list label { flex: 1 1 auto; min-width: 0; cursor: pointer; }
+.share { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 14px; margin-top: 8px; }
+.change-story p + p { margin-top: 8px; }
+.acct-facts .edit-value { min-height: 24px; }
+@media (max-width: 600px) {
+  table.data thead button { visibility: hidden; } /* the Sort menu does this job; hidden headers took focus (round 76) */
+  .work-row .work-open, .work-task .link-btn, .work-side .work-more { min-height: 40px; }
 }

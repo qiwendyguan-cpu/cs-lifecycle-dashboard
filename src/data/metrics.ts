@@ -68,6 +68,8 @@ export const isAtRisk = (a: Account) => isScored(a) && a.health < 50
 export const riskReason = (_a: Account) => "At risk"
 /** Where the score and the CSM call disagree: the accounts a manager should ask about. */
 /** The call as shown: a Commit that comes from an auto-renewing contract is not the CSM's confidence, so it says so (round 59). */
+/** The notice date passed on a contract that renews by itself: the renewal date is no longer a deadline. */
+export const lockedIn = (a: Account) => !!a.renewsByContract && a.forecast === 'Commit'
 export const callText = (a: Account): string => (a.forecast === 'Commit' && a.renewsByContract ? 'Commit (by contract)' : a.forecast ?? '')
 export type Conflict = { direction: 'Too optimistic?' | 'Too cautious?' | 'Renews by contract'; detail: string }
 export const forecastConflict = (a: Account): Conflict | null => {
@@ -76,6 +78,9 @@ export const forecastConflict = (a: Account): Conflict | null => {
   if (a.health < 50 && !isRiskyCall(a.forecast)) return a.renewsByContract
     ? { direction: 'Renews by contract', detail: `${a.forecast} because the notice date passed, but health is ${a.health}` }
     : { direction: 'Too optimistic?', detail: `${a.forecast}, but health is ${a.health}` }
+  // Round 76 (CS Ops judge): called to renew in full while they ask for fewer seats.
+  if (a.seatReductionRequested && lockedIn(a)) return { direction: 'Renews by contract', detail: `Commit because the notice date passed, but they asked to cut seats (${a.activeSeats} of ${a.seats} in use)` }
+  if (a.seatReductionRequested && !isRiskyCall(a.forecast)) return { direction: 'Too optimistic?', detail: `${a.forecast}, but they asked to cut seats (${a.activeSeats} of ${a.seats} in use)` }
   return null
 }
 export const arrAtRisk = (accts: Account[]) => sum(accts.filter(isAtRisk).map((a) => a.arr))
@@ -445,3 +450,6 @@ export const renewalToWork = (a: Account, window = RENEWAL_WINDOW) => {
   const n = noticeDayOf(a)
   return n !== null && n >= 0 && n <= window
 }
+
+/** Days from today to the end of this quarter. */
+export const quarterEnd = () => { const now = dateOf(0); return Math.round((Date.UTC(now.getUTCFullYear(), Math.floor(now.getUTCMonth() / 3) * 3 + 3, 0) - now.getTime()) / 86_400_000) }

@@ -2,8 +2,9 @@
 // account: where it stands, how they use the product, what is coming that they asked for, and an
 // agenda (suggested items plus the customer's own, saved in this browser). Copy it as text.
 import { useEffect, useState } from 'react'
-import { contractFor, notBought } from '../data/contract.ts'
-import { recentChanges } from '../data/activity.ts'
+import { contractFor, looksDelivered, notBought, priceLockOwed } from '../data/contract.ts'
+import { onboardingRecords } from '../data/onboarding.ts'
+import { activityFor, recentChanges } from '../data/activity.ts'
 import { FEATURES, HEALTH_PART_LABELS, type Account, type HealthParts, type Signal } from '../data/generate.ts'
 import { usePlayedSignals } from './Playbook.tsx'
 import * as M from '../data/metrics.ts'
@@ -38,11 +39,14 @@ function brief(a: Account, signals: Signal[], nextStep?: string) {
   // Round 27 (CS Ops judge): with no promises tracked, the part is a neutral default, not a strength to present.
   const caveat = strongest.k === 'promises' && a.promises.length === 0 ? ', a default since no promises were tracked' : strongest.k === 'promises' && overdue.length ? `, though ${overdue.length === 1 ? 'one promise is' : `${overdue.length} promises are`} still overdue` : ''
   const asks = requestsFor(a).map((r) => ({ ...r, def: REQUESTS.find((d) => d.id === r.requestId)! }))
+  const addOn = onboardingRecords([a]).find((r) => r.dealType === 'Expansion')
   const state = [
     ...(p1 ? [`Act first: ${p1}.`] : []),
     `ARR ${fmtMoney(a.arr)} · ${a.seats} seats · renews ${a.renewalDay !== null ? `${fmtDate(a.renewalDay)} (${fmtRelDays(a.renewalDay)})${contractFor(a).autoRenew ? '' : ', when signed'}` : '—'}${a.forecast ? ` · Forecast call: ${M.callText(a)}` : ''}`,
     // Round 67 (UX judge): same rule as the panel, which says not scored yet before kickoff.
     a.stage === 'Contract signed' ? 'Health not scored yet: scoring starts at kickoff.' : `Health ${a.health} (${dHealth >= 0 ? '+' : '−'}${Math.abs(dHealth)} ${wks < 13 ? 'since signing' : 'over 13 weeks'}). Strongest: ${HEALTH_PART_LABELS[strongest.k].toLowerCase()} (${strongest.v})${caveat}. Weakest: ${HEALTH_PART_LABELS[parts[0].k].toLowerCase()} (${parts[0].v}).`,
+    ...((n) => (n !== null && n >= 0 && n <= 120 ? [`‖ Notice deadline ${fmtDate(n)} (${fmtRelDays(n)}).`] : []))(contractFor(a).noticeDay),
+    ...(addOn ? [`New since the last review: ${addOn.services[0]}, signed ${fmtDate(addOn.signedDay)} (+${fmtMoney(addOn.dealArr)} ARR).`] : []),
     open.length ? `${open.length} open risk signal${open.length > 1 ? 's' : ''}: ${[...new Set(open.map((s) => s.type === 'CTA' ? 'Sale promise late' : s.type))].join(', ')}.` : 'No open risk signals.',
     ...(lastSaid ? [`Latest survey: NPS ${lastSaid.score} from ${lastSaid.who} (${fmtRelDays(lastSaid.day)}): “${lastSaid.comment}”`] : []),
     ...(nextStep ? [`Current next step: ${nextStep}`] : []),
@@ -62,17 +66,31 @@ function brief(a: Account, signals: Signal[], nextStep?: string) {
     `${a.activeSeats} of ${a.seats} seats active (${fmtPct(M.utilization(a))}), ${seats4w === 0 ? 'flat' : `${seats4w > 0 ? 'up' : 'down'} ${Math.abs(seats4w)}`} in the last 4 weeks.`,
     // Round 37 (front-line CSM judge): "0 of 8" next to 64 active seats read as broken; the seats use the core product.
     used.length ? `Using ${used.length} of ${FEATURES.length} features: ${used.join(', ')}.` : `Active seats log in, but none of the ${FEATURES.length} tracked features is in regular use yet.`,
-    unused.length ? `Not yet using: ${unused.join(', ')}.${troubled ? '‖ Fix the open issues before showing anything new.' : '‖ Pick one to show in the meeting.'}` : notOwned.length ? 'Using every feature they bought.' : 'Using every feature.',
+    unused.length ? `Not yet using: ${unused.join(', ')}.${troubled ? '‖ Fix the open issues before showing anything new.' : '‖ Pick one to show in the meeting.'}` : notOwned.length ? `Using every feature they bought${addOn ? `; ${addOn.services[0]} is still being set up` : ''}.` : 'Using every feature.',
     ...(notOwned.length ? [`‖ Not bought: ${notOwned.join(', ')}.`] : []),
   ]
   const notUsed = delivered.filter((p) => unused.some((f) => p.text.toLowerCase().includes(f.toLowerCase())))
   // Round 66 (CSM judge): a promise over a year late is one to close out, not one to bring up as owed.
-  const owed = overdue.filter((p) => p.dueDay >= -365), old = overdue.filter((p) => p.dueDay < -365)
+  const live = (p: (typeof overdue)[number]) => p.dueDay >= -365 || (priceLockOwed(a) && p.text.startsWith('Pricing locked')) // round 76 (CS Ops judge): a price lock matters until the renewal is signed
+  const owed = overdue.filter((p) => live(p) && !looksDelivered(a, p.text)), old = overdue.filter((p) => !live(p) && !looksDelivered(a, p.text)), seem = overdue.filter((p) => looksDelivered(a, p.text))
+  // Round 76 (both CSMs: "proving value is the part I never have time for"): what the record already proves, best first.
+  const w0 = a.activeSeatsWeekly[0], solved = activityFor(a, signals).filter((x) => x.kind === 'Ticket' && x.day >= -90 && x.detail === 'Solved').length
+  const shipped = asks.filter((x) => x.def.status.startsWith('Shipped')), all = responsesFor(a), fan = all.at(-1)?.score !== undefined && all.at(-1)!.score <= 6 ? undefined : all.filter((r) => r.score >= 9 && all.findLast((x) => x.who === r.who) === r).at(-1) // never praise from someone who has since changed their mind
+  const results = [
+    ...(plan ? plan.goals.filter((g) => g.status === 'Done').map((g) => `Goal reached: ${g.goal.charAt(0).toLowerCase()}${g.goal.slice(1)}.`) : []),
+    a.activeSeats > w0 && w0 > 0 && (a.activeSeats - w0) / w0 >= 0.05 ? `${a.activeSeats} people now use it every month, up from ${w0} three months ago.` : M.utilization(a) >= 0.6 ? `${a.activeSeats} of ${a.seats} people use it every month.` : null,
+    used.length >= 4 ? `${used.length} parts of the product are in regular use.` : null,
+    solved >= 2 ? `${solved} support tickets solved in the last 90 days.` : null,
+    shipped.length ? `Shipped since they asked: ${shipped.map((x) => x.def.title).join(', ')}.` : null,
+    fan ? `In their words: “${fan.comment}” (${fan.who}).` : null,
+  ].filter(Boolean) as string[]
   const value = [
     // A delivered promise for a feature they don't use says so, instead of contradicting "Not yet using".
-    delivered.length ? null : '‖ No result recorded yet. Add one under "Results to show" below.',
+    ...results,
+    delivered.length || results.length ? null : '‖ No result on record yet. Add one under "Results to show" below.',
     delivered.length ? `Delivered: ${delivered.map((p) => p.text).join('; ')}.${notUsed.length ? `‖ Built, not used yet: ${notUsed.map((p) => p.text).join('; ')}.` : ''}` : null,
     owed.length ? `Still to deliver: ${owed.map((p) => p.text).join('; ')}.‖ Own it before they raise it.` : null,
+    seem.length ? `‖ Looks delivered, since they use it: ${seem.map((p) => p.text).join('; ')}. Confirm and close it.` : null,
     old.length ? `‖ Over a year late: ${old.map((p) => p.text).join('; ')}. Deliver it, or agree it is no longer wanted.` : null,
     a.onboarding.goLiveDay !== null ? `Live since ${fmtDate(a.closeDay + a.onboarding.goLiveDay)}.` : 'Not live yet.',
   ].filter(Boolean) as string[]
@@ -91,12 +109,7 @@ function brief(a: Account, signals: Signal[], nextStep?: string) {
     a.renewalDay !== null && a.renewalDay <= 180 ? 'Renewal: timeline and who signs' : null,
     'Next steps and owners',
   ].filter(Boolean) as string[]
-  // Real results only: goals reached, promises kept, seats in use.
-  const results = [
-    ...(plan ? plan.goals.filter((g) => g.status === 'Done').map((g) => `Goal reached: ${g.goal.charAt(0).toLowerCase()}${g.goal.slice(1)}`) : []),
-    ...(M.utilization(a) >= 0.6 ? [`${a.activeSeats} of ${a.seats} people on the team use it every month`] : []),
-  ]
-  return { state, usage, value, goals, roadmap, agenda, results }
+  return { state, usage, value, goals, roadmap, agenda }
 }
 
 const selectAll = (el: HTMLTextAreaElement | null) => { el?.focus(); el?.select() }
@@ -138,7 +151,6 @@ export function QbrPrep({ a }: { a: Account }) {
       <div>
         <label className="flow-title" htmlFor={`qbr-result-${a.id}`}>Results to show</label>
         <textarea id={`qbr-result-${a.id}`} className="input" rows={2} placeholder="One number they care about, such as hours saved. It goes under Value delivered in the copy" value={result} onChange={(e) => setResult(e.target.value)} />
-        {!result.trim() && b.results.length > 0 && <button type="button" className="link-btn small" onClick={() => setResult(b.results.join('\n'))}>Use what the record shows: {b.results[0].charAt(0).toLowerCase()}{b.results[0].slice(1)}{b.results.length > 1 ? `, and ${b.results.length - 1} more` : ''}</button>}
       </div>
       <div>
         <label className="flow-title" htmlFor={`qbr-${a.id}`}>Their agenda</label>

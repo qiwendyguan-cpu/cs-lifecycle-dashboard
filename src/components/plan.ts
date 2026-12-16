@@ -2,9 +2,8 @@
 // brought the same ask back). A plan is a few steps, each with a person and a date. The first open step is still the
 // account's next step everywhere else (Today's work, the tables, QBR prep). Saved in this browser.
 import { contractFor } from '../data/contract.ts'
-import { ACCOUNTS, CS_MANAGER, isRiskyCall, type Account } from '../data/generate.ts'
+import { ACCOUNTS, CS_MANAGER, type Account } from '../data/generate.ts'
 import { EDITS_KEY, type EditStore } from '../data/edits.ts'
-import { isAtRisk } from '../data/metrics.ts'
 import { stepKind } from '../data/playbooks.ts'
 import type { CustomTask } from '../data/workQueue.ts'
 import { readLocal, updateLocal, useLocalState } from '../localState.ts'
@@ -60,7 +59,7 @@ export function writePlan(id: string, steps: PlanStep[]) {
   })
   updateLocal<CustomTask[]>(TASKS, [], (p) => [
     ...p.filter((t) => t.id !== `next-${id}`),
-    ...(next && next.due !== null ? [{ id: `next-${id}`, accountId: id, title: next.owner === csm ? `Next step: ${next.text}` : `Waiting on ${next.owner}: ${next.text}`, owner: csm, createdAt: next.at, dueInDays: next.due }] : []),
+    ...(next && next.due !== null ? [{ id: `next-${id}`, accountId: id, title: next.owner === csm || next.ask ? `Next step: ${next.text}` : `Waiting on ${next.owner}: ${next.text}`, owner: csm, createdAt: next.at, dueInDays: next.due }] : []),
   ])
 }
 let n = 0
@@ -91,22 +90,11 @@ export function backIn(a: Account, steps: PlanStep[], now = Date.now()): number 
   return Math.max(1, Math.min(due, ...limits))
 }
 
-/** Why an account can't leave today's list on a plan or an email alone (round 75, both CSMs: "done comes too easily on the
- *  accounts I could lose"). Null = it can. */
-export function pressing(a: Account, items: { id: string; kind: string; title: string; dueDay: number | null; reason?: string; urgency: number }[]): string | null {
-  const shaky = isRiskyCall(a.forecast) || isAtRisk(a), notice = contractFor(a).noticeDay
-  if (shaky && notice !== null && notice >= 0 && notice <= 7) return `the notice deadline is ${notice <= 1 ? (notice === 0 ? 'today' : 'tomorrow') : `in ${notice} days`}`
-  if (isRiskyCall(a.forecast) && a.renewalDay !== null && a.renewalDay >= 0 && a.renewalDay <= 14) return `it renews in ${a.renewalDay} days`
-  const late = items.find((i) => i.kind === 'Risk signal' && i.dueDay !== null && i.dueDay < 0 && !i.reason?.startsWith('Follow-up:') && !i.title.startsWith('Close out'))
-  if (late) return `${late.title.charAt(0).toLowerCase()}${late.title.slice(1)} is overdue`
-  if (items.some((i) => i.kind === 'Billing' && i.urgency >= 88)) return 'an invoice is over 60 days late'
-  return null
-}
-/** Spoke with the customer today: that clears the account until tomorrow, whatever else is open. */
-export const spokeToday = (id: string) => readLocal<LogNote[]>(`notes:${id}`, []).some((n) => (n.kind === 'Call' || n.kind === 'Meeting') && n.at >= new Date().setHours(0, 0, 0, 0))
+/** Calendar days from now until a stored time: the same answer whatever the hour, and after a reload. */
+export const daysAhead = (until: number, now: number) => Math.max(1, Math.round((new Date(until).setHours(0, 0, 0, 0) - new Date(now).setHours(0, 0, 0, 0)) / DAY_MS))
 
 /** Everything a wrap-up can change, so one Undo takes it all back. */
-const KEYS: [string, unknown][] = [['playbooks', {}], ['work-queue', {}], [TASKS, []], [EDITS_KEY, {}], [PLANS_KEY, {}], ['touches', {}]]
+const KEYS: [string, unknown][] = [['playbooks', {}], ['work-queue', {}], [TASKS, []], [EDITS_KEY, {}], [PLANS_KEY, {}], ['touches', {}], ['onboarding-panel', {}], ['done-log', []]]
 export function snapshot(ids: string[]): () => void {
   const keys: [string, unknown][] = [...KEYS, ...ids.flatMap((id): [string, unknown][] => [[`notes:${id}`, []], [`qbr-result:${id}`, '']])]
   const was = keys.map(([k, empty]): [string, unknown] => [k, readLocal(k, empty)])

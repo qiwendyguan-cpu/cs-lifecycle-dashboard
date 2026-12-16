@@ -91,7 +91,7 @@ export function retentionMovers(accounts: Account[], back: number, periodDays: n
       const older = Math.abs(p.old) >= (Math.abs(p.now) < 0.005 ? 0.005 : 0.05) ? // beside a real change, only when it matters
         `${signed(p.old)} from older changes leaving the 12-month window` : ''
       if (whole && Math.abs(p.now) >= 0.005 && older) return `${signed(p.now + p.old)} in all · ${what}; ${older}`
-      return Math.abs(p.now) < 0.005 ? `${older || signed(p.old)} · ${what}` : `${signed(p.now)} · ${what}${older ? `; ${older}` : ''}`
+      return Math.abs(p.now) < 0.005 ? `${older || signed(p.old)} · ${what}` : `${signed(whole ? p.now + p.old : p.now)} · ${what}${older ? `; ${older}` : ''}`
     },
   }
 }
@@ -155,8 +155,8 @@ export function retentionStory(accounts: Account[], back: number, kind: 'NRR' | 
   return out
 }
 
-/** Round 66 (Head of CS judge): the tile said "better" where its own note said work had not sped up. */
-export const ttvMostlyPlan = (accounts: Account[], periodDays: number) => /not because (work|of delays)/.test(ttvStory(accounts, periodDays)[0])
+/** Why the median moved, when it was the mix and not the work: "fewer go-lives were Enterprise" (round 76, CS Ops judge). */
+export const ttvWhy = (accounts: Account[], periodDays: number) => /mostly because (.*), not because/.exec(ttvStory(accounts, periodDays)[0])?.[1]
 
 /** Time to value: median days from signature to go-live, this period vs the one before. */
 export function ttvStory(accounts: Account[], periodDays: number): string[] {

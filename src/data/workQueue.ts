@@ -4,7 +4,7 @@
 // risk; see priority() below.
 import { CSMS, isRiskyCall, type Account, type Csm, type Signal } from './generate.ts'
 import { levelOf, overdueInvoices } from './invoices.ts'
-import { HEALTH_DROP, healthChange4w, isAtRisk, median } from './metrics.ts'
+import { HEALTH_DROP, healthChange4w, isAtRisk, lockedIn, median } from './metrics.ts'
 import { contractFor } from './contract.ts'
 import { contactsFor } from './relationships.ts'
 import { whyAtRisk } from './riskReason.ts'
@@ -52,8 +52,10 @@ export function buildWorkQueue(book: Account[], signals: Signal[], csmName: stri
     // Round 66 (four judges): a promise raised as a signal is named, and counts from the promise's own due date.
     const promiseDue = s.type === 'CTA' ? livePromiseDue(acct) : null
     // Round 39 (front-line CSM judge): a year-old close-out ranks below live risk signals.
-    items.push({ id: `sig:${s.id}`, accountId: s.accountId, kind: 'Risk signal', title: closeOut ? closeOutTitle(acct) : promiseDue !== null ? promiseTitle(acct) : s.type, why, dueDay: promiseDue ?? s.dueDay, urgency: closeOut ? (acct.renewalDay !== null && acct.renewalDay <= 180 ? 30 : 15) : promiseDue !== null && promiseDue < 0 ? Math.max(urgency, acct.health < 50 ? 90 : 70) : urgency, // round 66 (CS Ops judge): at risk and late on a promise ranks above healthier accounts with the same item
-      reason: followUp ? `Follow-up: health ${acct.health}, renewal not called at risk` : undefined })
+    // Round 76 (CSM judge: "respond in 1h" on a renewal 8 days out sat 13th): a seat cut just before the renewal leads.
+    const cutSoon = s.type === 'Seat reduction' && !lockedIn(acct) && acct.renewalDay !== null && acct.renewalDay >= 0 && acct.renewalDay <= 30
+    items.push({ id: `sig:${s.id}`, accountId: s.accountId, kind: 'Risk signal', title: closeOut ? closeOutTitle(acct) : promiseDue !== null ? promiseTitle(acct) : s.type, why, dueDay: promiseDue ?? s.dueDay, urgency: cutSoon ? 170 : closeOut ? (acct.renewalDay !== null && acct.renewalDay <= 180 ? 30 : 15) : promiseDue !== null && promiseDue < 0 ? Math.max(urgency, acct.health < 50 ? 90 : 70) : urgency, // round 66 (CS Ops judge): at risk and late on a promise ranks above healthier accounts with the same item
+      reason: cutSoon ? `Asking for fewer seats, renews in ${plural(acct.renewalDay!, 'day')}` : followUp ? `Follow-up: health ${acct.health}, renewal not called at risk` : undefined })
   }
 
   // 2026-12-10: onboarding work comes from the nine-step flow (src/data/onboarding.ts), one item per open step.
@@ -116,14 +118,14 @@ export function buildWorkQueue(book: Account[], signals: Signal[], csmName: stri
     // Round 37 (front-line CSM judge: Orchard, 19 days out, seats falling, called to renew, no work): a renewal
     // within 30 days with a weak score or falling seats gets a confirm item even when the call is Commit or Likely.
     const seatDrop = a.seats ? (a.activeSeatsWeekly[12] - a.activeSeatsWeekly[8]) / a.seats : 0
-    if (a.renewalDay !== null && a.renewalDay >= 0 && a.renewalDay <= 30 && (a.forecast === 'Commit' || a.forecast === 'Likely') && (a.health < 70 || seatDrop <= -0.05)) {
-      const weak = [a.health < 70 ? `health ${a.health}` : null, seatDrop <= -0.05 ? `active seats down ${Math.round(-seatDrop * 100)} pts in 4 weeks` : null].filter(Boolean).join(', ')
+    if (!lockedIn(a) && a.renewalDay !== null && a.renewalDay >= 0 && a.renewalDay <= 30 && (a.forecast === 'Commit' || a.forecast === 'Likely') && (a.health < 70 || seatDrop <= -0.05 || a.seatReductionRequested)) {
+      const weak = [a.seatReductionRequested ? 'they asked to cut seats' : null, a.health < 70 ? `health ${a.health}` : null, seatDrop <= -0.05 ? `active seats down ${Math.round(-seatDrop * 100)} pts in 4 weeks` : null].filter(Boolean).join(', ')
       items.push({
         id: `rc:${a.id}`, accountId: a.id, kind: 'Renewal',
         title: `Confirm the renewal in ${plural(a.renewalDay!, 'day')}: ${weak}`,
         why: `Renews in ${plural(a.renewalDay!, 'day')} · called ${a.forecast}${noticeWhy}`,
         reason: `Renews in ${plural(a.renewalDay!, 'day')} with ${weak}; check the call still holds`,
-        dueDay: null, urgency: noticeBoost + 64 + (30 - a.renewalDay) + (a.renewalDay <= 14 ? 40 : 0), // two weeks out, ahead of follow-ups (round 66)
+        dueDay: null, urgency: noticeBoost + 64 + (30 - a.renewalDay) + (a.renewalDay <= 14 ? 40 : 0) + (a.seatReductionRequested ? 25 : 0), // two weeks out, ahead of follow-ups (round 66)
       })
     } else if (a.renewalDay !== null && a.renewalDay >= 0 && !isRiskyCall(a.forecast) && ((notice !== null && notice >= 0 && notice <= 1) || (a.renewalDay <= 10 && !contractFor(a).autoRenew))) {
       // Round 75 (CSM): a deadline today on a Commit showed only in My renewals. Safe calls still need the last word.
@@ -260,13 +262,14 @@ export function onboardingItems(r: OnboardingRecord): Omit<WorkItem, 'score'>[] 
   }
   const kickoffHeld = r.steps.find((s) => s.key === 'kickoff')!.doneDay !== null
   const owners = r.people.filter((p) => (p.role === 'AR owner' || p.role === 'AP owner') && !p.confirmed)
-  if (!kickoffHeld && owners.length) {
+  // Round 76 (CS Ops: a $188K go-live in 6 days read clean with two owners missing): open until go-live, not only until kickoff.
+  if (r.goLive.doneDay === null && owners.length) {
     const roles = owners.map((p) => p.role.replace(' owner', '')).join(' and ')
     out.push({
       id: `onb:${a.id}:owners`, accountId: a.id, kind: 'Onboarding', title: `Confirm the ${roles} ${owners.length === 1 ? 'owner' : 'owners'}`,
-      why: owners.map((p) => (p.name ? `${p.role}: ${p.name}?` : `${p.role}: not found`)).join(' · ') + ' · needed before kickoff',
+      why: owners.map((p) => (p.name ? `${p.role}: ${p.name}?` : `${p.role}: not found`)).join(' · ') + (kickoffHeld ? ' · needed before go-live' : ' · needed before kickoff'),
       // Due the business day before kickoff, so they can be invited (CSM judge). A booked kickoff moves it (WorkQueue).
-      dueDay: prevBusinessDay(r.steps.find((s) => s.key === 'kickoff')!.dueDay!), urgency: 55,
+      dueDay: prevBusinessDay(kickoffHeld ? r.goLive.plannedDay : r.steps.find((s) => s.key === 'kickoff')!.dueDay!), urgency: kickoffHeld && r.goLive.plannedDay <= 14 ? 92 : 55,
     })
   }
   // One item per account for late customer tasks (CSM judge: three separate items for one account).
@@ -332,6 +335,19 @@ export interface CustomTask {
 }
 
 const DAY_MS = 86_400_000
+
+/** Steps past their date in playbooks already under way (round 76, CS Ops: 28 accounts had one and no work item). They left
+ *  the list when the signal was answered; each comes back as one item until it is done. */
+export function stepItems(late: { s: Signal; step: { i: number; text: string; due: number }; total: number }[], accounts: Account[]): TeamItem[] {
+  const byId = new Map(accounts.map((a) => [a.id, a])), medArr = teamMedianArr(accounts)
+  return late.flatMap(({ s, step, total }) => {
+    const a = byId.get(s.accountId)
+    if (!a || a.stage === 'Churned') return []
+    const calm = a.health >= 50 && !isRiskyCall(a.forecast), days = Math.round(-step.due)
+    const urgency = calm ? 58 + Math.min(10, Math.round(days / 3)) : 88 + Math.min(20, days)
+    return [{ id: `step:${s.id}`, accountId: a.id, kind: 'Task' as const, title: step.text, why: `${s.type} playbook, step ${step.i + 1} of ${total}`, dueDay: step.due, urgency, score: priority(urgency, a, medArr), reason: calm ? `Follow-up: health ${a.health}, renewal not called at risk` : undefined, owner: a.csm, assignedFrom: null }]
+  })
+}
 
 /** Custom tasks as queue items, ranked on the same scale as everything else (urgency + account value). */
 export function taskItems(tasks: CustomTask[], accounts: Account[], now: number): TeamItem[] {

@@ -40,6 +40,14 @@ export function notBought(a: Account): string[] {
   return addons().filter((x) => x.feature !== null && left.includes(x.name)).map((x) => FEATURES[x.feature!])
 }
 
+/** A late promise about a feature they already use: the job is to confirm it, not to chase it (round 76, CS Ops judge). */
+export function looksDelivered(a: Account, text: string): boolean {
+  const f = text.startsWith('SSO enabled') ? 'SSO / SCIM' : text.startsWith('CRM integration') ? 'Integrations' : null
+  return f !== null && a.features[FEATURES.indexOf(f)]
+}
+/** A price lock promised at the sale, not in the contract, with the renewal still ahead: it belongs in the offer. */
+export const priceLockOwed = (a: Account) => a.renewalDay !== null && a.renewalDay >= 0 && a.renewalDay <= 180 && a.promises.some((p) => p.status === 'Overdue' && p.text.startsWith('Pricing locked'))
+
 function seeded(id: string) {
   let h = 2166136261
   for (const c of id + ':contract') h = Math.imul(h ^ c.charCodeAt(0), 16777619)
@@ -100,6 +108,11 @@ export function contractFor(a: Account): Contract {
   // A notice deadline only applies to contracts that renew automatically; one that needs a signature
   // simply doesn't renew until it is signed (CS Ops judge, round 15).
   if (!out.autoRenew) out.noticeDay = null
+  // Round 76 (CS Ops judge): an annual invoice falls due near the anniversary. One past due mid-term is a quarterly one.
+  if (a.daysPastDue > 0 && endDay !== null && out.billing !== 'Quarterly') {
+    const off = (((endDay + a.daysPastDue) % 365) + 365) % 365
+    if (Math.min(off, 365 - off) > 45) out.billing = 'Quarterly'
+  }
   contractCache().set(a.id, out)
   return out
 }

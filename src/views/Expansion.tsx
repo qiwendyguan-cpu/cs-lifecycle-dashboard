@@ -9,7 +9,7 @@ import { fmtRelDays, fmtMoney, fmtPct, plural } from '../format.ts'
 import { BarList, Card, Tile } from '../components/ui.tsx'
 import { Waterfall } from '../components/charts.tsx'
 import { AccountTable } from '../components/AccountTable.tsx'
-import { dateOf } from '../data/generate.ts'
+import { dateOf, isRiskyCall } from '../data/generate.ts'
 
 /** Round 31 (Head of CS judge: Expansion had no "who needs help"): open deals that are behind for their close
  *  date (still Identified or Qualified with 30 days or less to go) or sit on an at-risk account. Largest first. */
@@ -17,8 +17,8 @@ function DealsNeedingHelp() {
   const { accounts, openAccount, filters } = useAppState()
   const rows = M.activeAccounts(accounts).flatMap((a) => a.opportunities.map((o) => {
     const behind = o.closeDay <= 30 && (o.stage === 'Identified' || o.stage === 'Qualified')
-    const risky = M.isAtRisk(a)
-    const why = [behind ? `Still ${o.stage.toLowerCase()}, closes in ${o.closeDay} days` : null, risky ? M.riskReason(a).replace('At risk · ', 'Account at risk: ') : null].filter(Boolean).join(' · ')
+    const doubt = isRiskyCall(a.forecast) && a.renewalDay !== null, cut = a.seatReductionRequested, risky = M.isAtRisk(a) || doubt || cut // round 76 (CS Ops judge)
+    const why = [behind ? `Still ${o.stage.toLowerCase()}, closes in ${o.closeDay} days` : null, M.isAtRisk(a) ? M.riskReason(a).replace('At risk · ', 'Account at risk: ') : null, doubt ? `Renewal called ${a.forecast}` : null, cut ? 'Asked to cut seats' : null].filter(Boolean).join(' · ')
     const who = filters.persona === 'csm' ? 'You' : a.csm // round 62: My book says "you"
     const next = risky ? `${who}: settle the risk before pushing the deal` : `${who} + ${a.ae}: get to proposal or move the date`
     return { a, o, behind, risky, why, next }
@@ -27,15 +27,15 @@ function DealsNeedingHelp() {
   const shown = all ? rows : rows.slice(0, 6)
   const total = M.sum(rows.map((r) => r.o.amount))
   return (
-    <Card title="Deals that need help" sub={`${plural(rows.length, 'open deal')} (${fmtMoney(total)}) behind for their close date or on an at-risk account, largest first. Behind: still Identified or Qualified with 30 days or less to close.`}>
-      {rows.length === 0 ? <div className="empty">No open deal is behind or on an at-risk account.</div> : (
+    <Card title="Deals that need help" sub={`${plural(rows.length, 'open deal')} (${fmtMoney(total)}) behind for their close date, on an at-risk account, with a doubtful renewal or a seat cut requested, largest first. Behind: still Identified or Qualified with 30 days or less to close.`}>
+      {rows.length === 0 ? <div className="empty">No open deal is behind, at risk or tied to a doubtful renewal.</div> : (
         <div className="table-wrap">
           <table className="data">
             <thead><tr><th>Account</th><th className="right">Amount</th><th>Stage · close</th><th>Why here</th><th>Next step</th></tr></thead>
             <tbody>
               {shown.map(({ a, o, why, next }) => (
-                <tr key={o.id} className="clickable" tabIndex={0} onClick={() => openAccount(a.id)} onKeyDown={(e) => (e.key === 'Enter' || e.key === ' ') && (e.preventDefault(), openAccount(a.id))}>
-                  <td><div className="acct-name">{a.name}</div><div className="acct-sub">{o.type} · {o.source}</div></td>
+                <tr key={o.id} className="clickable" onClick={() => openAccount(a.id)}>
+                  <td><button type="button" className="row-link acct-name">{a.name}</button><div className="acct-sub">{o.type} · {o.source}</div></td>
                   <td className="right num">{fmtMoney(o.amount)}</td>
                   <td className="small">{o.stage} · {dateOf(o.closeDay).toLocaleDateString('en-US', { month: 'short', day: 'numeric' })}</td>
                   <td className="small">{why}</td>
