@@ -31,7 +31,7 @@ const calDay = (i: number) => Math.round((calDate(i).getTime() - new Date(AS_OF.
 
 /** Median for private B2B SaaS companies (SaaS Capital, 2025). Sources are listed on the About tab. */
 const BENCHMARK = M.RETENTION_BENCHMARK
-const CP_TONE: Record<Checkpoint['status'], Tone> = { Done: 'good', 'Done late': 'warning', Missed: 'warning', 'Due soon': 'accent', Upcoming: 'neutral' }
+const CP_TONE: Record<Checkpoint['status'], Tone> = { Done: 'good', 'Done late': 'neutral', Missed: 'warning', 'Due soon': 'neutral', Upcoming: 'neutral' }
 const CP_SHORT: Record<Checkpoint['status'], string> = { Done: 'Done', 'Done late': 'Done late', Missed: 'Missed', 'Due soon': 'Due soon', Upcoming: 'Upcoming' }
 const CP_NAME: Record<Checkpoint['t'], string> = { 120: 'Value review', 90: 'Exec sponsor', 60: 'Proposal', 30: 'Signature' }
 
@@ -69,7 +69,7 @@ export function RenewalsView() {
   const due30 = upcoming.filter((a) => a.renewalDay! <= 30)
   // Round 43 (usability judge): a notice deadline inside 30 days is as pressing as a renewal date, so the tile names them.
   const noticeSoon = upcoming.filter((a) => { const n = M.noticeDayOf(a); return n !== null && n >= 0 && n <= 30 && a.renewalDay! > 30 }).length
-  const { open: work, played } = useWorkItems(undefined, true)
+  const { open: workOpen, parked, played } = useWorkItems(undefined, true), work = [...workOpen, ...parked] // a renewal with a plan is still work: the same count as the list's filter (round 87)
   const covered = mine ? new Set(work.filter((i) => i.kind === 'Renewal' && i.owner !== filters.csm).map((i) => i.owner)) : new Set<string>()
   const kr = M.retentionAt(accounts, 24)
   const renewalWork = work.filter((i) => i.kind === 'Renewal')
@@ -130,12 +130,12 @@ export function RenewalsView() {
               })
             }
           />
-        <Tile label="Risk-adjusted renewals" value={fmtMoney(radj.riskAdjusted)} foot={`${fmtPct(M.ratio(radj.riskAdjusted, radj.renewing))} of ${fmtMoney(radj.renewing)}${mine ? ', renewals to work' : ''}`} onClick={() => openList(D.riskAdjustedList(mine ? toWork : upcoming, mine, (a) => { const s = ownSteps(planFor(a.id))[0]; return s ? `next, ${s.text.charAt(0).toLowerCase()}${s.text.slice(1)}, ${dueWords(dueIn(s))}` : noPlanText(a, played) }, `Retention over 12 months: GRR ${fmtPct(kr.grr, 1)}, NRR ${fmtPct(kr.nrr, 1)}.`))} />
+        <Tile label="Risk-adjusted renewals" value={fmtMoney(radj.riskAdjusted)} foot={`${fmtPct(M.ratio(radj.riskAdjusted, radj.renewing))} of ${fmtMoney(radj.renewing)}${mine ? `, renewals to work; ${fmtMoney(fc.riskAdjusted)} of it renews in 120 days` : M.decidedSoon(accounts).length ? `; ${fmtMoney(M.totalArr(M.decidedSoon(accounts)))} more, in doubt or expected to churn, has a notice date in 120 days` : ''}`} onClick={() => openList(D.riskAdjustedList(mine ? toWork : upcoming, mine, (a) => { const s = ownSteps(planFor(a.id))[0]; return s ? `next, ${s.text.charAt(0).toLowerCase()}${s.text.slice(1)}, ${dueWords(dueIn(s))}` : noPlanText(a, played) }, `Retention over 12 months: GRR ${fmtPct(kr.grr, 1)}, NRR ${fmtPct(kr.nrr, 1)}.`))} />
         {/* New to this tab (NRR and GRR, with their trend, are on Overview). */}
         <Tile
           label="Renewing in 30 days"
           value={fmtMoney(M.totalArr(due30))}
-          foot={`${plural(due30.length, 'account')}${mine ? ` · ${due30.filter(riskyHere).length} with health under 50` : ` · ${fmtMoney(M.sum(upcoming.filter((a) => a.renewalDay! <= M.quarterEnd()).map((a) => a.arr * (a.forecast ? M.FORECAST_WEIGHT[a.forecast] : 1))))} expected this quarter`}`}
+          foot={`${plural(due30.length, 'account')}${mine ? ` · ${due30.filter(riskyHere).length} with health under 50` : ` · ${fmtMoney(M.sum(upcoming.filter((a) => a.renewalDay! <= M.quarterEnd()).map((a) => a.arr * (a.forecast ? M.FORECAST_WEIGHT[a.forecast] : 1))))} expected of ${fmtMoney(M.totalArr(upcoming.filter((a) => a.renewalDay! <= M.quarterEnd())))} this quarter${((n) => (n ? `; ${n} called safe need a check` : ''))(upcoming.filter((a) => a.renewalDay! <= M.quarterEnd() && !isRiskyCall(a.forecast) && M.forecastConflict(a)).length)}`}`}
           hint={`${due30.filter((a) => isRiskyCall(a.forecast)).length} are called In doubt or Expected to churn${noticeSoon ? `; ${plural(noticeSoon, 'later renewal')} also ${noticeSoon === 1 ? 'has its' : 'have their'} notice deadline in 30 days` : ''}.`}
           onClick={() => openList({ noteLabel: 'Forecast', title: 'Renewing in 30 days', subtitle: D.RISKIEST, keepOrder: true, accounts: [...due30].sort(D.riskiestFirst), note: (a) => `${forecastLabel(a) ?? 'No call yet'}${D.renewalFlags(a)}` })}
         />
@@ -144,8 +144,8 @@ export function RenewalsView() {
         <Tile
           label="Renewal tasks open"
           value={renewalWork.length}
-          foot={`${cpWork} checkpoints · ${renewalWork.filter((i) => i.id.startsWith('fc:')).length} risky calls · ${renewalWork.filter((i) => i.id.startsWith('rc:')).length} to confirm${nextSteps ? ` · ${plural(nextSteps, 'next step')}` : ''}${covered.size ? ` · some with ${[...covered].join(', ')}` : ''}`}
-          onClick={() => openList({ noteLabel: 'Tasks', title: 'Open renewal tasks', total: plural(renewalWork.length, 'task'), subtitle: 'The same tasks and order as Renewals in the work list', keepOrder: true, accounts: [...new Map(accountRows(renewalWork).map((i) => [i.accountId, ACCOUNT_BY_ID.get(i.accountId)!])).values()], note: (a) => renewalWork.filter((i) => i.accountId === a.id).map((i) => i.title).join(' · ') })}
+          foot={`${cpWork} checkpoints · ${renewalWork.filter((i) => i.id.startsWith('fc:')).length} risky calls · ${renewalWork.filter((i) => i.id.startsWith('rc:')).length} to confirm${((n) => (n ? ` · ${plural(n, 'blocker')}` : ''))(renewalWork.filter((i) => i.id.startsWith('blk:')).length)}${nextSteps ? ` · ${plural(nextSteps, 'next step')}` : ''}${covered.size ? ` · some with ${[...covered].join(', ')}` : ''}`}
+          onClick={() => openList({ noteLabel: 'Tasks', title: 'Open renewal tasks', total: plural(renewalWork.length, 'task'), subtitle: 'Deadline this week first, then the order of the work list; largest first within the week', keepOrder: true, accounts: ((xs) => { const wk = (a: Account) => { const d = M.nextDeadline(a); return d >= 0 && d <= 7 }; return [...xs.filter(wk).sort((x, y) => y.arr - x.arr), ...xs.filter((a) => !wk(a))] })([...new Map(accountRows(renewalWork).map((i) => [i.accountId, ACCOUNT_BY_ID.get(i.accountId)!])).values()]), note: (a) => renewalWork.filter((i) => i.accountId === a.id).map((i) => i.title).join(' · ') })}
         />
       </div>
 
@@ -167,7 +167,7 @@ export function RenewalsView() {
             compact
             showRenewal={false}
             noteLabel="Renewal"
-            note={(a) => { const n = contractFor(a).noticeDay; const when = n !== null && n >= 0 ? `Notice deadline ${fmtRelDays(n)}, renews ${fmtRelDays(a.renewalDay!)}` : `Renews ${fmtRelDays(a.renewalDay!)}`; return (a.forecast ? `${when} · call: ${M.callText(a)}${a.forecastReason ? ` (${a.forecastReason.toLowerCase()})` : ''}` : when) }}
+            note={(a) => { const n = contractFor(a).noticeDay; const when = n !== null && n >= 0 ? `Notice deadline ${fmtRelDays(n)}, renews ${fmtRelDays(a.renewalDay!)}` : `Renews ${fmtRelDays(a.renewalDay!)}`; return <><span className={n !== null && n >= 0 && n <= 1 ? 'warn-text' : undefined}>{when}</span>{a.forecast ? ` · call: ${M.callText(a)}${a.forecastReason ? ` (${a.forecastReason.toLowerCase()})` : ''}` : ''}</> }}
           />}
           {doubtful.length > 0 && (
             <div style={{ marginTop: 10 }}>
@@ -224,7 +224,7 @@ function CheckpointCard() {
   // Round 65 (CSM judge: Deltaview, notice tomorrow, left the table once its T-60 was done): a notice deadline within 30 days keeps the row.
   const byNotice = (a: Account) => a.renewalDay! > 120 || noticeAhead(a)
   // Round 66 (three judges): attention means there is work for it. A Commit call needs none, nor does a notice date months out.
-  const attention = (a: Account) => !!outstandingCheckpoint(a) || a.checkpoints.some((c) => c.status === 'Due soon') || (noticeAhead(a) && a.forecast !== 'Commit')
+  const attention = (a: Account) => !!outstandingCheckpoint(a) || a.checkpoints.some((c) => c.status === 'Due soon') || (noticeAhead(a) && a.forecast !== 'Commit') || (noticeAhead(a, 7) && !D.confirmedHere(a))
   // Renewals with a missed or due-soon checkpoint first; the rest one click away.
   const [showAll, setShowAll] = useState(false)
   const needs = rows.filter(attention)
@@ -251,13 +251,13 @@ function CheckpointCard() {
                 >
                   <td>
                     <button type="button" className="row-link acct-name">{a.name}</button>
-                    <div className="acct-sub">{fmtMoney(a.arr)} · {D.confirmedHere(a) ? 'renewal confirmed' : byNotice(a) ? <span className="warn-text">notice {fmtRelDays(M.noticeDayOf(a)!)}</span> : fmtRelDays(a.renewalDay!)}{a.forecast && <> · call: {M.callText(a)}</>}{M.forecastConflict(a) && <strong> · {a.health >= 50 && a.seatReductionRequested ? 'asked to cut seats' : `conflicts with health ${a.health}`}</strong>}</div>
+                    <div className="acct-sub">{fmtMoney(a.arr)} · {D.confirmedHere(a) ? 'renewal confirmed' : byNotice(a) ? <span className={M.noticeDayOf(a)! <= 1 ? 'warn-text' : undefined}>notice {fmtRelDays(M.noticeDayOf(a)!)}</span> : fmtRelDays(a.renewalDay!)}{a.forecast && !D.confirmedHere(a) && <> · call: {M.callText(a)}</>}{M.forecastConflict(a) && <strong> · {M.conflictShort(a)}</strong>}</div>
                   </td>
                   {([120, 90, 60, 30] as const).map((t) => {
                     const c = a.checkpoints.find((x) => x.t === t)
                     return (
                       <td key={t} title={c ? `${CP_NAME[t]}: ${c.status}` : undefined}>
-                        {c ? passedCheckpoint(a, c) ? <Pill tone="neutral" dot={false} title="Missed, but a later checkpoint is done">Skipped</Pill> : <Pill tone={CP_TONE[c.status]} dot={false}>{CP_SHORT[c.status]}</Pill> : <span className="muted" title="Not due yet">—</span>}
+                        {c ? passedCheckpoint(a, c) ? <Pill tone="neutral" dot={false} title="Missed, but a later checkpoint is done">Skipped</Pill> : c.status === 'Due soon' && c.dueDay <= 1 ? <Pill tone="warning" dot={false}>{Math.round(c.dueDay) <= 0 ? 'Due today' : 'Due tomorrow'}</Pill> : <Pill tone={CP_TONE[c.status]} dot={false}>{CP_SHORT[c.status]}</Pill> : <span className="muted" title="Not due yet">—</span>}
                       </td>
                     )
                   })}

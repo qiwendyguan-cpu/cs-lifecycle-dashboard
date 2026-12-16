@@ -9,29 +9,33 @@ import { fmtRelDays, fmtMoney, fmtPct, plural } from '../format.ts'
 import { BarList, Card, Tile } from '../components/ui.tsx'
 import { Waterfall } from '../components/charts.tsx'
 import { AccountTable } from '../components/AccountTable.tsx'
+import { whyAtRisk } from '../data/riskReason.ts'
+import { REQUESTS, requestsFor } from '../data/requests.ts'
 import { dateOf, isRiskyCall } from '../data/generate.ts'
 
 /** Round 31 (Head of CS judge: Expansion had no "who needs help"): open deals that are behind for their close
  *  date (still Identified or Qualified with 30 days or less to go) or sit on an at-risk account. Largest first. */
 function DealsNeedingHelp() {
-  const { accounts, openAccount, filters } = useAppState()
+  const { accounts, signals, openAccount, filters } = useAppState()
   const rows = M.activeAccounts(accounts).flatMap((a) => a.opportunities.map((o) => {
     const behind = o.closeDay <= 30 && (o.stage === 'Identified' || o.stage === 'Qualified')
-    const doubt = isRiskyCall(a.forecast) && a.renewalDay !== null, cut = a.seatReductionRequested, risky = M.isAtRisk(a) || doubt || cut // round 76 (CS Ops judge)
-    const why = [behind ? `Still ${o.stage.toLowerCase()}, closes in ${o.closeDay} days` : null, M.isAtRisk(a) ? M.riskReason(a).replace('At risk · ', 'Account at risk: ') : null, doubt ? `Renewal called ${a.forecast}` : null, cut ? 'Asked to cut seats' : null].filter(Boolean).join(' · ')
+    const doubt = isRiskyCall(a.forecast) && a.renewalDay !== null, cut = a.seatReductionRequested
+    const sore = o.closeDay <= 60 && signals.some((s) => s.accountId === a.id && s.type === 'Detractor' && s.status === 'Open' && s.dueDay <= -14)
+    const blocked = o.closeDay <= 60 && requestsFor(a).some((x) => x.blocker && !REQUESTS.find((d) => d.id === x.requestId)!.status.startsWith('Shipped')), risky = M.isAtRisk(a) || doubt || cut || sore || blocked // round 76 (CS Ops judge)
+    const why = [behind ? `Still ${o.stage.toLowerCase()}, closes in ${o.closeDay} days` : null, M.isAtRisk(a) ? M.riskReason(a).replace('At risk · ', 'Account at risk: ') : null, doubt ? `Renewal called ${a.forecast}` : null, cut ? 'Asked to cut seats' : null, sore ? 'Detractor not answered' : null, blocked ? 'Open renewal blocker' : null].filter(Boolean).join(' · ')
     const who = filters.persona === 'csm' ? 'You' : a.csm // round 62: My book says "you"
-    const next = risky ? `${who}: settle the risk before pushing the deal` : `${who} + ${a.ae}: get to proposal or move the date`
+    const next = risky ? `${who}: ${doubt ? (a.forecast === 'Expected to churn' ? 'agree a save plan first' : 'settle the renewal first') : cut ? 'agree the seat count first' : sore ? 'answer the survey complaint first' : blocked ? 'get a date for the blocker first' : M.isAtRisk(a) ? `${{ 'Low usage': 'get more seats in use', 'Champion left': 'meet the new champion', 'Open P1 ticket': 'get a fix date for the ticket', 'Late payment': 'settle the invoice', 'Sale promises late': 'close the late promises' }[whyAtRisk(a).label] ?? 'plan the recovery'} first` : 'settle the risk first'}` : `${who} + ${a.ae}: get to proposal or move the date`
     return { a, o, behind, risky, why, next }
   })).filter((r) => r.behind || r.risky).sort((x, y) => y.o.amount - x.o.amount)
   const [all, setAll] = useState(false)
   const shown = all ? rows : rows.slice(0, 6)
   const total = M.sum(rows.map((r) => r.o.amount))
   return (
-    <Card title="Deals that need help" sub={`${plural(rows.length, 'open deal')} (${fmtMoney(total)}) behind for their close date, on an at-risk account, with a doubtful renewal or a seat cut requested, largest first. Behind: still Identified or Qualified with 30 days or less to close.`}>
+    <Card title="Deals that need help" sub={`${plural(rows.length, 'open deal')} (${fmtMoney(total)}) behind for their close date, on an at-risk account, with a doubtful renewal, a seat cut requested, an unanswered detractor or an open renewal blocker, largest first. Behind: still Identified or Qualified with 30 days or less to close.`}>
       {rows.length === 0 ? <div className="empty">No open deal is behind, at risk or tied to a doubtful renewal.</div> : (
         <div className="table-wrap">
           <table className="data">
-            <thead><tr><th>Account</th><th className="right">Amount</th><th>Stage · close</th><th>Why here</th><th>Next step</th></tr></thead>
+            <thead><tr><th>Account</th><th className="right">Amount</th><th>Stage · close</th><th>Risk</th><th>Next step</th></tr></thead>
             <tbody>
               {shown.map(({ a, o, why, next }) => (
                 <tr key={o.id} className="clickable" onClick={() => openAccount(a.id)}>
@@ -84,8 +88,8 @@ export function ExpansionView() {
         <Tile
           label="Closing in 90 days"
           value={fmtMoney(M.sum(closing.map((o) => o.amount)))}
-          foot={plural(closing.length, 'opportunity', 'opportunities')}
-          onClick={() => openList({ total: `${fmtMoney(closing.reduce((t, o) => t + o.amount, 0))} in deals closing`, noteLabel: 'Open deals', title: 'Expansion closing in 90 days', subtitle: 'Closing within 30, 60, then 90 days; largest deal first in each', keepOrder: true, accounts: [...new Set([...closing].sort((x, y) => Math.floor(x.closeDay / 30) - Math.floor(y.closeDay / 30) || y.amount - x.amount).map((o) => o.accountId))].map((id) => live.find((a) => a.id === id)!).filter(Boolean), note: (a) => closing.filter((o) => o.accountId === a.id).sort((x, y) => x.closeDay - y.closeDay).map((o) => `${o.type} ${fmtMoney(o.amount)}, ${o.stage.toLowerCase()}, closes ${fmtRelDays(o.closeDay)}`).join(' · ') })}
+          foot={`${plural(closing.length, 'opportunity', 'opportunities')} · ${fmtMoney(M.sum(closing.filter((o) => o.stage === 'Identified').map((o) => o.amount)))} still Identified`}
+          onClick={() => openList({ total: `${fmtMoney(closing.reduce((t, o) => t + o.amount, 0))} in deals closing`, noteLabel: 'Open deals', title: 'Expansion closing in 90 days', subtitle: 'Largest deal first', keepOrder: true, accounts: [...new Set([...closing].sort((x, y) => y.amount - x.amount).map((o) => o.accountId))].map((id) => live.find((a) => a.id === id)!).filter(Boolean), note: (a) => closing.filter((o) => o.accountId === a.id).sort((x, y) => x.closeDay - y.closeDay).map((o) => `${o.type} ${fmtMoney(o.amount)}, ${o.stage.toLowerCase()}, closes ${fmtRelDays(o.closeDay)}`).join(' · ') })}
         />
       </div>
 
@@ -125,14 +129,14 @@ export function ExpansionView() {
           sub="Open expansion opportunities on active accounts"
           table={{ head: ['Stage', 'Opportunities', 'Amount'], rows: stages.map((s) => [s.stage, s.count, fmtMoney(s.amount)]) }}
         >
-          <BarList rows={stages.map((s) => ({ label: `${s.stage} (${s.count})`, value: s.amount }))} max={Math.max(...stages.map((s) => s.amount), 1)} format={fmtMoney} color="var(--series-1)" />
+          <BarList rows={stages.map((s) => ({ label: <button type="button" className="link-btn" onClick={() => openList({ noteLabel: 'Open deals', title: `Pipeline: ${s.stage}`, total: fmtMoney(s.amount), accounts: withOpps.filter((a) => a.opportunities.some((o) => o.stage === s.stage)), note: oppNote })}>{`${s.stage} (${s.count})`}</button>, value: s.amount }))} max={Math.max(...stages.map((s) => s.amount), 1)} format={fmtMoney} color="var(--series-1)" />
         </Card>
         <Card
           title="Pipeline by source"
           sub="Who found the opportunity"
           table={{ head: ['Source', 'Amount'], rows: pipe.bySource.map((s) => [s.source, fmtMoney(s.amount)]) }}
         >
-          <BarList rows={pipe.bySource.map((s) => ({ label: s.source, value: s.amount }))} max={Math.max(...pipe.bySource.map((s) => s.amount), 1)} format={fmtMoney} color="var(--series-1)" />
+          <BarList rows={pipe.bySource.map((s) => ({ label: <button type="button" className="link-btn" onClick={() => openList({ noteLabel: 'Open deals', title: `Pipeline: ${s.source}`, total: fmtMoney(s.amount), accounts: withOpps.filter((a) => a.opportunities.some((o) => o.source === s.source)), note: oppNote })}>{s.source}</button>, value: s.amount }))} max={Math.max(...pipe.bySource.map((s) => s.amount), 1)} format={fmtMoney} color="var(--series-1)" />
         </Card>
       </div>
 

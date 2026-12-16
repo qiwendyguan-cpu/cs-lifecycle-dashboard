@@ -25,7 +25,7 @@ const moveNote = (a: Account) => {
   // Round 26 (CS Ops judge): name the part by its effect on the score, in score points, not by its own raw change
   // ("usage −4" moved the score by only about 1, at a 25% weight).
   const pts = top ? Math.abs(top.effect).toFixed(1) : ''
-  return `${d > 0 ? '+' : '−'}${Math.abs(d)} (${a.healthWeekly[8]}→${a.health})${top ? `, most from ${HEALTH_PART_LABELS[top.part].toLowerCase()} (${top.effect > 0 ? '+' : '−'}${pts} pts)` : ''}`
+  return `${d > 0 ? '+' : '−'}${Math.abs(d)} (${a.healthWeekly[8]}→${a.health})${top ? `, estimated mostly ${HEALTH_PART_LABELS[top.part].toLowerCase()} (${top.effect > 0 ? '+' : '−'}${pts} pts)` : ''}`
 }
 
 /** `manager`: the Health part of the manager's Risk summary (2026-12-11, user, after the CS Ops and Head of CS

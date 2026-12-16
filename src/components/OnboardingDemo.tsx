@@ -11,6 +11,7 @@ import {
 } from '../data/onboarding.ts'
 import { ACCOUNTS, AES, CSMS, type Segment } from '../data/generate.ts'
 import { useAppState } from '../state.tsx'
+import { readLocal, useLocalState } from '../localState.ts'
 import { fmtMoney, plural } from '../format.ts'
 import { Pill, type Tone } from './ui.tsx'
 
@@ -31,18 +32,19 @@ const addMin = (d: Date, m: number) => new Date(d.getTime() + m * 60000)
 export interface ChecklistItem { text: string; owner: string; dueDay: number | null; done?: boolean }
 export interface ChecklistGroup { title: string; items: ChecklistItem[] }
 
-export function checklistFromRecord(r: OnboardingRecord): ChecklistGroup[] {
+export interface DoneHere { reviewed: boolean; internal?: number; intro?: number; kickoff?: number; confirmed: string[] /* roles */ }
+export function checklistFromRecord(r: OnboardingRecord, here: DoneHere = { reviewed: false, confirmed: [] }): ChecklistGroup[] {
   const a = r.account
   const step = (k: StepKey) => r.steps.find((s) => s.key === k)!
   const before: ChecklistItem[] = [
-    { text: 'Review the handoff draft', owner: `CSM (${a.csm})`, dueDay: r.draftReviewDue, done: r.draftReviewedDay !== null },
-    ...r.draft.flatMap((s) => s.gaps.map((g) => ({ text: `Close the gap in ${s.title}: ${g.replace(/^Not found: /, '')}`, owner: `AE (${a.ae})`, dueDay: r.draftReviewDue, done: r.draftReviewedDay !== null }))),
+    { text: 'Review the handoff draft', owner: `CSM (${a.csm})`, dueDay: r.draftReviewDue, done: r.draftReviewedDay !== null || here.reviewed },
+    ...r.draft.flatMap((s) => s.gaps.map((g) => ({ text: `Close the gap in ${s.title}: ${g.replace(/^Not found: /, '')}`, owner: `AE (${a.ae})`, dueDay: r.draftReviewDue, done: r.draftReviewedDay !== null || here.reviewed }))),
   ]
   if (r.dealType === 'New customer') {
-    before.push({ text: `Hold the internal handoff with ${a.ae} and ${r.se}`, owner: `CSM (${a.csm})`, dueDay: step('internal').dueDay, done: step('internal').doneDay !== null })
-    before.push({ text: `${a.ae} introduces the CSM to ${a.champion}`, owner: `AE (${a.ae})`, dueDay: step('intro').dueDay, done: step('intro').doneDay !== null })
+    before.push({ text: `Hold the internal handoff with ${a.ae} and ${r.se}`, owner: `CSM (${a.csm})`, dueDay: here.internal ?? step('internal').dueDay, done: step('internal').doneDay !== null })
+    before.push({ text: `${a.ae} introduces the CSM to ${a.champion}`, owner: `AE (${a.ae})`, dueDay: here.intro ?? step('intro').dueDay, done: step('intro').doneDay !== null })
   }
-  const unconfirmed = r.people.filter((p) => !p.confirmed)
+  const unconfirmed = r.people.filter((p) => !p.confirmed && !here.confirmed.includes(p.role))
   if (unconfirmed.length) before.push({ text: `Confirm who owns each area: ${[...new Set(unconfirmed.map((p) => p.role))].join(', ')}`, owner: `CSM (${a.csm})`, dueDay: step('kickoff').dueDay === null ? null : prevBusinessDay(step('kickoff').dueDay!), done: false })
   const kick: ChecklistItem[] = [
     { text: r.dealType === 'Expansion' ? `Hold the ${r.services[0]} kickoff` : 'Hold the kickoff', owner: `CSM (${a.csm})`, dueDay: step('kickoff').dueDay, done: step('kickoff').doneDay !== null },
@@ -61,15 +63,17 @@ const checklistText = (title: string, groups: ChecklistGroup[]) =>
   [`# Onboarding checklist: ${title}`, '', ...groups.flatMap((g) => [`## ${g.title}`, ...g.items.map((i) => `- [${i.done ? 'x' : ' '}] ${i.text} — ${i.owner}${i.dueDay !== null ? `, due ${shortDate(i.dueDay)}` : ''}`), ''])].join('\n')
 
 export function OnboardingChecklist({ title, build }: { title: string; build: () => ChecklistGroup[] }) {
-  const [groups, setGroups] = useState<ChecklistGroup[] | null>(null)
-  const [ticks, setTicks] = useState<Record<string, boolean>>({})
+  const [groups, setGroups] = useState<ChecklistGroup[] | null>(() => (readLocal<Record<string, Record<string, boolean>>>('checklist-ticks', {})[title] ? build() : null)) // stays open once generated (round 88)
+  const [allTicks, setAllTicks] = useLocalState<Record<string, Record<string, boolean>>>('checklist-ticks', {}), ticks = allTicks[title] ?? {} // kept in this browser (round 86, CSM judge)
+  const setTicks = (f: (t: Record<string, boolean>) => Record<string, boolean>) => setAllTicks((p) => ({ ...p, [title]: f(p[title] ?? {}) }))
   const [copied, setCopied] = useState(false)
   const headRef = useRef<HTMLHeadingElement>(null)
-  useEffect(() => { if (groups) headRef.current?.focus() }, [groups])
+  const asked = useRef(false)
+  useEffect(() => { if (groups && asked.current) headRef.current?.focus() }, [groups])
   if (!groups) {
     return (
       <div className="onb-checklist-cta">
-        <button className="btn btn-primary" onClick={() => { setGroups(build()); setTicks({}) }}>Generate onboarding checklist</button>
+        <button className="btn btn-primary" onClick={() => { asked.current = true; setTicks((t) => ({ ...t })); setGroups(build()) }}>Generate onboarding checklist</button>
         <span className="small muted">Builds one checklist from the handoff draft, the meetings, the people and the action plan.</span>
       </div>
     )
@@ -113,9 +117,9 @@ export function OnboardingChecklist({ title, build }: { title: string; build: ()
       <div className="note-row">
         <button className="btn" onClick={() => { void navigator.clipboard?.writeText(text); setCopied(true); setTimeout(() => setCopied(false), 2000) }}>{copied ? 'Copied' : 'Copy as text'}</button>
         <button className="btn" onClick={download}>Download (.md)</button>
-        <button className="link-btn" onClick={() => { setGroups(build()); setTicks({}) }}>Regenerate</button>
+        <button className="link-btn" onClick={() => { setGroups(build()); setTicks(() => ({})) }}>Start over</button>
       </div>
-      <div className="small muted" role="status">{copied ? 'Checklist copied to the clipboard.' : 'Ticks here are for this view only; they are not saved.'}</div>
+      <div className="small muted" role="status">{copied ? 'Checklist copied to the clipboard.' : 'Ticks are saved in this browser.'}</div>
     </div>
   )
 }

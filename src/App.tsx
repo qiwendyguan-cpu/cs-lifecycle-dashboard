@@ -185,7 +185,7 @@ function Shell() {
           />
           </>}
           {/* Only figures whose footnote says "last N days" use this; balances like ARR and health are as of today. */}
-          <Select label="Period, for figures marked last N days" value={filters.period} onChange={(period) => setFilters({ period })} options={PERIODS.map((p) => ({ value: p, label: `Trends: last ${p} days` }))} />
+          {!['accounts', 'renewals', 'expansion', 'feedback', 'billing'].includes(tab) && <Select label="Period, for figures marked last N days" value={filters.period} onChange={(period) => setFilters({ period })} options={PERIODS.map((p) => ({ value: p, label: `Trends: last ${p} days` }))} />}
         </div>
       </header>
 

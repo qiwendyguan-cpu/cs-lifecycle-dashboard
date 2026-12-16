@@ -52,7 +52,7 @@ export function successPlanFor(a: Account): SuccessPlan | null {
   if (a.stage !== 'Churned' && a.stage !== 'Contract signed' && r() >= noPlanChance) {
     const agreedDay = Math.min(-5, a.closeDay + a.onboarding.kickoffDay)
     const reviewGap = a.coverage === 'High-touch' ? 90 : a.coverage === 'Mid-touch' ? 120 : 180
-    const reviewedDay = Math.max(agreedDay, -Math.floor(r() * reviewGap * (a.health < 50 ? 1.6 : 1)))
+    const reviewedDay = Math.max(agreedDay, Math.min(-a.lastTouchDays, -Math.floor(r() * reviewGap * (a.health < 50 ? 1.6 : 1)))) // never after the last contact (round 88, CS Ops judge)
     const healthLift = (a.health - 60) / 100
     const goals: Goal[] = []
     // A measured adoption goal for every live account, from product data.

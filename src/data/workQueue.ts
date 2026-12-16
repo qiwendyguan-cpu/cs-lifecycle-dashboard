@@ -3,10 +3,11 @@
 // Priority = urgency × account size (ARR against the team median), plus a bump for accounts already at
 // risk; see priority() below.
 import { CSMS, isRiskyCall, type Account, type Csm, type Signal } from './generate.ts'
-import { levelOf, overdueInvoices } from './invoices.ts'
-import { HEALTH_DROP, healthChange4w, isAtRisk, lockedIn, median } from './metrics.ts'
+import { csmJob, levelOf, overdueInvoices } from './invoices.ts'
+import { HEALTH_DROP, forecastConflict, healthChange4w, isAtRisk, lockedIn, median } from './metrics.ts'
 import { contractFor } from './contract.ts'
-import { contactsFor } from './relationships.ts'
+import { activityFor } from './activity.ts'
+import { contactsFor, hasRole } from './relationships.ts'
 import { whyAtRisk } from './riskReason.ts'
 import { plural } from '../format.ts'
 import { dateOf, livePromiseDue } from './generate.ts'
@@ -42,7 +43,7 @@ export function buildWorkQueue(book: Account[], signals: Signal[], csmName: stri
     // Round 52 (CSM judge): a detractor on an account with health 50+ and no risky renewal call is a follow-up, not
     // a fire: it ranks below renewals called In doubt or Expected to churn and late onboardings, however long it waits.
     const followUp = s.type === 'Detractor' && acct.health >= 50 && !isRiskyCall(acct.forecast)
-    const urgency = followUp ? (s.dueDay < 0 ? 60 + Math.min(10, Math.round(-s.dueDay / 3)) : 50)
+    const urgency = followUp && acct.renewalDay !== null && acct.renewalDay >= 0 && acct.renewalDay <= 14 ? 112 : followUp ? (s.dueDay < 0 ? 60 + Math.min(10, Math.round(-s.dueDay / 3)) : 50)
       : s.dueDay < 0 ? 100 + Math.min(30, Math.round(-s.dueDay)) : s.dueDay <= 1 ? 85 : 65
     // Signals owned by another role (AE, onboarding) still land with the CSM, who chases the owner.
     const why = s.owner === acct.csm ? s.action : `${s.action} · owner ${s.owner}, you follow up`
@@ -97,7 +98,7 @@ export function buildWorkQueue(book: Account[], signals: Signal[], csmName: stri
     // churn expected shows up to 180 days out, since a save plan needs the time.
     // 2026-12-10 (user): the forecast is the CSM's call, so it always makes work, checkpoint due or not.
     const worst = a.forecast
-    if (a.renewalDay !== null && ((a.renewalDay <= 120 && worst === 'In doubt') || (a.renewalDay <= 180 && worst === 'Expected to churn'))) {
+    if (a.renewalDay !== null && a.renewalDay <= 180 && isRiskyCall(worst) || (worst === 'In doubt' && notice !== null && notice >= 0 && notice <= 120 && a.renewalDay !== null)) {
       const churn = worst === 'Expected to churn'
       const why = a.forecastReason ? ` (${a.forecastReason.toLowerCase()})` : ''
       items.push({
@@ -111,7 +112,7 @@ export function buildWorkQueue(book: Account[], signals: Signal[], csmName: stri
         // Round 52 (CSM judge: Alderbank, At risk, renewing in 8 days, sat at #37): within 30 days it ranks with overdue work.
         // Round 53 (CSM judge: Expected to churn at #20 and #24 under T-120 catch-ups): Expected to churn with the notice deadline or
         // renewal within 60 days ranks as overdue too.
-        dueDay: null, urgency: noticeBoost + (a.renewalDay <= 30 || (noticeSoon && !churn) ? (churn ? 120 : a.renewalDay <= 30 ? 110 : 90) : churn && (a.renewalDay <= 60 || (notice !== null && notice >= 0 && notice <= 60)) ? 110 : churn ? 80 : 62),
+        dueDay: null, urgency: noticeBoost + (a.renewalDay <= 30 || (noticeSoon && !churn) ? (churn ? 120 : a.renewalDay <= 30 ? 110 : 90) : churn && (a.renewalDay <= 60 || (notice !== null && notice >= 0 && notice <= 60)) ? 110 : churn ? 80 : a.renewalDay > 120 && !(notice !== null && notice >= 0 && notice <= 120) ? 55 : 62),
       })
     }
 
@@ -131,7 +132,7 @@ export function buildWorkQueue(book: Account[], signals: Signal[], csmName: stri
       // Round 75 (CSM): a deadline today on a Commit showed only in My renewals. Safe calls still need the last word.
       const sign = !contractFor(a).autoRenew
       items.push({ id: `rc:${a.id}`, accountId: a.id, kind: 'Renewal', title: sign ? `Get the renewal signed: ${plural(a.renewalDay, 'day')} left` : `Confirm the renewal: the notice deadline is ${notice === 0 ? 'today' : 'tomorrow'}`, why: `Renews in ${plural(a.renewalDay, 'day')} · called ${a.forecast ?? 'nothing yet'}${noticeWhy}`, reason: sign ? 'It lapses unless it is signed' : 'After the deadline it renews or ends without a conversation', dueDay: sign ? a.renewalDay : notice, urgency: 150 })
-    } else if (noticeSoon && a.forecast === 'Likely' && !due.length) {
+    } else if (noticeSoon && a.forecast === 'Likely' && (!due.length || notice! <= 14)) {
       // Round 66 (UX judge: renewals "need attention" for a notice deadline with no work item): a Likely call is not a yes yet.
       items.push({
         id: `rc:${a.id}`, accountId: a.id, kind: 'Renewal', title: 'Confirm the renewal before the notice deadline',
@@ -141,7 +142,8 @@ export function buildWorkQueue(book: Account[], signals: Signal[], csmName: stri
     }
 
     // Round 35 (front-line CSM judge): invoices past 30 days need the CSM (billing levels 3 and 4).
-    for (const x of overdueInvoices([a]).filter((i) => i.csmNeeded)) {
+    // An open Late payment signal is the same job, so the invoice isn't listed twice (round 78, CSM judge).
+    if (!signals.some((s) => s.accountId === a.id && s.type === 'Late payment' && s.status === 'Open')) for (const x of overdueInvoices([a]).filter(() => csmJob(a))) {
       const lv = levelOf(x)
       items.push({
         id: `inv:${x.number}`, accountId: a.id, kind: 'Billing', title: `Overdue invoice, ${x.daysPastDue} days: ${lv.n === 4 ? 'escalate with the AE' : 'ask the champion to chase accounts payable'}`,
@@ -150,6 +152,15 @@ export function buildWorkQueue(book: Account[], signals: Signal[], csmName: stri
         dueDay: null, urgency: lv.n === 4 ? 88 : 68,
       })
     }
+
+    // Round 79 (CS Ops judge): a priority-1 ticket on a smaller account raised no signal and reached no list.
+    if (a.openP1 > 0 && !signals.some((s) => s.accountId === a.id && s.type === 'Support escalation' && (s.status === 'Open' || s.status === 'Responded'))) {
+      items.push({ id: `p1:${a.id}`, accountId: a.id, kind: 'Outreach', title: `Ask Support for a fix date: priority-1 ticket open ${plural(Math.max(1, -Math.round(activityFor(a, signals).find((x) => x.title.startsWith('P1: '))?.day ?? -1)), 'day')}`, why: 'A priority-1 ticket is open', dueDay: null, urgency: a.renewalDay !== null && a.renewalDay <= 60 ? 88 : 72 })
+    }
+
+    // The manager sees a blocker behind a "Likely"; now the CSM has it as work (round 88, CS Ops judge).
+    const waiting = /waiting for “(.+)”/.exec(forecastConflict(a)?.detail ?? '')?.[1]
+    if (waiting) items.push({ id: `blk:${a.id}`, accountId: a.id, kind: 'Renewal', title: `Get a date for “${waiting}”, or change the call`, why: 'Called Likely while they wait for something they called a renewal blocker', dueDay: null, urgency: 78 })
 
     // A sharp drop in health is worth a look before it becomes a formal signal.
     const drop = healthChange4w(a)
@@ -208,7 +219,7 @@ export function buildWorkQueue(book: Account[], signals: Signal[], csmName: stri
   // Round 63 (CS Ops judge: Oakhurst Logistics, health 48, was in no list): every at-risk account has a row.
   const listed = new Set(items.map((i) => i.accountId))
   for (const a of book) {
-    if (!isAtRisk(a) || listed.has(a.id)) continue
+    if (!isAtRisk(a) || listed.has(a.id) || a.onboarding.status !== 'Live') continue // few seats in use before go-live is expected (round 83, CSM judge)
     const w = whyAtRisk(a)
     items.push({ id: `risk:${a.id}`, accountId: a.id, kind: 'Outreach', title: `Plan the recovery: ${w.label.toLowerCase()}, ${w.fact}`, why: `At risk, health ${a.health}, and nothing else is open for it`, reason: `At risk (health ${a.health}) with nothing else open`, dueDay: null, urgency: 62 })
   }
@@ -272,6 +283,9 @@ export function onboardingItems(r: OnboardingRecord): Omit<WorkItem, 'score'>[] 
       dueDay: prevBusinessDay(kickoffHeld ? r.goLive.plannedDay : r.steps.find((s) => s.key === 'kickoff')!.dueDay!), urgency: kickoffHeld && r.goLive.plannedDay <= 14 ? 92 : 55,
     })
   }
+  // The other two things a go-live needs (round 86, CS Ops judge: confirming the owners closed the account with these still open).
+  const gaps = r.goLive.doneDay === null && kickoffHeld && r.goLive.plannedDay <= 14 && r.dealType === 'New customer' ? [...(a.handoffA.items[1] ? [] : ['success criteria']), ...(a.arr >= 50_000 && !contactsFor(a).some((c) => hasRole(c, 'Exec sponsor')) ? ['executive sponsor'] : [])] : []
+  if (gaps.length) out.push({ id: `onb:${a.id}:gaps`, accountId: a.id, kind: 'Onboarding', title: `Agree the ${gaps.join(' and the ')} before go-live`, why: `Go-live in ${plural(Math.max(0, r.goLive.plannedDay), 'day')}`, dueDay: prevBusinessDay(r.goLive.plannedDay), urgency: 91 })
   // One item per account for late customer tasks (CSM judge: three separate items for one account).
   const tasks = r.overdueTasks
   if (tasks.length) {
@@ -343,7 +357,7 @@ export function stepItems(late: { s: Signal; step: { i: number; text: string; du
   return late.flatMap(({ s, step, total }) => {
     const a = byId.get(s.accountId)
     if (!a || a.stage === 'Churned') return []
-    const calm = a.health >= 50 && !isRiskyCall(a.forecast), days = Math.round(-step.due)
+    const calm = a.health >= 50 && !isRiskyCall(a.forecast), days = Math.max(0, Math.round(-step.due))
     const urgency = calm ? 58 + Math.min(10, Math.round(days / 3)) : 88 + Math.min(20, days)
     return [{ id: `step:${s.id}`, accountId: a.id, kind: 'Task' as const, title: step.text, why: `${s.type} playbook, step ${step.i + 1} of ${total}`, dueDay: step.due, urgency, score: priority(urgency, a, medArr), reason: calm ? `Follow-up: health ${a.health}, renewal not called at risk` : undefined, owner: a.csm, assignedFrom: null }]
   })

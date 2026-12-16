@@ -1,7 +1,7 @@
 import { useId, useState, type ReactNode } from 'react'
 import { healthBand } from '../data/generate.ts'
 
-export type Tone = 'good' | 'warning' | 'serious' | 'critical' | 'neutral' | 'accent'
+export type Tone = 'good' | 'warning' | 'serious' | 'critical' | 'neutral' | 'accent' | 'watch'
 
 export function Pill({ tone = 'neutral', children, dot = true, title }: { tone?: Tone; children: ReactNode; dot?: boolean; title?: string }) {
   return (
@@ -14,7 +14,7 @@ export function Pill({ tone = 'neutral', children, dot = true, title }: { tone?:
 
 export const healthTone = (score: number): Tone => {
   const b = healthBand(score)
-  return b === 'Healthy' ? 'good' : b === 'Watch' ? 'warning' : 'critical'
+  return b === 'Healthy' ? 'good' : b === 'Watch' ? 'watch' : 'critical'
 }
 export function HealthPill({ score }: { score: number }) {
   return (
@@ -97,7 +97,10 @@ export function Card({
               )}
             </div>
           )}
-          {rest && more && <div id={`${id}-more`} className="card-sub card-more">{rest}</div>}
+          {rest && more && <div id={`${id}-more`} className="card-sub card-more">{((at) => { // an order of five or more rules reads as a list (round 88, UX judge)
+            const end = at < 0 ? -1 : rest.indexOf('. ', at), rules = at < 0 ? [] : rest.slice(at + 7, end < 0 ? undefined : end).split('; ')
+            return rules.length < 5 ? rest : <>{rest.slice(0, at)}<div>Order:</div><ol>{rules.map((x) => <li key={x}>{x.charAt(0).toUpperCase() + x.slice(1).replace(/\.$/, '')}</li>)}</ol>{end < 0 ? '' : rest.slice(end + 2)}</>
+          })(rest.indexOf('Order: '))}</div>}
         </div>
         <div className="card-actions">
           {actions}
@@ -186,7 +189,7 @@ export function Select<T extends string | number>({ value, options, onChange, la
 /** Compact bar + value for table cells and list rows. */
 export function MiniBar({ value, max = 1, label, color, width = 80 }: { value: number; max?: number; label: string; color?: string; width?: number }) {
   return (
-    <span style={{ display: 'inline-flex', alignItems: 'center', gap: 8 }}>
+    <span className="minibar" style={{ display: 'inline-flex', alignItems: 'center', gap: 8 }}>
       <span className="hbar-track" style={{ width, display: 'inline-block' }}>
         <span className="hbar-fill" style={{ display: 'block', width: `${Math.max(0, Math.min(1, value / max)) * 100}%`, background: color }} />
       </span>

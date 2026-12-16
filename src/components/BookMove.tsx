@@ -1,30 +1,36 @@
 // Move a CSM's whole book to another CSM (user, 2026-12-15: when a CSM leaves). Opened from Book of business.
+import { useCovers } from './covers.ts'
 import { useEffect, useRef, useState } from 'react'
 import { ACCOUNTS, CSMS, dateOf, isRiskyCall } from '../data/generate.ts'
 import { Segmented } from './ui.tsx'
-import { accountRows, useCovers, useWorkItems } from './WorkQueue.tsx'
+import { accountRows, useWorkItems } from './WorkQueue.tsx'
 import * as M from '../data/metrics.ts'
 import { fmtMoney, fmtRelDays, plural } from '../format.ts'
+import { dueIn, ownSteps, planFor, returnSteps } from './plan.ts'
 import { usePlayedSignals } from './Playbook.tsx'
 import { bookOf, moveBook, undoBookMove, useLastBookMove } from './csmMoves.ts'
 
-/** The nearest renewal or notice date, so the person covering sees the pressing ones first. */
-const dateFor = (id: string) => { const a = ACCOUNTS.find((x) => x.id === id)!; return a.renewalDay !== null && a.renewalDay <= 120 ? M.nextDeadline(a) : 999 }
 function CoverForm() {
+  const [allRows, setAllRows] = useState(false)
   const [covers, setCovers] = useCovers()
   const [from, setFrom] = useState(''), [to, setTo] = useState(''), [days, setDays] = useState(7), [wait, setWait] = useState(0)
-  const { open } = useWorkItems(from || 'nobody')
+  const { open, parked } = useWorkItems(from || 'nobody')
   const [now] = useState(() => Date.now())
-  const urgent = from ? accountRows(open.filter((i) => !i.title.startsWith('Close out'))).slice(0, 10).sort((x, y) => dateFor(x.accountId) - dateFor(y.accountId)) : []
+  // Whatever falls due while they are away comes first, then the most urgent up to ten (round 80, CS Ops judge).
+  const rowsOf = from ? accountRows([...open, ...parked].filter((i) => !i.title.startsWith('Close out'))) : []
+  const falls = (id: string) => { const a = ACCOUNTS.find((x) => x.id === id)!, n = M.noticeDayOf(a), end = wait + days; return (n !== null && n >= 0 && n <= end) || (a.renewalDay !== null && a.renewalDay >= 0 && a.renewalDay <= end && !M.lockedIn(a)) || ownSteps(planFor(id)).some((s) => (dueIn(s) ?? 99) <= end) || open.some((i) => i.accountId === id && !i.reason?.startsWith('Follow-up:') && !i.title.startsWith('Close out') && i.dueDay !== null && i.dueDay <= end) }
+  const must = rowsOf.filter((i, n) => n < 10 || falls(i.accountId)), left = rowsOf.length
+  const soonest = (id: string) => { const a = ACCOUNTS.find((x) => x.id === id)!, d = Math.min(M.nextDeadline(a), a.renewalDay !== null && a.renewalDay >= 0 && a.openP1 > 0 ? a.renewalDay : 999); return d >= 0 && d <= 7 ? d : 999 }
+  const urgent = from ? must.sort((x, y) => soonest(x.accountId) - soonest(y.accountId)) : [] // in the work list's own order (round 86, Head of CS)
   const seg = CSMS.find((c) => c.name === from)?.segment
-  const room = (n: string) => { const c = CSMS.find((x) => x.name === n)!; return M.BOOK_BENCHMARK[c.coverage] - bookOf(n).length }
-  const others = CSMS.filter((c) => c.name !== from).sort((x, y) => Number(y.segment === seg) - Number(x.segment === seg) || room(y.name) - room(x.name))
+  const room = (n: string) => { const c = CSMS.find((x) => x.name === n)!; return M.BOOK_BENCHMARK[c.coverage] - bookOf(n).length - covers.filter((x) => x.to === n).reduce((t, x) => t + x.accounts.length, 0) }
+  const others = CSMS.filter((c) => c.name !== from && !covers.some((x) => !x.share && x.from === c.name)).sort((x, y) => Number(y.segment === seg) - Number(x.segment === seg) || room(y.name) - room(x.name))
   const nextMonday = 8 - (dateOf(0).getUTCDay() || 7)
   const date = (ms: number) => dateOf(Math.round((ms - now) / 86_400_000)).toLocaleDateString('en-US', { month: 'short', day: 'numeric' })
   return (
     <div className="stack">
       {covers.map((c) => (
-        <div key={`${c.from}${c.to}${c.until}`} className="notice" role="status" style={{ margin: 0 }}>{c.to} {c.share ? 'shares' : 'covers'} {c.from}'s {plural(c.accounts.length, c.share ? 'survey follow-up' : 'most urgent account')}{c.start && c.start > now ? ` from ${date(c.start)}` : ''} until {date(c.until)}. What gets done is in each account's Activity. <button type="button" className="link-btn" onClick={() => setCovers((p) => p.filter((x) => x.until !== c.until || x.from !== c.from))}>End now</button></div>
+        <div key={`${c.from}${c.to}${c.until}`} className="notice" role="status" style={{ margin: 0 }}>{c.to} {c.share ? 'shares' : 'covers'} {c.from}'s {plural(c.accounts.length, c.share ? 'survey follow-up' : 'account')}{c.start && c.start > now ? ` from ${date(c.start)}` : ''} until {date(c.until)}. What gets done is in each account's Activity. <button type="button" className="link-btn" onClick={() => { returnSteps(c.accounts, c.to); setCovers((p) => p.filter((x) => x.until !== c.until || x.from !== c.from)) }}>End now</button></div>
       ))}
       <div className="book-move">
         <label className="select-label">Who is away<select className="select" value={from} onChange={(e) => { setFrom(e.target.value); if (e.target.value === to) setTo('') }}><option value="" disabled>Choose a CSM</option>{CSMS.map((c) => <option key={c.name}>{c.name}</option>)}</select></label>
@@ -32,9 +38,11 @@ function CoverForm() {
         <label className="select-label">From<select className="select" value={wait} onChange={(e) => setWait(Number(e.target.value))}>{[[0, 'Today'], [1, 'Tomorrow'], [nextMonday, 'Next Monday']].map(([d, l]) => <option key={l} value={d}>{l}, {date(now + Number(d) * 86_400_000)}</option>)}</select></label>
         <label className="select-label">For<select className="select" value={days} onChange={(e) => setDays(Number(e.target.value))}>{[[3, '3 days'], [7, 'A week'], [14, '2 weeks']].map(([d, l]) => <option key={d} value={d}>{l}, back {date(now + (wait + Number(d)) * 86_400_000)}</option>)}</select></label>
       </div>
-      {urgent.length > 0 && <div><strong>What gets covered</strong><ul className="day-rows small">{urgent.map((i) => <li key={i.accountId}>{((a) => <><strong>{a.name}</strong> ({fmtMoney(a.arr)}{a.renewalDay !== null && a.renewalDay <= 120 ? `, ${M.nextDeadline(a) !== a.renewalDay ? `notice deadline ${fmtRelDays(M.nextDeadline(a))}` : `renews ${fmtRelDays(a.renewalDay)}`}` : ''}): {i.title}{a.openP1 ? '. Priority-1 ticket open' : ''}</>)(ACCOUNTS.find((a) => a.id === i.accountId)!)}</li>)}</ul></div>}
-      <div><button type="button" className="btn btn-primary" disabled={!from || !to || !urgent.length} onClick={() => { setCovers((p) => [...p, { from, to, start: wait ? Date.now() + wait * 86_400_000 : 0, until: Date.now() + (wait + days) * 86_400_000, accounts: urgent.map((i) => i.accountId) }]); setFrom(''); setTo('') }}>{from && to ? `${to.split(' ')[0]} covers ${plural(urgent.length, 'account')}` : 'Set cover'}</button></div>
-      <div className="small muted">Only the most urgent accounts are covered. They stay in {from || 'the CSM'}'s book, and go back by themselves.</div>
+      {urgent.length > 0 && <div><strong>What gets covered</strong><ul className="day-rows small">{(allRows ? urgent : urgent.slice(0, 5)).map((i) => <li key={i.accountId}>{((a) => <><strong>{a.name}</strong> ({fmtMoney(a.arr)}{a.renewalDay !== null && a.renewalDay <= 120 ? `, ${M.nextDeadline(a) !== a.renewalDay ? `notice deadline ${fmtRelDays(M.nextDeadline(a))}` : `renews ${fmtRelDays(a.renewalDay)}`}` : ''}): {i.title}{a.openP1 ? '. Priority-1 ticket open' : ''}</>)(ACCOUNTS.find((a) => a.id === i.accountId)!)}</li>)}</ul>{urgent.length > 5 && <button type="button" className="link-btn" aria-expanded={allRows} onClick={() => setAllRows((x) => !x)}>{allRows ? 'Show the first 5' : `Show all ${urgent.length}`}</button>}</div>}
+      {from && to && urgent.length > Math.max(0, room(to)) && <div className="warn-text small">{plural(urgent.length, 'account')}, {urgent.length - Math.max(0, room(to))} more than {to.split(' ')[0]} has room for. A shorter cover, or someone with more room, would be easier on them.</div>}
+      {(!from || !to) && <div className="small muted">Choose who is away and who covers.</div>}
+      <div><button type="button" className="btn btn-primary" disabled={!from || !to || !urgent.length} onClick={() => { setCovers((p) => [...p, { from, to, start: wait ? Date.now() + wait * 86_400_000 : 0, until: Date.now() + (wait + days) * 86_400_000, accounts: urgent.map((i) => i.accountId) }]); setFrom(''); setTo(''); window.setTimeout(() => document.querySelector<HTMLElement>('.drawer .notice button')?.focus(), 60) }}>{from && to ? `Set cover for ${plural(urgent.length, 'account')}` : 'Set cover'}</button></div>
+      <div className="small muted">{from ? left <= urgent.length ? `Every account with open work is covered.` : `The ten most urgent are covered, and everything with a date in that time; ${left - urgent.length} more can wait: survey follow-ups and work with no date.` : 'Everything with a date in that time is covered, plus the most urgent.'} They stay in {from || 'the CSM'}'s book, and go back by themselves.</div>
     </div>
   )
 }

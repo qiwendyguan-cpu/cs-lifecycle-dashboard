@@ -1,8 +1,8 @@
 // The renewal forecast (RUBRIC C6), 2026-12-10 (user): one forecast, the CSM's call, in four bands, with a
 // reason when it is In doubt or Expected to churn. It sits apart from the health band; the forecast meeting looks at the
 // totals by CSM and at the renewals where the score and the call disagree.
-import type { Account, Forecast } from './generate.ts'
-import { FORECAST_WEIGHT, RENEWAL_WINDOW, activeAccounts, forecastConflict, renewalToWork, sum } from './metrics.ts'
+import { ACCOUNTS, healthBand, type Account, type Forecast } from './generate.ts'
+import { FORECAST_WEIGHT, RENEWAL_WINDOW, activeAccounts, forecastConflict, healthBandBacktest, lockedIn, renewalToWork, sum } from './metrics.ts'
 
 export const FORECAST_ORDER: Forecast[] = ['Commit', 'Likely', 'In doubt', 'Expected to churn']
 /** The forecast has its own colours: never the red and green of the health bands. */
@@ -13,11 +13,15 @@ export const FORECAST_COLOR: Record<Forecast, string> = { Commit: 'var(--fc-comm
 export const forecastRows = (accts: Account[], toWork = false) =>
   activeAccounts(accts).filter((a) => a.forecast && (toWork ? renewalToWork(a) : a.renewalDay !== null && a.renewalDay <= RENEWAL_WINDOW))
 
+let kept: Record<string, number> | undefined
+const scoreWeight = (a: Account) => (kept ??= Object.fromEntries(healthBandBacktest(ACCOUNTS).map((b) => [b.band, b.grr])))[healthBand(a.health)]
 /** Risk-adjusted renewal ARR, the count in each category, and conflicts with the health score: overall and by CSM. */
 export function forecastRollup(rows: Account[]) {
   const roll = (xs: Account[]) => ({
     renewing: sum(xs.map((a) => a.arr)),
     riskAdjusted: sum(xs.map((a) => a.arr * FORECAST_WEIGHT[a.forecast!])),
+    // What the health score alone would expect: each band kept this share of renewal ARR in the 12-month back-test (round 78; by ARR since round 83, so a smaller renewal isn't a loss).
+    byScore: sum(xs.map((a) => a.arr * (lockedIn(a) ? FORECAST_WEIGHT.Commit : scoreWeight(a)))),
     count: Object.fromEntries(FORECAST_ORDER.map((f) => [f, xs.filter((a) => a.forecast === f).length])) as Record<Forecast, number>,
     conflicts: xs.filter((a) => forecastConflict(a)).length,
     conflictArr: sum(xs.filter((a) => forecastConflict(a)).map((a) => a.arr)),

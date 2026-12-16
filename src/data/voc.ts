@@ -57,6 +57,9 @@ export function responsesFor(a: Account): SurveyResponse[] {
   return out
 }
 
+/** They say the integration was already sold and doesn't work: never offer it to them as new (round 80, CS Ops judge). */
+export const saysSold = (a: Account) => /integration we were sold/.test(responsesFor(a).at(-1)?.comment ?? '')
+
 /** NPS = % promoters − % detractors, per quarter, over the given accounts. */
 export function npsByQuarter(accts: Account[]) {
   const all = accts.flatMap(responsesFor)
@@ -70,9 +73,10 @@ export function npsByQuarter(accts: Account[]) {
 
 /** Round 26 (front-line CSM judge: seven detractor rows looked identical): the latest score and a short piece of the
  *  comment, e.g. `NPS 3: "Support takes days to…"`. */
-export function npsSnippet(a: Account, max = 48): string | null {
+export function npsSnippet(a: Account, max = 48, since = false): string | null {
   const last = responsesFor(a).at(-1)
   if (!last) return null
   const c = last.comment.length > max ? `${last.comment.slice(0, max).replace(/\s+\S*$/, '')}…` : last.comment
-  return `NPS ${last.score}: "${c}"`
+  // How long the customer has waited, not only how late our own clock is (round 88, CS Ops judge).
+  return `NPS ${last.score}${since && last.day <= -14 ? `, ${-last.day} days ago` : ''}: "${c}"`
 }

@@ -20,8 +20,8 @@ export function StatusPill({ a }: { a: Account }) {
   if (a.stage === 'Contract signed') return <Pill>Not scored yet</Pill>
   // Round 26 tried the reason alone in the pill with the score beside it: two formats in one column, and it overflowed
   // phones. Usability fell on both runs, so the single pill (score + reason) is back.
-  if (M.isAtRisk(a)) return <span title="At risk: health score under 50"><Pill tone="critical"><span className="num">{a.health}</span> {M.riskReason(a)}</Pill></span>
-  return <HealthPill score={a.health} />
+  if (M.isAtRisk(a)) return <span title="At risk: health score under 50"><Pill tone="critical"><span className="num">{a.health}</span> {M.riskReason(a)}</Pill>{a.partialData && <span className="acct-sub"> partial data</span>}</span>
+  return a.partialData ? <><HealthPill score={a.health} /> <span className="acct-sub" title="Some product-usage data is missing this week, so the score may be low">partial data</span></> : <HealthPill score={a.health} />
 }
 
 /** A pop-in list's sort and Show all, kept while an account opened from it is on top (round 71, two judges). */
@@ -104,7 +104,7 @@ export function AccountTable({
               {contactCols && <th>Next step</th>}
               {extraCols.map((c) => <th key={c.label}>{c.label}</th>)}
               {note && (defaultSort === 'given'
-                ? <th className="note-col" aria-sort={sort.key === 'given' ? 'other' : 'none'}><button title="The order this list opened in" onClick={() => setSort({ key: 'given', dir: -1 })}>{noteLabel}{sort.key === 'given' ? ' •' : ''}</button></th>
+                ? <th className="note-col" aria-sort={sort.key === 'given' ? 'other' : 'none'}><button title="The order this list opened in" onClick={() => setSort({ key: 'given', dir: -1 })}>{noteLabel}{sort.key === 'given' ? ' ↓' : ''}</button></th>
                 : <th className="note-col">{noteLabel}</th>)}
             </tr>
           </thead>

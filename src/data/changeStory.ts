@@ -233,7 +233,7 @@ export function healthStory(live: Account[], wk: number, drivers: { label: strin
   if (where) out.push(where)
   const d = drivers.filter((x) => Math.sign(x.pts) === Math.sign(total)).sort((x, y) => Math.abs(y.pts) - Math.abs(x.pts))
   const dTot = d.reduce((s, x) => s + x.pts, 0)
-  if (d.length && Math.abs(dTot) >= 0.05) out.push(`In the last 4 weeks, ${d[0].label.toLowerCase()}${d[1] ? `, plus ${d[1].label.toLowerCase()},` : ''} drove ${Math.round(Math.abs((d[0].pts + (d[1]?.pts ?? 0)) / dTot) * 100)}% of the ${down ? 'drop' : 'rise'}.`)
+  if (d.length && Math.abs(dTot) >= 0.05) out.push(`In the last 4 weeks, ${d[0].label.toLowerCase()}${d[1] ? `, plus ${d[1].label.toLowerCase()},` : ''} drove an estimated ${Math.round(Math.abs((d[0].pts + (d[1]?.pts ?? 0)) / dTot) * 100)}% of the ${down ? 'drop' : 'rise'}.`)
   out.push(`${plural(fell, 'account')} fell 5+ points and ${rose} rose${recovered ? `; ${recovered} climbed back over 50` : ''}.`)
   return out
 }

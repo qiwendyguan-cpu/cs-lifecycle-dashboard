@@ -1,5 +1,6 @@
 // Account panel (RUBRIC C1): what the customer bought, on what terms, what sits unused, and what they
 // haven't bought yet.
+import { saysSold } from '../data/voc.ts'
 import type { Account } from '../data/generate.ts'
 import { contractFor } from '../data/contract.ts'
 import { fmtDate, fmtMoney, fmtRelDays } from '../format.ts'
@@ -13,7 +14,8 @@ export function ContractSection({ a }: { a: Account }) {
   const addOn = r && r.dealType === 'Expansion' ? r : undefined
   // 48i (all judges): the add-on is part of current ARR, so the lines still add up to the header.
   const items = addOn ? c.items.map((x, i) => (i === 0 ? { ...x, amount: Math.max(0, x.amount - addOn.dealArr) } : x)) : c.items
-  const whitespace = addOn ? c.whitespace.filter((w) => !addOn.services.includes(w.name)) : c.whitespace
+  const sold = saysSold(a) && c.whitespace.some((w) => w.name === 'Integrations pack')
+  const whitespace = (addOn ? c.whitespace.filter((w) => !addOn.services.includes(w.name)) : c.whitespace).filter((w) => !(sold && w.name === 'Integrations pack'))
   return (
     <div className="section" data-signal="contract" data-nav="contract">
       <h3>What they bought</h3>
@@ -57,6 +59,7 @@ export function ContractSection({ a }: { a: Account }) {
         <div><dt>Coverage</dt><dd className="small">{a.coverage}</dd></div>
         <div><dt>Price increase</dt><dd className="small">{c.uplift}</dd></div>
       </dl>
+      {sold && <div className="small warn-text">They say an integration was sold and isn't working, but no integrations pack is on the contract: check the order.</div>}
       {whitespace.length > 0 && (
         <div className="small" style={{ marginTop: 10 }}>
           <strong>Not bought yet:</strong> {whitespace.map((w) => `${w.name} (about ${fmtMoney(w.listPrice)})`).join(', ')}.

@@ -1,11 +1,13 @@
 // Every metric in SPEC §6, written once. Screens only call these functions, so a
 // definition change happens in one place.
 import {
+  ACCOUNTS,
   isRiskyCall, type Account, type Signal, type Handoff, type Forecast,
   healthBand, dateOf, monthStartDay, MONTH_LABELS, WEEK_LABELS, FEATURES, SIGNAL_RULES,
   HANDOFF_A_ITEMS, AES, CSMS,
 } from './generate.ts'
 import { contractFor } from './contract.ts'
+import { REQUESTS, requestsFor } from './requests.ts'
 
 // ---------- helpers ----------
 export const sum = (xs: number[]) => xs.reduce((a, b) => a + b, 0)
@@ -72,6 +74,7 @@ export const riskReason = (_a: Account) => "At risk"
 export const lockedIn = (a: Account) => !!a.renewsByContract && a.forecast === 'Commit'
 export const callText = (a: Account): string => (a.forecast === 'Commit' && a.renewsByContract ? 'Commit (by contract)' : a.forecast ?? '')
 export type Conflict = { direction: 'Too optimistic?' | 'Too cautious?' | 'Renews by contract'; detail: string }
+const openBlocker = (a: Account) => requestsFor(a).filter((x) => x.blocker).map((x) => REQUESTS.find((d) => d.id === x.requestId)!).find((d) => !d.status.startsWith('Shipped'))?.title
 export const forecastConflict = (a: Account): Conflict | null => {
   if (!a.forecast) return null
   if (a.health >= 70 && isRiskyCall(a.forecast)) return { direction: 'Too cautious?', detail: `${a.forecast}${a.forecastReason ? ` (${a.forecastReason})` : ''}, but health is ${a.health}` }
@@ -81,8 +84,14 @@ export const forecastConflict = (a: Account): Conflict | null => {
   // Round 76 (CS Ops judge): called to renew in full while they ask for fewer seats.
   if (a.seatReductionRequested && lockedIn(a)) return { direction: 'Renews by contract', detail: `Commit because the notice date passed, but they asked to cut seats (${a.activeSeats} of ${a.seats} in use)` }
   if (a.seatReductionRequested && !isRiskyCall(a.forecast)) return { direction: 'Too optimistic?', detail: `${a.forecast}, but they asked to cut seats (${a.activeSeats} of ${a.seats} in use)` }
+  // Round 86 (CS Ops judge): "Likely" means no blocker, so an unshipped one they named is a mismatch. The CSM's call stays.
+  if (a.forecast === 'Likely' && a.renewalDay !== null && a.renewalDay >= 0 && a.renewalDay <= 120) { const b = openBlocker(a); if (b) return { direction: 'Too optimistic?', detail: `Likely, but they are waiting for “${b}”, a renewal blocker` } }
+  // Round 85 (CS Ops judge): called safe with a priority-1 ticket open and the renewal within a month.
+  if (a.openP1 > 0 && !isRiskyCall(a.forecast) && a.renewalDay !== null && a.renewalDay >= 0 && a.renewalDay <= 30) return { direction: lockedIn(a) ? 'Renews by contract' : 'Too optimistic?', detail: `${a.forecast}, but a priority-1 ticket is open` }
   return null
 }
+/** The conflict in a few words: the blocker, the ticket, the seat cut or the score. */
+export const conflictShort = (a: Account): string | null => { const c = forecastConflict(a); return !c ? null : c.detail.includes('renewal blocker') ? 'waiting on a renewal blocker' : c.detail.includes('priority-1') ? 'priority-1 ticket open' : c.detail.includes('cut seats') ? 'asked to cut seats' : `conflicts with health ${a.health}` }
 export const arrAtRisk = (accts: Account[]) => sum(accts.filter(isAtRisk).map((a) => a.arr))
 
 // ---------- handoffs ----------
@@ -299,7 +308,8 @@ export function saveRateByAction(signals: Signal[]) {
   return actions
     .map((action) => {
       const closed = signals.filter((s) => !s.recordedHere && s.action === action && (s.status === 'Saved' || s.status === 'Lost'))
-      return { action, closed: closed.length, rate: ratio(closed.filter((s) => s.status === 'Saved').length, closed.length) }
+      const saved = closed.filter((s) => s.status === 'Saved'), again = saved.filter((s) => { const a = ACCOUNTS.find((x) => x.id === s.accountId); return !!a && a.stage !== 'Churned' && (isAtRisk(a) || a.forecast === 'Expected to churn') }).length
+      return { action, again, saved: saved.length, closed: closed.length, rate: ratio(closed.filter((s) => s.status === 'Saved').length, closed.length) }
     })
     .filter((r) => r.closed > 0)
     .sort((a, b) => b.rate - a.rate)
@@ -443,6 +453,8 @@ export const RETENTION_BENCHMARK = { NRR: 101, GRR: 91, source: 'SaaS Capital 20
  *  deadline inside it. One definition for the My book tile, the My renewals card and the checkpoint table. */
 export const noticeDayOf = (a: Account): number | null => contractFor(a).noticeDay
 /** The notice deadline while it is ahead, then the renewal. */
+/** Doubtful renewals past the window whose notice deadline falls inside it: decided now, counted later (round 79, CS Ops judge). */
+export const decidedSoon = (accts: Account[], window = RENEWAL_WINDOW) => activeAccounts(accts).filter((a) => { const n = noticeDayOf(a); return isRiskyCall(a.forecast) && a.renewalDay !== null && a.renewalDay > window && n !== null && n >= 0 && n <= window }).sort((x, y) => y.arr - x.arr)
 export const nextDeadline = (a: Account) => { const n = noticeDayOf(a); return n !== null && n >= 0 ? n : a.renewalDay! }
 export const renewalToWork = (a: Account, window = RENEWAL_WINDOW) => {
   if (a.stage === 'Churned' || a.renewalDay === null || a.renewalDay < 0) return false

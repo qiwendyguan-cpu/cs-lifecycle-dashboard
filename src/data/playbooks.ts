@@ -1,6 +1,6 @@
 // Playbooks (RUBRIC C4): every risk signal opens an ordered list of steps, each with an owner and a due
 // time counted from when the signal was raised. Step 1 is always due by the signal's response deadline.
-import { CS_MANAGER, SIGNAL_RULES, type Account, type Signal, type SignalType } from './generate.ts'
+import { ACCOUNTS, CS_MANAGER, SIGNAL_RULES, type Account, type Signal, type SignalType } from './generate.ts'
 
 export type Role = 'CSM' | 'AE' | 'CS manager' | 'Support lead' | 'Finance'
 export interface PlaybookStep { text: string; owner: Role; hours: number }
@@ -112,6 +112,8 @@ export function recordedSteps(s: Signal): boolean[] {
   if (s.status === 'Responded') {
     const since = s.respondedDay !== null ? -s.respondedDay : 0
     const k = answerStep(s.type)
+    const held = s.type === 'Handoff incomplete' && ACCOUNTS.find((a) => a.id === s.accountId)?.onboarding.milestones.some((m) => m.name === 'Kickoff' && m.actualDay != null)
+    if (held) return steps.map(() => true)
     return steps.map((p, i) => i <= k || (since * 24 >= p.hours - steps[0].hours && i < steps.length - 1))
   }
   // Unanswered means no first step yet: the first step is the response (round 28b; round 27's seeded first steps on
