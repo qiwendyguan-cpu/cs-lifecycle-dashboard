@@ -2,6 +2,7 @@
 // Everything open goes along: signals, work items, next steps and handoffs not accepted yet. Saved in this browser.
 import { ACCOUNTS, CSM_KEY, applyCsm, assignedCsm, type CsmMoves } from '../data/generate.ts'
 import type { CustomTask } from '../data/workQueue.ts'
+import { PLANS_KEY, type Plans } from './plan.ts'
 import { readLocal, updateLocal, useLocalState } from '../localState.ts'
 
 type Notes = { text: string; at: number; kind?: string }[]
@@ -19,6 +20,7 @@ function moveAccounts(to: Record<string, string>) {
   const ids = Object.keys(from)
   if (!ids.length) return
   updateLocal<CustomTask[]>(TASKS, [], (p) => p.map((t) => (from[t.accountId] === t.owner ? { ...t, owner: to[t.accountId] } : t)))
+  updateLocal<Plans>(PLANS_KEY, {}, (p) => Object.fromEntries(Object.entries(p).map(([id, steps]) => [id, from[id] ? steps.map((s) => (s.owner === from[id] ? { ...s, owner: to[id] } : s)) : steps])))
   for (const id of ids) {
     const first = assignedCsm(id)
     updateLocal<Notes>(`notes:${id}`, [], (p) => [...p.filter((n) => !n.text.startsWith(LOG)), ...(to[id] === first ? [] : [{ text: `${LOG}${first} → ${to[id]}`, at: Date.now(), kind: 'Note' }])])

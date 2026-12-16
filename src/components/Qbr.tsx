@@ -91,7 +91,12 @@ function brief(a: Account, signals: Signal[], nextStep?: string) {
     a.renewalDay !== null && a.renewalDay <= 180 ? 'Renewal: timeline and who signs' : null,
     'Next steps and owners',
   ].filter(Boolean) as string[]
-  return { state, usage, value, goals, roadmap, agenda }
+  // Real results only: goals reached, promises kept, seats in use.
+  const results = [
+    ...(plan ? plan.goals.filter((g) => g.status === 'Done').map((g) => `Goal reached: ${g.goal.charAt(0).toLowerCase()}${g.goal.slice(1)}`) : []),
+    ...(M.utilization(a) >= 0.6 ? [`${a.activeSeats} of ${a.seats} people on the team use it every month`] : []),
+  ]
+  return { state, usage, value, goals, roadmap, agenda, results }
 }
 
 const selectAll = (el: HTMLTextAreaElement | null) => { el?.focus(); el?.select() }
@@ -133,6 +138,7 @@ export function QbrPrep({ a }: { a: Account }) {
       <div>
         <label className="flow-title" htmlFor={`qbr-result-${a.id}`}>Results to show</label>
         <textarea id={`qbr-result-${a.id}`} className="input" rows={2} placeholder="One number they care about, such as hours saved. It goes under Value delivered in the copy" value={result} onChange={(e) => setResult(e.target.value)} />
+        {!result.trim() && b.results.length > 0 && <button type="button" className="link-btn small" onClick={() => setResult(b.results.join('\n'))}>Use what the record shows: {b.results[0].charAt(0).toLowerCase()}{b.results[0].slice(1)}{b.results.length > 1 ? `, and ${b.results.length - 1} more` : ''}</button>}
       </div>
       <div>
         <label className="flow-title" htmlFor={`qbr-${a.id}`}>Their agenda</label>

@@ -25,7 +25,7 @@ export const PLAYBOOKS: Record<SignalType, PlaybookStep[]> = {
   ],
   'Usage drop': [
     { text: 'Find which teams or features dropped', owner: 'CSM', hours: 48 },
-    { text: 'Call the champion to learn why', owner: 'CSM', hours: 96 },
+    { text: 'Call or email the champion to learn why', owner: 'CSM', hours: 96 },
     { text: 'Run a targeted enablement session', owner: 'CSM', hours: 240 },
     { text: 'Check usage two weeks later', owner: 'CSM', hours: 576 },
   ],
@@ -54,7 +54,7 @@ export const PLAYBOOKS: Record<SignalType, PlaybookStep[]> = {
   ],
   Detractor: [
     { text: 'Read the comment and recent tickets', owner: 'CSM', hours: 24 },
-    { text: 'Call the person who responded', owner: 'CSM', hours: 72 },
+    { text: 'Call or email the person who responded', owner: 'CSM', hours: 72 },
     { text: 'Agree one concrete fix and a date', owner: 'CSM', hours: 168 },
     { text: 'Close the loop and ask them to re-rate', owner: 'CSM', hours: 720 },
   ],

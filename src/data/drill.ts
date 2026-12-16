@@ -1,11 +1,11 @@
 // Drill-downs shared by every tab, so a headline number opens the same list wherever it appears (round 6
 // panel: NRR was clickable on Overview but not on Renewals).
-import type { Account } from './generate.ts'
+import { dateOf, type Account } from './generate.ts'
 import * as M from './metrics.ts'
 import { whyAtRisk } from './riskReason.ts'
 import { fmtMoney, fmtRelDays, plural } from '../format.ts'
 
-export interface ListArgs { title: string; subtitle?: string; accounts: Account[]; note?: (a: Account) => string; noteLabel?: string; total?: string; keepOrder?: boolean }
+export interface ListArgs { title: string; subtitle?: string; accounts: Account[]; note?: (a: Account) => string; noteLabel?: string; total?: string; story?: { title: string; lines: string[] }; keepOrder?: boolean }
 
 const changeNote = (a: Account) => {
   const d = a.arrHistory[24] - a.arrHistory[12]
@@ -47,7 +47,17 @@ export const RISKIEST = 'Expected to churn first, then In doubt, then soonest'
 export function riskAdjustedList(xs: Account[], toWork = false): ListArgs {
   const weight = (a: Account) => (a.forecast ? M.FORECAST_WEIGHT[a.forecast] : 1)
   const soon = xs.filter((a) => a.renewalDay! <= M.RENEWAL_WINDOW), later = xs.length - soon.length
+  // Round 75 (CS manager: "he asks about the quarter; I get 120 days and 81 rows").
+  const now = dateOf(0), end = Math.round((Date.UTC(now.getUTCFullYear(), Math.floor(now.getUTCMonth() / 3) * 3 + 3, 0) - now.getTime()) / 86_400_000)
+  const q = xs.filter((a) => a.renewalDay! <= end), exp = (ys: Account[]) => fmtMoney(ys.reduce((t, a) => t + a.arr * weight(a), 0))
+  const doubt = [...xs].filter((a) => weight(a) <= 0.5).sort((a, b) => b.arr * (1 - weight(b)) - a.arr * (1 - weight(a)))
+  const story = toWork ? undefined : { title: 'Will we hit renewals?', lines: [
+    `This quarter, to ${dateOf(end).toLocaleDateString('en-US', { month: 'short', day: 'numeric' })}: ${fmtMoney(M.totalArr(q))} renewing, ${exp(q)} expected.`,
+    `Over the next ${M.RENEWAL_WINDOW} days: ${fmtMoney(M.totalArr(xs))} renewing, ${exp(xs)} expected.`,
+    ...(doubt.length ? [`What could go wrong: ${doubt.slice(0, 3).map((a) => `${a.name} (${fmtMoney(a.arr)}, ${M.callText(a).toLowerCase()}${a.forecastReason ? `, ${a.forecastReason.toLowerCase()}` : ''}, ${a.csm})`).join('; ')}${doubt.length > 3 ? `; and ${doubt.length - 3} smaller ones worth ${fmtMoney(M.totalArr(doubt.slice(3)))}` : ''}.`] : []),
+  ] }
   return {
+    story,
     total: `${fmtMoney(xs.reduce((t, a) => t + a.arr * weight(a), 0))} risk-adjusted, from ${fmtMoney(M.totalArr(xs))} ARR`,
     noteLabel: 'Forecast', title: 'Risk-adjusted renewals',
     subtitle: `Renewing${toWork ? ' or with a notice deadline' : ''} in ${M.RENEWAL_WINDOW} days, ARR × forecast weight (${M.FORECAST_WEIGHTS_TEXT}), least likely first${toWork && later ? `. ${fmtMoney(soon.reduce((t, a) => t + a.arr * weight(a), 0))} of it is the ${soon.length} renewing in ${M.RENEWAL_WINDOW} days, the figure in your manager's forecast` : ''}`,

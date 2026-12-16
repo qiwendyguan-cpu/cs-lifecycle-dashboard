@@ -6,6 +6,7 @@ import { CSMS, isRiskyCall, type Account, type Csm, type Signal } from './genera
 import { levelOf, overdueInvoices } from './invoices.ts'
 import { HEALTH_DROP, healthChange4w, isAtRisk, median } from './metrics.ts'
 import { contractFor } from './contract.ts'
+import { contactsFor } from './relationships.ts'
 import { whyAtRisk } from './riskReason.ts'
 import { plural } from '../format.ts'
 import { dateOf, livePromiseDue } from './generate.ts'
@@ -124,6 +125,10 @@ export function buildWorkQueue(book: Account[], signals: Signal[], csmName: stri
         reason: `Renews in ${plural(a.renewalDay!, 'day')} with ${weak}; check the call still holds`,
         dueDay: null, urgency: noticeBoost + 64 + (30 - a.renewalDay) + (a.renewalDay <= 14 ? 40 : 0), // two weeks out, ahead of follow-ups (round 66)
       })
+    } else if (a.renewalDay !== null && a.renewalDay >= 0 && !isRiskyCall(a.forecast) && ((notice !== null && notice >= 0 && notice <= 1) || (a.renewalDay <= 10 && !contractFor(a).autoRenew))) {
+      // Round 75 (CSM): a deadline today on a Commit showed only in My renewals. Safe calls still need the last word.
+      const sign = !contractFor(a).autoRenew
+      items.push({ id: `rc:${a.id}`, accountId: a.id, kind: 'Renewal', title: sign ? `Get the renewal signed: ${plural(a.renewalDay, 'day')} left` : `Confirm the renewal: the notice deadline is ${notice === 0 ? 'today' : 'tomorrow'}`, why: `Renews in ${plural(a.renewalDay, 'day')} · called ${a.forecast ?? 'nothing yet'}${noticeWhy}`, reason: sign ? 'It lapses unless it is signed' : 'After the deadline it renews or ends without a conversation', dueDay: sign ? a.renewalDay : notice, urgency: 150 })
     } else if (noticeSoon && a.forecast === 'Likely' && !due.length) {
       // Round 66 (UX judge: renewals "need attention" for a notice deadline with no work item): a Likely call is not a yes yet.
       items.push({
@@ -189,6 +194,14 @@ export function buildWorkQueue(book: Account[], signals: Signal[], csmName: stri
       })
     }
   }
+
+  // Round 75 (high-touch CSM: "my renewals are won in the quiet months"): a champion or sponsor gone quiet on a large book,
+  // at most two at a time, ranked below anything urgent.
+  const quiet = book.filter((a) => a.coverage === 'High-touch' && a.onboarding.status === 'Live' && !contacted.has(a.id) && !items.some((i) => i.id === `touch:${a.id}`)).flatMap((a) => {
+    const c = contactsFor(a).filter((x) => (x.role === 'Champion' || x.role === 'Exec sponsor') && (x.lastTouchDays ?? 0) > 45).sort((x, y) => y.lastTouchDays! - x.lastTouchDays!)[0]
+    return c ? [{ a, c }] : []
+  }).sort((x, y) => y.a.arr - x.a.arr).slice(0, 2)
+  for (const { a, c } of quiet) items.push({ id: `warm:${a.id}`, accountId: a.id, kind: 'Outreach', title: `Keep warm: ${c.name}, ${c.title}, ${c.lastTouchDays} days quiet`, why: 'A short note now is cheaper than a save plan later', dueDay: null, urgency: 30 })
 
   // Round 63 (CS Ops judge: Oakhurst Logistics, health 48, was in no list): every at-risk account has a row.
   const listed = new Set(items.map((i) => i.accountId))
@@ -328,7 +341,7 @@ export function taskItems(tasks: CustomTask[], accounts: Account[], now: number)
     if (!a) return []
     const medArr = teamMedianArr(accounts)
     // Whole days: a task due today read "Overdue 1 day" a moment after it was saved (round 63).
-    const dueDay = Math.ceil(t.dueInDays - (now - t.createdAt) / DAY_MS) + 0
+    const dueDay = Math.ceil(t.dueInDays - Math.max(0, now - t.createdAt) / DAY_MS) + 0
     const urgency = dueDay < 0 ? 100 + Math.min(30, Math.round(-dueDay)) : dueDay <= 1 ? 85 : 60
 
     return [{ id: `task:${t.id}`, accountId: a.id, kind: 'Task' as const, title: t.title, why: 'Added by hand', dueDay, urgency, score: priority(urgency, a, medArr), reason: rankReason(dueDay, a, medArr), owner: t.owner, assignedFrom: null }]

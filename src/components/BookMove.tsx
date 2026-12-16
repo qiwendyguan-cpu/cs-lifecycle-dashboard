@@ -1,12 +1,54 @@
 // Move a CSM's whole book to another CSM (user, 2026-12-15: when a CSM leaves). Opened from Book of business.
 import { useEffect, useRef, useState } from 'react'
-import { CSMS, isRiskyCall } from '../data/generate.ts'
+import { ACCOUNTS, CSMS, dateOf, isRiskyCall } from '../data/generate.ts'
+import { useLocalState } from '../localState.ts'
+import { Segmented } from './ui.tsx'
+import { COVER_KEY, accountRows, useWorkItems, type Cover } from './WorkQueue.tsx'
 import * as M from '../data/metrics.ts'
 import { fmtMoney, fmtRelDays, plural } from '../format.ts'
 import { usePlayedSignals } from './Playbook.tsx'
 import { bookOf, moveBook, undoBookMove, useLastBookMove } from './csmMoves.ts'
 
+function CoverForm() {
+  const [cover, setCover] = useLocalState<Cover | null>(COVER_KEY, null)
+  const [from, setFrom] = useState(''), [to, setTo] = useState(''), [days, setDays] = useState(7), [wait, setWait] = useState(0)
+  const { open } = useWorkItems(from || 'nobody')
+  const [now] = useState(() => Date.now())
+  const urgent = from ? accountRows(open.filter((i) => !i.title.startsWith('Close out'))).slice(0, 10) : []
+  const seg = CSMS.find((c) => c.name === from)?.segment
+  const room = (n: string) => { const c = CSMS.find((x) => x.name === n)!; return M.BOOK_BENCHMARK[c.coverage] - bookOf(n).length }
+  const others = CSMS.filter((c) => c.name !== from).sort((x, y) => Number(y.segment === seg) - Number(x.segment === seg) || room(y.name) - room(x.name))
+  const nextMonday = 8 - (dateOf(0).getUTCDay() || 7)
+  const date = (ms: number) => dateOf(Math.round((ms - now) / 86_400_000)).toLocaleDateString('en-US', { month: 'short', day: 'numeric' })
+  if (cover && cover.until > now) return (
+    <div className="notice" role="status" style={{ margin: 0 }}>{cover.to} covers {cover.from}'s {plural(cover.accounts.length, 'most urgent account')}{cover.start && cover.start > now ? ` from ${date(cover.start)}` : ''} until {date(cover.until)}. What gets done is in each account's Activity. <button type="button" className="link-btn" onClick={() => setCover(null)}>End cover now</button></div>
+  )
+  return (
+    <div className="stack">
+      <div className="book-move">
+        <label className="select-label">Who is away<select className="select" value={from} onChange={(e) => { setFrom(e.target.value); if (e.target.value === to) setTo('') }}><option value="" disabled>Choose a CSM</option>{CSMS.map((c) => <option key={c.name}>{c.name}</option>)}</select></label>
+        <label className="select-label">Who covers<select className="select" value={to} disabled={!from} onChange={(e) => setTo(e.target.value)}><option value="" disabled>Choose a CSM</option>{others.map((c) => <option key={c.name} value={c.name}>{c.name} · {c.segment} · {room(c.name) > 0 ? `room for ${room(c.name)}` : 'full'}</option>)}</select></label>
+        <label className="select-label">From<select className="select" value={wait} onChange={(e) => setWait(Number(e.target.value))}>{[[0, 'Today'], [1, 'Tomorrow'], [nextMonday, 'Next Monday']].map(([d, l]) => <option key={l} value={d}>{l}, {date(now + Number(d) * 86_400_000)}</option>)}</select></label>
+        <label className="select-label">For<select className="select" value={days} onChange={(e) => setDays(Number(e.target.value))}>{[[3, '3 days'], [7, 'A week'], [14, '2 weeks']].map(([d, l]) => <option key={d} value={d}>{l}, back {date(now + (wait + Number(d)) * 86_400_000)}</option>)}</select></label>
+      </div>
+      {urgent.length > 0 && <div><strong>What gets covered</strong><ul className="day-rows small">{urgent.map((i) => <li key={i.accountId}>{ACCOUNTS.find((a) => a.id === i.accountId)!.name}: {i.title}</li>)}</ul></div>}
+      <div><button type="button" className="btn btn-primary" disabled={!from || !to || !urgent.length} onClick={() => setCover({ from, to, start: wait ? Date.now() + wait * 86_400_000 : 0, until: Date.now() + (wait + days) * 86_400_000, accounts: urgent.map((i) => i.accountId) })}>{from && to ? `${to.split(' ')[0]} covers ${plural(urgent.length, 'account')}` : 'Set cover'}</button></div>
+      <div className="small muted">Only the most urgent accounts are covered. They stay in {from || 'the CSM'}'s book, and go back by themselves.</div>
+    </div>
+  )
+}
+
 export function BookMove() {
+  const [mode, setMode] = useState<'Away' | 'Leaving'>('Away')
+  return (
+    <div className="stack">
+      <Segmented label="What is happening" value={mode} onChange={setMode} options={[{ value: 'Away', label: 'Away for a while' }, { value: 'Leaving', label: 'Leaving for good' }]} />
+      {mode === 'Away' ? <CoverForm /> : <BookLeave />}
+    </div>
+  )
+}
+
+function BookLeave() {
   const last = useLastBookMove()
   const signals = usePlayedSignals()
   const [from, setFrom] = useState('')

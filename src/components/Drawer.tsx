@@ -8,6 +8,9 @@ import { closePromises, usePromiseMarks } from './promises.ts'
 import { HEALTH_DROP, healthChange4w, isAtRisk, utilization } from '../data/metrics.ts'
 import { whyAtRisk } from '../data/riskReason.ts'
 import { TASKS_KEY } from './WorkQueue.tsx'
+import { CallBrief } from './CallBrief.tsx'
+import { CopyButton } from './OneOnOne.tsx'
+import { ownSteps, usePlans } from './plan.ts'
 import type { CustomTask } from '../data/workQueue.ts'
 import { overdueInvoices } from '../data/invoices.ts'
 import { useAppState, ACCOUNT_BY_ID, type DrawerView } from '../state.tsx'
@@ -49,12 +52,9 @@ function jumpTo(id: string) {
   const top = sec ? sec.getBoundingClientRect().top : 0
   const anchor = sec && (el.getBoundingClientRect().top - top < 220 || (id === 'next-step' && el.getBoundingClientRect().bottom - top < body.clientHeight - 80)) ? sec : el
   body.scrollTop += anchor.getBoundingClientRect().top - body.getBoundingClientRect().top - 12
-  // 48j: on phones the reason sits at the top of the body; when the target is near the top, keep both on screen.
-  const reason = body.querySelector<HTMLElement>('.of-body')
-  if (reason && reason.offsetParent !== null && anchor.getBoundingClientRect().top - reason.getBoundingClientRect().top < body.clientHeight * 0.6) body.scrollTop = 0
   // 48g bug fix: the first button in an open editor is Save, so clicking it saved an empty next step.
   // Open the editor only if it is closed; if it is open, just focus its input.
-  if (id === 'next-step') { const input = el.querySelector<HTMLInputElement>('.edit-form input'); if (input) input.focus({ preventScroll: true }); else el.querySelector<HTMLButtonElement>('button.edit-value')?.click() }
+  if (id === 'next-step') { const input = el.querySelector<HTMLInputElement>('.edit-form input'); if (input) input.focus({ preventScroll: true }); else { const add = el.querySelector<HTMLButtonElement>('button.edit-value'); if (add && !el.querySelector('li')) add.click(); else el.querySelector<HTMLButtonElement>('.plan-offer button, li input')?.focus({ preventScroll: true }) } }
   else { el.tabIndex = -1; el.focus({ preventScroll: true }) }
   el.classList.add('flash')
   window.setTimeout(() => el.classList.remove('flash'), 2000)
@@ -120,23 +120,9 @@ export function Drawer() {
   const full = !!drawer[0] && fullFor === drawer[0]
   const setFull = (on: boolean) => setFullFor(on ? drawer[0] ?? null : null)
   const top = drawer.at(-1)
-  const { marked } = useCheckpointMarks()
-  const [topPlays] = usePlays()
-  const topPromises = usePromiseMarks()
   const ref = useRef<HTMLDivElement>(null)
   // Opened from a risk-signal work item: land on that signal's playbook.
   const focusId = top?.kind === 'account' || top?.kind === 'view' ? top.focus : undefined
-  const context = top?.kind === 'account' || top?.kind === 'view' ? top.context : undefined
-  // Round 64 (CSM judge): the banner kept asking after it was answered.
-  const acctId = top?.kind === 'account' ? top.id : ''
-  const cpT = Number(/^cp-(\d+)$/.exec(focusId ?? '')?.[1])
-  const savedStep = edits[acctId]?.nextStep
-  const { calls: topCalls } = useForecastCalls()
-  const callNow = topCalls[acctId] && /call is/.test(context ?? '') && !context!.includes(topCalls[acctId].call) ? `Forecast call is now ${topCalls[acctId].call}` : ''
-  const answered = cpT ? (marked[acctId]?.includes(cpT) ? 'Checkpoint done' : '') : callNow ? callNow : focusId === 'next-step' && savedStep && !context?.includes(savedStep) ? 'Next step saved'
-    : focusId && topPlays[focusId]?.outcome ? `Outcome recorded: ${topPlays[focusId].outcome}`
-    : focusId === 'promises' && topPromises[acctId] && !ACCOUNT_BY_ID.get(acctId)?.promises.some((p) => p.status === 'Overdue') ? 'Closed' : ''
-  const banner = (where: string) => context ? (() => { const text = `${/^From /.test(context) ? '' : 'Opened from '}${context}${answered ? ` · ✓ ${answered}` : focusId === 'next-step' ? ' · Write it as your next step, with a date' : ''}`; return <div className={`opened-from ${where}`} role="note"><span className="of-text" title={text}>{text}</span>{focusId && <button className="link-btn" onClick={() => jumpTo(focusId)}>Go to it</button>}</div> })() : null
   // Round 48e (judges): the Back arrow names where it goes.
   const prev = drawer.at(-2)
   const prevName = !prev ? '' : prev.kind === 'account' ? (ACCOUNT_BY_ID.get(prev.id)?.name ?? '') : prev.title
@@ -237,14 +223,11 @@ export function Drawer() {
             ×
           </button>
           {/* Round 48e (4 judges): the reason the panel opened stays pinned in the header, so a jump can't scroll it away. */}
-          {banner('of-head')}
           {account && <AccountFacts key={account.id} a={account} />}
         </div>
         {(() => { const items = account ? accountSections(account) : top.kind === 'view' ? top.jump : undefined; return items && <SectionJump key={`${top.kind}:${account?.id ?? ''}`} items={items} body={bodyRef} /> })()}
         <div className="drawer-body" ref={bodyRef} onScroll={(e) => { const y = e.currentTarget.scrollTop; scrolls.current.set(top, y); if (!small && y > 160) setScrolledIn(top); else if (small && y < 20) setScrolledIn(null) }}>
-          {/* 48j (UX judges): on phones the reason sits at the top of the body, in full, and scrolls away. */}
-          {banner('of-body')}
-          {top.kind === 'view' ? top.body() : top.kind === 'list' ? <>{top.story && <section className="change-story" aria-label={top.story.title}><h3>{top.story.title}</h3><p>{top.story.lines.join(' ')}</p></section>}<AccountTable memoKey={top} accounts={top.accounts} note={top.note} noteLabel={top.noteLabel} arrOf={top.arrOf} limit={50} compact passContext={top.title} defaultSort={top.keepOrder ? 'given' : 'arr'} /></> : account ? <AccountPanel key={account.id} a={account} /> : null /* round 48e: key resets open editors when the account changes */}
+          {top.kind === 'view' ? top.body() : top.kind === 'list' ? <>{top.story && <section className="change-story" aria-label={top.story.title}><h3>{top.story.title}</h3><p>{top.story.lines.join(' ')}</p><CopyButton key={top.story.title} label="Copy summary" text={() => `${top.story!.title}\n${top.story!.lines.join('\n')}`} /></section>}<AccountTable memoKey={top} accounts={top.accounts} note={top.note} noteLabel={top.noteLabel} arrOf={top.arrOf} limit={50} compact passContext={top.title} defaultSort={top.keepOrder ? 'given' : 'arr'} /></> : account ? <AccountPanel key={account.id} a={account} /> : null /* round 48e: key resets open editors when the account changes */}
         </div>
       </div>
     </>
@@ -344,6 +327,7 @@ function AccountFacts({ a }: { a: Account }) {
     the fact behind it (a late promise, an unpaid invoice) are one issue, so they share a line. */
 function NeedsAttention({ a, open }: { a: Account; open: Signal[] }) {
   const [plays] = usePlays()
+  const plan = usePlans()(a.id)
   const { marked } = useCheckpointMarks()
   const invoices = overdueInvoices([a]).sort((x, y) => y.daysPastDue - x.daysPastDue)
   const late = a.promises.filter((p) => p.status === 'Overdue').sort((x, y) => x.dueDay - y.dueDay)
@@ -355,8 +339,7 @@ function NeedsAttention({ a, open }: { a: Account; open: Signal[] }) {
   const has = (t: Signal['type']) => open.some((s) => s.type === t)
   // Round 74 (all four judges): renewal work and support trouble were missing, so an account a day from its notice
   // deadline read "Nothing overdue." Same rules as Today's work (src/data/workQueue.ts).
-  const [edits] = useLocalState<EditStore>(EDITS_KEY, {})
-  const planned = !!edits[a.id]?.nextStep
+  const planned = ownSteps(plan).length > 0 // a question from the manager is not a plan (round 75)
   const [tasks] = useLocalState<CustomTask[]>(TASKS_KEY, [])
   const [notes] = useLocalState<{ text: string }[]>(`notes:${a.id}`, [])
   const stepDone = !planned && notes.some((n) => n.text.startsWith('Done: ')) // its step was finished here: ask for the next one, not a first one
@@ -369,13 +352,14 @@ function NeedsAttention({ a, open }: { a: Account; open: Signal[] }) {
   const churnCall = a.forecast === 'Expected to churn'
   const risky = renews !== null && renews <= 180 && isRiskyCall(a.forecast)
   const dueCp = a.checkpoints.find((c) => c.status === 'Due soon' && !marked[a.id]?.includes(c.t))
-  const stepGo = planned ? 'See next step' : 'Add next step'
+  const stepGo = planned ? 'See plan' : 'Add next step'
   const tooLate = plannedFor !== null && notice !== null && notice >= 0 && plannedFor > notice
   const unsigned = !contractFor(a).autoRenew
   const atRisk = isAtRisk(a), by = noticeSoon && notice !== null ? `, notice deadline ${fmtRelDays(notice)}` : ''
   const renewal = [
-    ...(risky ? [{ id: 'next-step', what: `Called ${a.forecast}, ${when}`, next: tooLate ? `Your next step is dated after the notice deadline, ${fmtDate(notice!)}` : planned ? 'Next step set below' : stepDone ? 'Last step done: add the next one' : churnCall ? 'No save plan yet: write it as the next step' : 'No next step to firm it up yet', warn: tooLate || (!planned && !stepDone && (churnCall || renews! <= 120)), go: stepGo }]
+    ...(risky ? [{ id: 'next-step', what: `Called ${a.forecast}, ${when}`, next: tooLate ? `Your next step is dated after the notice deadline, ${fmtDate(notice!)}` : planned ? `Plan: ${plan.filter((s) => s.doneAt && !s.ask).length} of ${plan.filter((s) => !s.ask).length} done, next ${ownSteps(plan)[0]?.text ?? ''}` : stepDone ? 'Last step done: add the next one' : churnCall ? 'No save plan yet: write it as the next step' : 'No next step to firm it up yet', warn: tooLate || (!planned && !stepDone && (churnCall || renews! <= 120)), go: stepGo }]
       : renews !== null && renews >= 0 && ((atRisk && renews <= 120) || (renews <= 30 && (a.health < 70 || unsigned)) || (renews <= 14 && (a.openP1 > 0 || (a.nps !== null && a.nps <= 6)))) ? [{ id: 'renewal', what: `Renews ${fmtRelDays(renews)}${unsigned ? ', needs a signature' : ''}${a.health < 70 ? `${unsigned ? ',' : ' with'} health ${a.health}` : ''}`, next: `Called ${a.forecast}${by}: check that still holds`, warn: renews <= 7, go: 'See renewal' }]
+      : renews !== null && renews > 30 && renews <= 120 && unsigned && !planned && !dueCp ? [{ id: 'next-step', what: `Renews ${fmtRelDays(renews)}, needs a signature`, next: 'No next step yet', warn: false, go: stepGo }]
       // A Commit needs the reminder only in the last week.
       : noticeSoon && ((a.forecast === 'Likely' && !dueCp) || notice <= 7) ? [{ id: 'renewal', what: `Notice deadline ${fmtRelDays(notice)}${a.forecast ? `, called ${a.forecast}` : ''}`, next: notice === 0 ? 'Confirm the renewal today' : 'Confirm the renewal before then', warn: notice <= 1, go: 'See renewal' }] : []),
     ...(dueCp ? [{ id: `cp-${dueCp.t}`, what: `T-${dueCp.t} renewal checkpoint due ${fmtRelDays(dueCp.dueDay)}`, next: `Renews ${fmtRelDays(renews!)}${noticeSoon && !risky ? `, ${when}` : ''}`, warn: false, go: 'See renewal' }] : []),
@@ -436,7 +420,8 @@ function NeedsAttention({ a, open }: { a: Account; open: Signal[] }) {
           ))}
         </ul>
       ) : <p className="muted">Nothing open or overdue.</p>}
-      <dl className="kv"><NextStepField a={a} /></dl>
+      <div className="plan-actions needs-do"><button type="button" className="btn" onClick={() => openView({ title: `Call brief: ${a.name}`, subtitle: 'Thirty seconds before you speak', body: () => <CallBrief a={a} /> })}>Prepare a call</button></div>
+      <NextStepField a={a} />
     </section>
   )
 }
@@ -555,7 +540,7 @@ export function AccountPanel({ a }: { a: Account }) {
         {/* ARR and renewal are in the header (Head of CS, round 48: they showed twice). */}
         {/* 2026-12-15 (user): "98 of 120 (82%), From product usage" was unclear. Say what the numbers count. */}
         <div><dt>Seats in use</dt><dd><span className="num">{a.activeSeats} of {a.seats} paid seats</span><div className="small muted">{fmtPct(utilization(a))} active in the last 30 days</div>{a.onboarding.status !== 'Live' && a.stage !== 'Churned' && <div className="small muted">Pilot group until go-live</div>}{a.activeSeats > a.seats && <div><Pill tone="warning" dot={false}>Over licence: true-up due</Pill></div>}</dd></div>
-        <div><dt>Last touch</dt><dd>{touches[a.id] ? 'Today (you logged it)' : (() => { const t = lastTouchFor(a); return <>{t.days === 0 ? 'Today' : `${plural(t.days, 'day')} ago`}{t.via && <div className="small muted">{t.via.charAt(0).toUpperCase() + t.via.slice(1)}</div>}</> })()}</dd></div>
+        <div><dt>Last touch</dt><dd>{touches[a.id] ? 'Today' : (() => { const t = lastTouchFor(a); return <>{t.days === 0 ? 'Today' : `${plural(t.days, 'day')} ago`}{t.via && <div className="small muted">{t.via.charAt(0).toUpperCase() + t.via.slice(1)}</div>}</> })()}</dd></div>
         <div><dt>NPS</dt><dd>{a.nps ?? '—'}<div className="small muted">{a.nps == null ? 'No reply yet' : a.nps <= 6 ? 'Detractor' : a.nps <= 8 ? 'Passive' : 'Promoter'}</div></dd></div>
         {/* Round 71 (CSM judge): a feature they called a renewal blocker showed only in QBR prep. */}
         {!churned && (() => { const xs = requestsFor(a).filter((x) => x.blocker).map((x) => REQUESTS.find((d) => d.id === x.requestId)!).sort((x, y) => Number(x.status.startsWith('Shipped')) - Number(y.status.startsWith('Shipped'))); return xs.length > 0 && <div data-signal="blocker"><dt>{xs[0].status.startsWith('Shipped') ? 'Renewal blocker, now shipped' : 'They call it a renewal blocker'}</dt><dd>{xs[0].title}<div className="small muted">{xs[0].status}{xs[0].id === 'sso-groups' && notBought(a).includes('SSO / SCIM') ? ', needs the SSO / SCIM add-on' : ''}{xs.length > 1 ? `, and ${xs.length - 1} more` : ''}</div></dd></div> })()}
