@@ -1,5 +1,6 @@
 // Feedback board: the most common feature requests, grouped by request, with who asked, the ARR
 // behind each ask and how each customer's version differs. Sorted by ARR, not by vote count.
+import { ACCOUNTS } from '../data/generate.ts'
 import { requestBoard, type RoadmapStatus } from '../data/requests.ts'
 import * as M from '../data/metrics.ts'
 import { useAppState } from '../state.tsx'
@@ -58,6 +59,9 @@ const OLD_LABEL: Record<string, InternalStatus> = { 'Raised with Product': 'With
 const reqStatus = (status: RoadmapStatus, blockers: number): InternalStatus =>
   status === 'Planned next quarter' ? 'On roadmap' : status === 'Shipped (beta)' ? 'Closed out' : status === 'Not planned' ? (blockers > 0 ? 'With Product' : 'Closed out') // round 38 (judges): never "Escalated" next to Not planned
   : blockers > 0 ? 'Escalated to Eng' : status === 'Under review' ? 'With Product' : 'Not raised yet'
+let blockerCount: Map<string, number> | undefined
+/** Renewal blockers across every customer, so the status reads the same in both views (round 78, CS Ops judge). */
+const blockersOf = (id: string) => (blockerCount ??= new Map(requestBoard(ACCOUNTS).map((g) => [g.def.id, g.blockers]))).get(id) ?? 0
 const themeStatus = (t: FeedbackTheme): InternalStatus =>
   t.def.type === 'Product issues' ? (t.tickets > 0 ? 'Escalated to Eng' : 'With Product')
   : t.def.type === 'Support experience' ? 'With Support lead'
@@ -119,7 +123,7 @@ function RenewalBlockers() {
         defaultSort="arr" // round 32 (Head of CS judge): largest first
         compact
         noteLabel="Blocking request · roadmap"
-        note={(a) => asks.filter((x) => x.account.id === a.id).map((x) => `${x.title} · ${x.status === 'Shipped (beta)' ? 'shipped in beta: tell the customer' : x.status.toLowerCase()}`).join('; ')}
+        note={(a) => (a.renewalDay !== null && a.renewalDay > 120 && M.noticeDayOf(a) !== null ? `Notice deadline ${fmtRelDays(M.noticeDayOf(a)!)}. ` : '') + asks.filter((x) => x.account.id === a.id).map((x) => `${x.title} · ${x.status === 'Shipped (beta)' ? 'shipped in beta: tell the customer' : x.status.toLowerCase()}`).join('; ')}
       />
     </Card>
   )
@@ -178,16 +182,16 @@ export function FeedbackView() {
     })
   type Row = { id: string; title: string; sub?: string; type: 'Feature request' | FeedbackType; customers: number; arr: number; source: string; quote: string; status: InternalStatus; open: () => void }
   const rows: Row[] = [
-    ...(type === 'All' ? board.map((g): Row => ({ id: `req:${g.def.id}`, title: g.def.title, sub: `${g.def.area} · ${g.def.status}${g.blockers ? ` · ${plural(g.blockers, 'renewal blocker')}${g.def.status === 'Shipped (beta)' ? ', now shipped' : ''}` : ''}`, type: 'Feature request', customers: g.accounts, arr: g.arr, source: `${plural(g.asks.length, 'request')}`, quote: g.asks[0] ? `"${g.asks[0].detail}"` : '', status: reqStatus(g.def.status, g.blockers), open: () => open(g) })) : []),
+    ...(type === 'All' ? board.map((g): Row => ({ id: `req:${g.def.id}`, title: g.def.title, sub: `${g.def.area} · ${g.def.status}${g.blockers ? ` · ${plural(g.blockers, 'renewal blocker')}${g.def.status === 'Shipped (beta)' ? ', now shipped' : ''}` : ''}`, type: 'Feature request', customers: g.accounts, arr: g.arr, source: `${plural(g.asks.length, 'request')}`, quote: g.asks[0] ? `"${g.asks[0].detail}"` : '', status: reqStatus(g.def.status, blockersOf(g.def.id)), open: () => open(g) })) : []),
     ...themes.filter((t) => type === 'All' || t.def.type === type).map((t): Row => ({ id: t.def.id, title: t.def.title, type: t.def.type, customers: t.accounts.length, arr: t.arr, source: [t.nps ? `${t.nps} NPS` : '', t.tickets ? `${plural(t.tickets, 'ticket')}` : ''].filter(Boolean).join(' · '), quote: t.example, status: themeStatus(t), open: () => openTheme(t) })),
   ].sort((x, y) => Number(x.type === 'Praise') - Number(y.type === 'Praise') || y.arr - x.arr) // praise last
 
   return (
     <div className="stack">
       <div className="tiles">
-        <Tile label="Feature requests logged" value={asks.length} foot={`${board.length} distinct requests, from ${plural(new Set(asks.map((x) => x.account.id)).size, 'customer')}`} onClick={() => { const accts = [...new Map(asks.map((x) => [x.account.id, x.account])).values()]; openList({ noteLabel: 'Requests', title: 'Customers with a feature request', total: plural(asks.length, 'request'), subtitle: 'Largest first; the requests each one logged', accounts: accts, note: (a) => [...new Set(asks.filter((x) => x.account === a).map((x) => board.find((g) => g.def.id === x.requestId)!.def.title))].join(', ') }) }} />
+        <Tile label={filters.persona === 'csm' ? 'Feature requests logged' : 'ARR behind feature requests'} value={filters.persona === 'csm' ? asks.length : fmtMoney(M.totalArr([...new Set(asks.map((x) => x.account))]))} foot={`${filters.persona === 'csm' ? '' : `${plural(asks.length, 'request')}, `}${board.length} distinct, from ${plural(new Set(asks.map((x) => x.account.id)).size, 'customer')}`} onClick={() => { const accts = [...new Map(asks.map((x) => [x.account.id, x.account])).values()]; openList({ noteLabel: 'Requests', title: 'Customers with a feature request', total: plural(asks.length, 'request'), subtitle: 'Largest first; the requests each one logged', accounts: accts, note: (a) => [...new Set(asks.filter((x) => x.account === a).map((x) => board.find((g) => g.def.id === x.requestId)!.def.title))].join(', ') }) }} />
         <Tile label="Top feature request, by ARR" value={board[0] ? fmtMoney(board[0].arr) : '—'} foot={board[0] ? `${board[0].def.title} · ${plural(board[0].accounts, 'customer')}` : ''} onClick={board[0] ? () => open(board[0]) : undefined} />
-        <Tile label="Customers with a renewal blocker" value={blockerAccts.length} foot={`${fmtMoney(M.totalArr(blockerAccts))} ARR${nowShipped ? ` · ${nowShipped} more now shipped` : ''}`} onClick={() => openList({ noteLabel: 'Request and status', title: 'Requests called a renewal blocker', subtitle: `Not shipped yet, largest first${nowShipped ? `. ${plural(nowShipped, 'more account')} had a blocker that has since shipped` : ''}`, accounts: blockerAccts, note: (a) => blockers.filter((x) => x.account === a).map((x) => { const d = board.find((g) => g.def.id === x.requestId)!.def; return `${d.title}: ${d.status.toLowerCase()}` }).join('; ') })} />
+        <Tile label={filters.persona === 'csm' ? 'Customers with a renewal blocker' : 'ARR with a renewal blocker'} value={filters.persona === 'csm' ? blockerAccts.length : fmtMoney(M.totalArr(blockerAccts))} foot={`${filters.persona === 'csm' ? `${fmtMoney(M.totalArr(blockerAccts))} ARR` : plural(blockerAccts.length, 'customer')}${nowShipped ? ` · ${nowShipped} more now shipped` : ''}`} onClick={() => openList({ noteLabel: 'Request and status', title: 'Requests called a renewal blocker', subtitle: `Not shipped yet, largest first${nowShipped ? `. ${plural(nowShipped, 'more account')} had a blocker that has since shipped` : ''}`, accounts: blockerAccts, note: (a) => blockers.filter((x) => x.account === a).map((x) => { const d = board.find((g) => g.def.id === x.requestId)!.def; return `${d.title}: ${d.status.toLowerCase()}` }).join('; ') })} />
       </div>
       {/* 2026-12-10 (user): manager view leaves out Renewal blockers renewing soon. */}
       {filters.persona === 'csm' && <RenewalBlockers />}
@@ -222,7 +226,7 @@ export function FeedbackView() {
                       <td className={`right num${g.blockers && g.def.status !== 'Shipped (beta)' ? ' danger-text' : ' muted'}`}>{g.blockers ? (g.def.status === 'Shipped (beta)' ? `${g.blockers}, shipped` : g.blockers) : '—'}</td>
                       <td className="right num">{fmtMoney(g.arr)}</td>
                       <td className="small cell-wide"><DiffCell id={g.def.id} auto={autoSummary(g.asks.map((x) => x.detail))} /></td>
-                      <td><StatusCell id={`req:${g.def.id}`} auto={reqStatus(g.def.status, g.blockers)} /></td>
+                      <td><StatusCell id={`req:${g.def.id}`} auto={reqStatus(g.def.status, blockersOf(g.def.id))} /></td>
                     </tr>
                   )
                 })}

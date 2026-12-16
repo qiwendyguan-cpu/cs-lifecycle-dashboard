@@ -28,7 +28,7 @@ export function signalDeadline(s: Signal): { text: string; tone: 'critical' | 'w
     return s.dueDay < 0 ? { text: `Overdue ${plural(Math.max(1, Math.round(-s.dueDay)), 'day')}`, tone: 'warning' } : { text: `Respond in ${fmtSpan(s.dueDay)}`, tone: 'neutral' }
   }
   // Round 28b: one vocabulary everywhere. Unanswered (Overdue N days / Respond in N), Under way (answered, playbook going), closed.
-  if (s.status === 'Responded') return { text: 'Under way', tone: 'good' }
+  if (s.status === 'Responded') return { text: 'Under way', tone: 'neutral' }
   return { text: s.status, tone: s.status === 'Saved' || s.status === 'Resolved' ? 'good' : 'neutral' }
 }
 

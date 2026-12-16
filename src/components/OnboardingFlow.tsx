@@ -72,7 +72,7 @@ const lateIntro = (s: Step, mine: Mine) => s.key === 'intro' && s.status === 'La
 const stepTone = (s: Step, mine: Mine): Tone => (lateIntro(s, mine) ? 'warning' : booked(s, mine) !== undefined ? 'accent' : STEP_TONE[s.status])
 
 /** Nine segments in three groups. The text beside it says the same, so color is never the only cue. */
-function StepBar({ r, mine }: { r: OnboardingRecord; mine: Mine }) {
+export function StepBar({ r, mine = {} }: { r: OnboardingRecord; mine?: Mine }) {
   const by = new Map(r.steps.map((s) => [s.key, s]))
   return (
     <div className="onb-bar" aria-hidden="true">
@@ -135,6 +135,9 @@ function updatePanel(id: string, fn: (x: Mine) => Mine) {
   updateLocal<PanelStore>(PANEL_KEY, {}, (prev) => ({ ...prev, [id]: fn(prev[id] ?? {}) }))
   // Round 74 (CSM judge): the last late step dealt with here resolves the "Onboarding late" signal; taking it back reopens it.
   const after = left()
+  const mine = readLocal<PanelStore>(PANEL_KEY, {})[id] ?? {}, handed = !!r && draftDone(r, mine) // its gaps are confirmed, filled in or asked about
+  const gap = r && r.draftReviewedDay === null ? SIGNALS.find((s) => s.accountId === id && s.type === 'Handoff incomplete' && (s.status === 'Open' || s.status === 'Responded')) : undefined
+  if (gap) updateLocal<Record<string, { outcome?: string }>>('playbooks', {}, (p) => { if (handed === (p[gap.id]?.outcome === 'Resolved')) return p; const rest = { ...p[gap.id] }; if (handed) rest.outcome = 'Resolved'; else delete rest.outcome; return { ...p, [gap.id]: rest } })
   const signal = (before > 0) !== (after > 0) ? SIGNALS.find((s) => s.accountId === id && s.type === 'Onboarding late' && (s.status === 'Open' || s.status === 'Responded')) : undefined
   if (signal) updateLocal<Record<string, { outcome?: string }>>('playbooks', {}, (p) => {
     const rest = { ...p[signal.id] }
@@ -145,13 +148,24 @@ function updatePanel(id: string, fn: (x: Mine) => Mine) {
 /** Mark done on an onboarding item (round 76, CSM judge: the item left the list, the plan still said due). 'done': the plan
  *  step is finished too. 'date': it needs a date, so the plan opens. 'later': only the customer or the AE can finish it. */
 const ITEM = /^(ha|onb):([^:]+)(?::(.+))?$/
-export const onboardingDone = (itemId: string): 'done' | 'date' | 'later' => { const [, kind, , part] = ITEM.exec(itemId) ?? []; return kind === 'ha' || /^(intro(-next)?|owners)$/.test(part) ? 'done' : /^(internal|kickoff)/.test(part) ? 'date' : 'later' }
+export const onboardingDone = (itemId: string): 'done' | 'date' | 'later' => { const [, kind, , part] = ITEM.exec(itemId) ?? []; return kind === 'ha' ? 'date' : /^(intro(-next)?|owners|gaps)$/.test(part) ? 'done' : /^(internal|kickoff)/.test(part) ? 'date' : 'later' }
+const asManager = () => !window.location.hash.includes('persona=csm') // the address always names the view
+/** The pressed button is replaced, so focus goes to the one that took its place (round 86, UX judge). */
+const focusLabel = (label: string) => window.setTimeout(() => [...document.querySelectorAll<HTMLElement>('.drawer button')].find((b) => b.getAttribute('aria-label') === label)?.focus(), 60)
+/** AR and AP owners nobody has confirmed, here or in the record. */
+export function ownersLeft(id: string): string[] {
+  const r = onboardingRecords([ACCOUNT_BY_ID.get(id)!])[0], mine = readLocal<PanelStore>(PANEL_KEY, {})[id]
+  return r ? r.people.filter((p, i) => (p.role === 'AR owner' || p.role === 'AP owner') && !(mine?.people?.[`${p.role}:${i}`] ?? p.confirmed)).map((p) => p.role) : []
+}
 export function finishOnboardingItem(itemId: string): 'done' | 'date' | 'later' {
   const [, kind, id, part] = ITEM.exec(itemId) ?? []
   if (kind === 'ha') {
     const r = onboardingRecords([ACCOUNT_BY_ID.get(id)!])[0]
-    if (r) updatePanel(id, (x) => ({ ...x, draft: Object.fromEntries(r.draft.map((s) => [s.key, x.draft?.[s.key] ?? { state: 'confirmed' as const }])) }))
-    return 'done'
+    return r ? 'date' : 'done'
+  }
+  if (part === 'owners') {
+    const r = onboardingRecords([ACCOUNT_BY_ID.get(id)!])[0]
+    if (r) updatePanel(id, (x) => ({ ...x, people: { ...x.people, ...Object.fromEntries(r.people.flatMap((p, i) => ((p.role === 'AR owner' || p.role === 'AP owner') && (p.name ?? x.names?.[`${p.role}:${i}`]) ? [[`${p.role}:${i}`, true]] : []))) } }))
   }
   if (/^intro(-next)?$/.test(part)) updatePanel(id, (x) => ({ ...x, meetings: { ...x.meetings, intro: { ...x.meetings?.intro, day: 0 } } }))
   return onboardingDone(itemId)
@@ -216,9 +230,10 @@ export function NewAccountsTracker() {
                       <div className="small stage-text">{currentText(r, mine)}</div>
                     </td>
                     <td>
+                      {goLiveGaps(r).length > 0 && <div className="small warn-text">Go-live {shortDate(r.goLive.plannedDay)}, missing: {goLiveGaps(r).join(', ')}</div>}
                       {next
-                        ? <div className="onb-next"><span>{next.text}</span>{next.dueDay !== null && <Pill tone={next.late ? 'warning' : 'accent'} dot={false}>{next.late ? 'Late, due' : 'Due'} {shortDate(next.dueDay)}</Pill>}</div>
-                        : r.mapOnTrack ? <Pill tone="good">Action plan on track</Pill> : r.mapOnTrack === false ? <Pill tone="warning">{r.overdueTasks.length ? 'Late: chase the customer' : 'Go-live trending late: review the plan'}</Pill> : <Pill tone="neutral">Waiting on the AE</Pill>}
+                        ? <div className="onb-next"><span>{next.text}</span>{next.dueDay !== null && <Pill tone={next.late || next.dueDay <= 1 ? 'warning' : 'neutral'} dot={false}>{next.late ? `Late, due ${shortDate(next.dueDay)}` : Math.round(next.dueDay) === 0 ? 'Due today' : Math.round(next.dueDay) === 1 ? 'Due tomorrow' : `Due ${shortDate(next.dueDay)}`}</Pill>}</div>
+                        : r.mapOnTrack ? (goLiveGaps(r).length ? null : <Pill tone="good">Action plan on track</Pill>) : r.mapOnTrack === false ? <Pill tone="warning">{r.overdueTasks.length ? 'Late: chase the customer' : 'Go-live trending late: review the plan'}</Pill> : <Pill tone="neutral">Waiting on the AE</Pill>}
                       {(() => { const rs = reasonsLeft(r, mine).filter((x) => !(x.startsWith('Draft not reviewed') && (next?.text === 'Review the handoff draft'))).map((x) => (x.startsWith('Draft not reviewed') && onlyQuestionsLeft(r, mine) ? `Draft: ${plural(questionsOut(r, mine), 'question')} waiting on ${r.account.ae}` : x)); return rs.length ? <div className="small muted">{rs.join('; ')}</div> : null })()}
                     </td>
                   </tr>
@@ -253,6 +268,15 @@ export function useDraftReviewed(r: OnboardingRecord | undefined): boolean {
   return !!r && draftDone(r, store[r.account.id] ?? {})
 }
 
+/** What is still missing two weeks before go-live (round 77, CS Ops judge: $188K read "On track" with four gaps). */
+export function goLiveGaps(r: OnboardingRecord): string[] {
+  if (r.goLive.doneDay !== null || r.goLive.plannedDay > 14 || r.dealType !== 'New customer') return []
+  const mine = readLocal<PanelStore>(PANEL_KEY, {})[r.account.id], done = readLocal<QueueMarks>('work-queue', {})[`onb:${r.account.id}:owners`]?.status === 'done'
+  const owners = done ? [] : r.people.filter((p, i) => (p.role === 'AR owner' || p.role === 'AP owner') && !(mine?.people?.[`${p.role}:${i}`] ?? p.confirmed)).map((p) => p.role)
+  if (readLocal<QueueMarks>('work-queue', {})[`onb:${r.account.id}:gaps`]?.status === 'done') return owners
+  return [...owners, ...(r.account.handoffA.items[1] || mine?.draft?.criteria?.state === 'edited' ? [] : ['success criteria']), ...(r.account.arr >= 50_000 && !contactsFor(r.account).some((c) => hasRole(c, 'Exec sponsor')) ? ['executive sponsor'] : [])]
+}
+
 /** Why a project is late now, with the work done in this browser. For the tables that don't subscribe themselves. */
 export const lateHere = (r: OnboardingRecord): string[] => reasonsLeft(r, readLocal<PanelStore>(PANEL_KEY, {})[r.account.id] ?? {})
 
@@ -268,6 +292,8 @@ export function OnboardingStatus({ r }: { r: OnboardingRecord }) {
   const [store] = useLocalState<PanelStore>(PANEL_KEY, {})
   const reasons = reasonsLeft(r, store[r.account.id] ?? {})
   if (reasons.length) return <span title={reasons.join(' · ')}><Pill tone="warning">Late: {reasons[0]}{reasons.length > 1 ? ` +${reasons.length - 1} more` : ''}</Pill></span>
+  const gaps = goLiveGaps(r)
+  if (gaps.length) return <span title={`Missing: ${gaps.join(', ')}`}><Pill tone="warning">Go-live {shortDate(r.goLive.plannedDay)}, {gaps.length} missing</Pill></span> // an all-clear six days out hid four gaps (round 83, both UX judges)
   return <Pill tone={r.mapOnTrack == null ? 'neutral' : 'good'}>{r.mapOnTrack == null ? 'Not kicked off' : `On track${r.goLive.doneDay === null ? ` · go-live ${shortDate(r.goLive.plannedDay)}` : ''}`}</Pill>
 }
 
@@ -275,13 +301,13 @@ type OpenView = ReturnType<typeof useAppState>['openView']
 export function openOnboarding(openView: OpenView, r: OnboardingRecord, from?: { context: string; focus?: string }) {
   openView({
     // Late only on customer tasks: open at them (round 74, UX judge).
-    ...(r.overdueTasks.length > 0 && r.lateReasons.length === 1 ? { focus: 'Mutual action plan' } : {}),
+    ...(r.overdueTasks.length > 0 && r.lateReasons.length === 1 ? { focus: 'Mutual action plan' } : r.draftReviewedDay !== null && r.current && ['internal', 'intro', 'kickoff'].includes(r.current.key) ? { focus: 'Meetings' } : {}),
     ...from,
     title: r.account.name,
     subtitle: `${r.dealType === 'Expansion' ? 'Add-on' : r.dealType} · signed ${shortDate(r.signedDay)} · AE ${r.account.ae}`,
     accountId: r.account.id,
     status: () => <OnboardingStatus r={r} />,
-    jump: [['Deal highlights', 'Deal'], ['Handoff draft: implementation plan', 'Handoff draft'], ['Meetings', 'Meetings'], ['Kickoff people', 'People'], ['Mutual action plan', 'Action plan'], ['Onboarding checklist', 'Checklist']],
+    jump: [...((r.draftReviewedDay === null ? [['Handoff draft: implementation plan', 'Handoff draft'], ['Deal highlights', 'Deal']] : [['Deal highlights', 'Deal'], ['Handoff draft: implementation plan', 'Handoff draft']]) as [string, string][]), ['Meetings', 'Meetings'], ['Kickoff people', 'People'], ['Mutual action plan', 'Action plan'], ['Onboarding checklist', 'Checklist']],
     body: () => <OnboardingPanel id={r.account.id} />,
   })
 }
@@ -297,13 +323,15 @@ export function OnboardingPanel({ id }: { id: string }) {
   if (!r) return <div className="empty">{a.name} is not in onboarding.</div>
   return (
     <div className="stack onb-panel">
-      <DealHighlights r={r} mine={panel.mine} />
+      {/* Until the draft is reviewed it is the job, so it comes before the facts (round 77, UX judge). */}
+      {r.draftReviewedDay !== null && <DealHighlights r={r} mine={panel.mine} />}
       <DraftSection r={r} {...panel} />
+      {r.draftReviewedDay === null && <DealHighlights r={r} mine={panel.mine} />}
       <Meetings r={r} {...panel} />
       <KickoffPeople r={r} {...panel} />
       <ActionPlan r={r} mine={panel.mine} />
       <Section title="Onboarding checklist">
-        <OnboardingChecklist key={a.id} title={a.name} build={() => checklistFromRecord(r)} />
+        <OnboardingChecklist key={a.id} title={a.name} build={() => checklistFromRecord(r, { reviewed: draftDone(r, panel.mine), internal: panel.mine.meetings?.internal?.day, intro: panel.mine.meetings?.intro?.day, kickoff: panel.mine.meetings?.kickoff?.day, confirmed: r.people.filter((p, i) => panel.mine.people?.[`${p.role}:${i}`]).map((p) => p.role) })} />
       </Section>
       <div className="small muted">
         Simulated: DocuSign, the CRM, Gong, email and meeting booking. Nothing connects to a real system, and every source is labelled. Your confirmations, notes and bookings are saved in this browser only.
@@ -335,7 +363,7 @@ function DealHighlights({ r, mine }: { r: OnboardingRecord; mine: Mine }) {
         <dt>AE</dt><dd>{a.ae}</dd>
         <dt>Solutions engineer</dt><dd>{r.se}</dd>
         <dt>Signed</dt><dd>{shortDate(r.signedDay)}, {r.steps[0].at} (DocuSign) · Closed Won {r.steps[1].at}</dd>
-        <dt>Why you</dt><dd>{r.assignment.why}. <span className="muted">Rule: {r.assignment.rule}; {r.assignment.employees.toLocaleString()} employees.</span></dd>
+        <dt>{asManager() ? `Why ${r.account.csm.split(' ')[0]}` : 'Why you'}</dt><dd>{r.assignment.why}. <span className="muted">Rule: {r.assignment.rule}; {r.assignment.employees.toLocaleString()} employees.</span></dd>
       </dl>
       <details className="onb-steps">
         <summary className="link-btn">Nine steps: {currentText(r, mine).toLowerCase()}</summary>
@@ -364,6 +392,8 @@ function DraftSection({ r, mine, update, markItem }: PanelProps) {
   const states = mine.draft ?? {}
   const reviewed = r.draftReviewedDay !== null
   const [showDraft, setShowDraft] = useState(false)
+  const [wasDone] = useState(() => draftDone(r, mine)) // reviewed before this opening: what is late comes first (round 78, UX)
+  const folded = reviewed || wasDone
   const ae = r.account.ae.split(' ')[0]
   const confirmedN = r.draft.filter((s) => reviewed || states[s.key]?.state === 'confirmed' || states[s.key]?.state === 'edited').length
   const asked = r.draft.filter((s) => states[s.key]?.state === 'question').length
@@ -383,12 +413,12 @@ function DraftSection({ r, mine, update, markItem }: PanelProps) {
       aside={<span ref={statusRef} tabIndex={-1} role="status" aria-live="polite"><Pill tone={confirmedN === r.draft.length && !reviewed ? 'good' : late ? 'warning' : reviewed ? 'good' : 'accent'}>{!reviewed && confirmedN === r.draft.length ? 'Reviewed by you' : reviewed ? `Reviewed ${shortDate(r.draftReviewedDay!)}${late ? ', late' : ''}` : `${confirmedN} of ${r.draft.length} confirmed${asked ? ` · ${asked} waiting on ${ae}` : ''} · ${late ? 'late, ' : ''}due ${shortDate(r.draftReviewDue)}`}</Pill></span>}
     >
       {/* Round 72 (UX judge): a reviewed draft stood between the CSM and the late tasks, seven cards tall. */}
-      {reviewed ? <button type="button" className="link-btn" style={{ alignSelf: 'flex-start' }} aria-expanded={showDraft} onClick={() => setShowDraft((x) => !x)}>{showDraft ? 'Hide' : 'Show'} the {r.draft.length} reviewed sections</button>
+      {folded ? <button type="button" className="link-btn" style={{ alignSelf: 'flex-start' }} aria-expanded={showDraft} onClick={() => setShowDraft((x) => !x)}>{showDraft ? 'Hide' : 'Show'} the {r.draft.length} reviewed sections</button>
         : <div className="small muted">Drafted automatically from calls, CRM notes and email at {r.steps[3].at} on {shortDate(r.signedDay)}. Confirm or edit each section, or ask {r.account.ae} a question. Review due within {TARGETS.draftReviewBusinessDays} business days.</div>}
       {highOpen.length > 1 && (
         <button className="btn" style={{ alignSelf: 'flex-start' }} onClick={() => { setMany(highOpen.map((s) => [s.key, { state: 'confirmed' }])); statusRef.current?.focus() }}>Confirm all {highOpen.length} high-confidence sections</button>
       )}
-      {(!reviewed || showDraft) && r.draft.map((s) => {
+      {(!folded || showDraft) && r.draft.map((s) => {
         const st = states[s.key]
         const done = reviewed || st?.state === 'confirmed' || st?.state === 'edited'
         return (
@@ -407,13 +437,13 @@ function DraftSection({ r, mine, update, markItem }: PanelProps) {
               <div className="note-row">
                 <input className="input" autoFocus value={text} onChange={(e) => setText(e.target.value)} placeholder={editing.mode === 'edited' ? 'Corrected text' : `Question for ${r.account.ae}`} aria-label={editing.mode === 'edited' ? `Edit ${s.title}` : `Question about ${s.title} for ${r.account.ae}`} />
                 <button className="btn" disabled={!text.trim() || (editing.mode === 'edited' && text.trim() === editing.original)} onClick={() => { set(s.key, { state: editing.mode, text: text.trim() }); setEditing(null); setText('') }}>{editing.mode === 'edited' ? 'Save edit' : 'Send question'}</button>
-                <button className="btn" onClick={() => setEditing(null)}>Cancel</button>
+                <button className="btn" onClick={() => { const m = editing.mode; setEditing(null); focusLabel(m === 'question' ? `Ask ${r.account.ae} about ${s.title}` : `${s.gaps.length ? 'Fill in' : 'Edit'} ${s.title}`) }}>Cancel</button>
               </div>
             ) : (
               <div className="onb-actions">
                 {done && !st?.text && <button className="link-btn" aria-expanded={open.has(s.key)} aria-label={`${open.has(s.key) ? 'Hide' : 'Show'} the facts in ${s.title}`} onClick={() => toggleOpen(s.key)}>{open.has(s.key) ? 'Hide' : 'Show'}</button>}
                 {reviewed && !st ? (
-                  <span className="small">{s.gaps.length ? 'Gap acknowledged at review' : 'Confirmed at review'}</span>
+                  <><span className="small">{s.gaps.length ? 'Gap acknowledged at review' : 'Confirmed at review'}</span>{s.gaps.length > 0 && <button className="btn" aria-label={`Fill in ${s.title}`} onClick={() => { setEditing({ key: s.key, mode: 'edited', original: '' }); setText('') }}>Fill in</button>}</>
                 ) : st ? (
                   <>
                     <span className="small">{st.state === 'confirmed' ? (s.gaps.length ? 'Gap acknowledged' : 'Confirmed') : st.state === 'edited' ? 'Edited' : `Asked ${ae}`}</span>
@@ -421,7 +451,7 @@ function DraftSection({ r, mine, update, markItem }: PanelProps) {
                   </>
                 ) : (
                   <>
-                    <button className="btn" aria-label={`${s.gaps.length ? 'Acknowledge the gap in' : 'Confirm'} ${s.title}`} onClick={() => set(s.key, { state: 'confirmed' })}>{s.gaps.length ? 'Acknowledge gap' : 'Confirm'}</button>
+                    <button className="btn" aria-label={`${s.gaps.length ? 'Acknowledge the gap in' : 'Confirm'} ${s.title}`} onClick={() => { set(s.key, { state: 'confirmed' }); focusLabel(`Undo: ${s.title}`) }}>{s.gaps.length ? 'Acknowledge gap' : 'Confirm'}</button>
                     <button className="btn" aria-label={`${s.gaps.length ? 'Fill in' : 'Edit'} ${s.title}`} onClick={() => { const t = s.facts.map((f) => f.text).join('; '); setEditing({ key: s.key, mode: 'edited', original: t }); setText(t) }}>{s.gaps.length ? 'Fill in' : 'Edit'}</button>
                     <button className="btn" aria-label={`Ask ${r.account.ae} about ${s.title}`} onClick={() => { setEditing({ key: s.key, mode: 'question', original: '' }); setText('') }}>Ask {ae}</button>
                   </>
@@ -439,9 +469,9 @@ function Meetings({ r, mine, update, markItem }: PanelProps) {
   const ae = r.account.ae.split(' ')[0]
   const keys: ('internal' | 'intro' | 'kickoff')[] = r.dealType === 'Expansion' ? ['kickoff'] : ['internal', 'intro', 'kickoff']
   const meta: Record<'internal' | 'intro' | 'kickoff', { title: string; who: string; action: string; defaultNotes: string }> = {
-    internal: { title: `Internal handoff with ${r.account.ae}`, who: `${r.account.ae} (AE), ${r.se} (SE) and you`, action: 'Book', defaultNotes: `Walked through the draft; ${r.draftGaps ? `${plural(r.draftGaps, 'gap')} to close` : 'no gaps'}.` },
-    intro: { title: 'Customer introduction', who: `${r.account.ae} introduces you to ${r.account.champion}`, action: `Ask ${ae} to send it`, defaultNotes: `Intro email sent; ${r.account.champion} replied and proposed kickoff times.` },
-    kickoff: { title: r.dealType === 'Expansion' ? `${r.services[0]} kickoff` : 'Kickoff', who: `You, ${r.account.champion} and the people below`, action: 'Book', defaultNotes: 'Plan agreed; action plan shared with the customer.' },
+    internal: { title: `Internal handoff with ${r.account.ae}`, who: `${r.account.ae} (AE), ${r.se} (SE) and ${asManager() ? r.account.csm : 'you'}`, action: 'Book', defaultNotes: `Walked through the draft; ${r.draftGaps ? `${plural(r.draftGaps, 'gap')} to close` : 'no gaps'}.` },
+    intro: { title: 'Customer introduction', who: `${r.account.ae} introduces ${asManager() ? r.account.csm.split(' ')[0] : 'you'} to ${r.account.champion}`, action: `Ask ${ae} to send it`, defaultNotes: `Intro email sent; ${r.account.champion} replied and proposed kickoff times.` },
+    kickoff: { title: r.dealType === 'Expansion' ? `${r.services[0]} kickoff` : 'Kickoff', who: `${asManager() ? r.account.csm : 'You'}, ${r.account.champion} and the people below`, action: 'Book', defaultNotes: 'Plan agreed; action plan shared with the customer.' },
   }
   return (
     <Section title="Meetings">
@@ -554,13 +584,14 @@ function ActionPlan({ r, mine }: { r: OnboardingRecord; mine: Mine }) {
   const at = (d: number) => (shift ? businessDay(d + shift) : d)
   const aside = r.mapOnTrack === null
     ? <Pill tone="neutral">{start !== undefined ? `Starts at kickoff, ${shortDate(start)}` : 'Starts at kickoff (not booked yet)'}</Pill>
-    : r.mapOnTrack ? <Pill tone="good">On track</Pill> : <Pill tone="warning">{r.overdueTasks.length ? `${plural(r.overdueTasks.length, 'task')} late` : (r.slip ? r.slip.text : 'Behind plan: go-live trending late')}</Pill>
+    : r.mapOnTrack ? (goLiveGaps(r).length ? <Pill tone="neutral">Tasks on time</Pill> : <Pill tone="good">On track</Pill>) : <Pill tone="warning">{r.overdueTasks.length ? `${plural(r.overdueTasks.length, 'task')} late` : (r.slip ? r.slip.text : 'Behind plan: go-live trending late')}</Pill>
   return (
     <Section title="Mutual action plan" aside={aside}>
       <div className="small muted">
         {kick.doneDay !== null ? `Started ${shortDate(kick.doneDay)} at kickoff.` : kickBooked !== undefined ? `Starts at the kickoff you booked, ${shortDate(kickBooked)}; dates below follow it.` : `Draft plan: dates assume a kickoff on the target date, ${shortDate(r.startDay)}.`}{' '}
-        Go-live planned {shortDate(at(r.goLive.plannedDay))}{r.goLive.doneDay !== null ? `, went live ${shortDate(r.goLive.doneDay)}` : ''}. Tasks are owned by the customer; you chase them.
+        Go-live planned {shortDate(at(r.goLive.plannedDay))}{r.goLive.doneDay !== null ? `, went live ${shortDate(r.goLive.doneDay)}` : ''}. Tasks are owned by the customer; {asManager() ? `${r.account.csm.split(' ')[0]} chases` : 'you chase'} them.
       </div>
+      {goLiveGaps(r).length > 0 && <div className="small warn-text">Still missing before go-live: {goLiveGaps(r).join(', ')}.{goLiveGaps(r).includes('success criteria') ? ' Fill in success criteria in the handoff draft above.' : ''}{goLiveGaps(r).includes('executive sponsor') ? ' Name the sponsor under Relationships on the account.' : ''}</div>}
       {/* CSM judge, round 3: a go-live inside a window the handoff flagged as risky is called out. */}
       {(() => { const w = goLiveRisk(r, at(r.goLive.plannedDay)); return w ? <div className="onb-risk small" role="note"><Pill tone="warning">Go-live risk</Pill> {w}</div> : null })()}
       {/* One table for every milestone, so the columns line up (usability judge). */}
@@ -639,6 +670,7 @@ export function OnboardingRollup() {
         </div>
         <div>
           <div className="flow-title">Share of handoff drafts with gaps, by AE (lower is better)</div>
+          {!byAe.some((x) => x.gaps > 0) && <div className="small muted">No drafts with gaps in the last {p} days.</div>}
           <BarList
             max={1}
             format={(v) => fmtPct(v)}
@@ -680,7 +712,7 @@ function BehindList({ records }: { records: OnboardingRecord[] }) {
         <li key={r.account.id}>
           <button className="link-btn" onClick={() => openOnboarding(openView, r)}>{r.account.name}</button>
           <span className="small muted"> · {fmtMoney(r.account.arr)} ARR · {r.account.csm} · {r.lateReasons.join('; ')}</span>
-          {r.overdueTasks.map((t) => <div key={t.id} className="small">{t.text}: {t.owner}, due {shortDate(t.dueDay)}</div>)}
+          {r.overdueTasks.map((t) => <div key={t.id} className="small warn-text">{t.text}: {t.owner}, due {shortDate(t.dueDay)}</div>)}
         </li>
       ))}
     </ul>

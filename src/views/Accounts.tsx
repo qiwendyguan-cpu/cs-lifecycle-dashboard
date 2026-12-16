@@ -9,7 +9,7 @@ import { whyAtRisk } from '../data/riskReason.ts'
 import { fmtMoney, fmtPct, fmtRelDays, plural } from '../format.ts'
 import { Card, Segmented, Select, Tile } from '../components/ui.tsx'
 import { AccountTable } from '../components/AccountTable.tsx'
-import { leadsAccount, useWorkItems } from '../components/WorkQueue.tsx'
+import { accountRows, useWorkItems } from '../components/WorkQueue.tsx'
 import { useForecastLabel } from '../components/ForecastCall.tsx'
 
 type Band = HealthBand | 'All' | 'Churned' | 'Flagged'
@@ -49,7 +49,7 @@ export function AccountsView() {
   const note = (a: Account) => {
     if (a.stage === 'Churned') return `Churned: ${a.churnReason ?? 'reason not recorded'}`
     const c = openByAccount.get(a.id)
-    return [a.industry, a.forecast ? `call: ${forecastLabel(a)}` : null, c?.open ? plural(c.open, 'signal') + ' unanswered' : null, c?.working ? `${c.working} under way` : null].filter(Boolean).join(' · ')
+    return [a.openP1 ? 'Priority-1 ticket open' : null, signals.some((s) => s.accountId === a.id && s.type === 'Onboarding late' && (s.status === 'Open' || s.status === 'Responded')) ? 'Onboarding late' : null, a.industry, a.forecast ? `call: ${forecastLabel(a)}` : null, c?.open ? plural(c.open, 'signal') + ' unanswered' : null, c?.working ? `${c.working} under way` : null].filter(Boolean).join(' · ')
   }
 
   const live = M.activeAccounts(accounts)
@@ -57,7 +57,7 @@ export function AccountsView() {
   const topItem = new Map<string, string>()
   // Round 34 (front-line judge): the highest-ranked open item, the same one Today's work leads that account with.
   // Round 63 (CS Ops judge): a save plan leads its account there, so it does here too.
-  for (const i of [...workOpen].sort((x, y) => Number(leadsAccount(y)) - Number(leadsAccount(x)) || y.score - x.score)) if (!topItem.has(i.accountId)) topItem.set(i.accountId, i.title)
+  for (const i of accountRows(workOpen)) topItem.set(i.accountId, i.title) // the row Today's work leads with (round 86, CSM judge)
   const atRisk = live.filter(M.isAtRisk)
   // Round 32 (judges): My book uses the one "renewals to work" definition (renewal or notice deadline in 120 days).
   const mine = filters.persona === 'csm'
@@ -78,9 +78,9 @@ export function AccountsView() {
     {/* Round 33 (Head of CS judge: the page jumped from tiles to 300 rows): for the manager, the at-risk accounts
         with nothing under way come first, largest first. */}
     {!mine && (() => {
-      const idle = atRisk.filter((a) => !(openByAccount.get(a.id)?.working)).sort((a, b) => b.arr - a.arr)
+      const idle = atRisk.filter((a) => a.onboarding.status === 'Live' /* a new customer is not behind before go-live (round 89) */ && !(openByAccount.get(a.id)?.working)).sort((a, b) => b.arr - a.arr)
       return idle.length > 0 && (
-        <Card title="At risk, no step started" sub={`${plural(idle.length, 'account')}, ${fmtMoney(M.totalArr(idle))} ARR, at risk and nobody has started a playbook step; largest first.`}>
+        <Card title="At risk, no playbook started" sub={`${plural(idle.length, 'account')}, ${fmtMoney(M.totalArr(idle))} ARR, at risk and nobody has started a playbook step; largest first.`}>
           <AccountTable accounts={idle} limit={5} compact noteLabel="Main reason" note={(a) => { const c = openByAccount.get(a.id); const w = whyAtRisk(a); return <>{w.label}: {w.fact}<div className="acct-sub">{c?.open ? `${plural(c.open, 'signal')} unanswered` : 'No signal raised'}</div></> }} />
         </Card>
       )

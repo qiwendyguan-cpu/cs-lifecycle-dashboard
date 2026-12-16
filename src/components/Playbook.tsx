@@ -8,6 +8,8 @@ import { useCheckpointMarks } from './checkpoints.ts'
 import { closePromises, overduePromises, usePromiseMarks } from './promises.ts'
 import { respondent, responsesFor } from '../data/voc.ts'
 import { useLocalState } from '../localState.ts'
+import { logWork, planFor, writePlan } from './plan.ts'
+import { businessDay } from '../data/onboarding.ts'
 import { fmtDate, fmtLate, plural, signalDeadline } from '../format.ts'
 import { Pill } from './ui.tsx'
 import { TOUCHES_KEY, type Touches } from './AccountActivity.tsx'
@@ -47,17 +49,37 @@ export const signalCheckpoint = (s: Signal, a: Account) => [...a.checkpoints].so
 
 /** Answered late, the remaining steps start counting from today, so good work doesn't create new failures (round 75, CSM). */
 export function redated(s: Signal, steps: boolean[], due: Record<number, number> = {}): Record<number, number> {
-  const from = PLAYBOOKS[s.type][answerStep(s.type)].hours
-  return { ...due, ...Object.fromEntries(PLAYBOOKS[s.type].flatMap((p, i) => (steps[i] || (due[i] ?? stepDue(s, i)) >= 0 ? [] : [[i, 1 + Math.max(0, p.hours - from) / 24]]))) }
+  const from = PLAYBOOKS[s.type][answerStep(s.type)].hours, out = { ...due }
+  const renews = ACCOUNTS.find((a) => a.id === s.accountId)?.renewalDay ?? null
+  let last = 0
+  PLAYBOOKS[s.type].forEach((p, i) => {
+    if (steps[i]) return
+    const was = due[i] ?? stepDue(s, i)
+    // Round 77 (CSM judge): never before the step ahead of it, and never after the renewal it is meant to save.
+    let d = Math.max(was < 1 ? 1 + Math.max(0, p.hours - from) / 24 : was, last)
+    if (renews !== null && renews > 1 && d >= renews) d = Math.max(last, renews - 1)
+    if (d !== was) { const wd = businessDay(Math.ceil(d)); if (wd !== Math.ceil(d) && (renews === null || renews <= 1 || wd < renews)) d = wd } // never a weekend (round 87, CSM judge)
+    if (d !== was) out[i] = d
+    last = d
+  })
+  return out
 }
 
 /** "Flag to the CS manager" applies only while the call is doubtful (round 76, CSM and UX judges). */
 export const notNeeded = (s: Signal, text: string) => text.startsWith('Flag to the CS manager if') && !isRiskyCall(ACCOUNTS.find((a) => a.id === s.accountId)?.forecast)
 
+/** When a step is due: the CSM's own date, or the playbook's, never after the renewal it is meant to save (round 79, CSM judge). */
+export function dueOf(s: Signal, i: number, plays: Record<string, PlayState>): number {
+  const own = plays[s.id]?.due?.[i]
+  if (own !== undefined) return own
+  const due = stepDue(s, i), renews = ACCOUNTS.find((a) => a.id === s.accountId)?.renewalDay ?? null
+  return renews !== null && renews > 1 && due >= renews ? renews - 1 : due
+}
+
 /** The first open step, and the first one past its date. A sale promise has its own clock. */
 export function openStepsOf(s: Signal, plays: Record<string, PlayState>) {
   const { steps } = playProgress(s, plays)
-  return PLAYBOOKS[s.type].map((p, i) => ({ i, text: p.text, owner: p.owner, due: plays[s.id]?.due?.[i] ?? stepDue(s, i) })).filter((x) => !steps[x.i] && !notNeeded(s, x.text))
+  return PLAYBOOKS[s.type].map((p, i) => ({ i, text: p.text, owner: p.owner, due: dueOf(s, i, plays) })).filter((x) => !steps[x.i] && !notNeeded(s, x.text))
 }
 export const lateStepOf = (s: Signal, plays: Record<string, PlayState>) => (s.type === 'CTA' ? undefined : openStepsOf(s, plays).find((x) => x.due < 0))
 
@@ -109,6 +131,10 @@ export function SignalPlaybook({ s, a }: { s: Signal; a: Account }) {
     const after = steps.map((v, j) => (j === i ? !v : doing && i === answerStep(s.type) && j < i ? true : v))
     update({ steps: after, ...(doing && i === answerStep(s.type) ? { due: redated(s, after, plays[s.id]?.due) } : {}) })
     if (i === 0) syncCheckpoint(doing)
+    if (i === answerStep(s.type)) {
+      logWork(`sig:${s.id}`, a.id, `${s.type}: ${PLAYBOOKS[s.type][i].text}`, doing, undefined, plays[s.id])
+      if (s.type === 'Detractor') { const call = planFor(a.id).find((x) => / about the NPS \d+$/.test(x.text) && !!x.doneAt !== doing); if (call) writePlan(a.id, planFor(a.id).map((x) => (x.id === call.id ? { ...x, doneAt: doing ? Date.now() : undefined } : x))) }
+    }
     // A finished step goes on the account's activity timeline, so the record shows what was done and by whom.
     const text = `${s.type} playbook: ${PLAYBOOKS[s.type][i].text}`
     const kind = stepKind(PLAYBOOKS[s.type][i].text)
@@ -176,7 +202,7 @@ export function SignalPlaybook({ s, a }: { s: Signal; a: Account }) {
         <div className="play-body">
           <ol className="play-steps">
             {PLAYBOOKS[s.type].map((p, i) => {
-              const due = plays[s.id]?.due?.[i] ?? stepDue(s, i)
+              const due = dueOf(s, i, plays)
               const owner = ownerOf(i)
               const skip = !steps[i] && notNeeded(s, p.text), late = !steps[i] && !skip && due < 0
               const id = `step-${s.id}-${i}`

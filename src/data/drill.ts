@@ -123,7 +123,7 @@ export function renewalsToWorkList(accounts: Account[]): ListArgs {
   return {
     noteLabel: 'Notice deadline and forecast', title: 'Renewals to work, next 120 days', subtitle: 'Renewing, or with a notice deadline, in 120 days; soonest deadline first', keepOrder: true,
     accounts: [...accounts].sort((a, b) => M.nextDeadline(a) - M.nextDeadline(b)),
-    note: (a) => { if (confirmedHere(a)) return `Renewal confirmed · call: ${M.callText(a)}`; const n = M.noticeDayOf(a); return `${n !== null && n >= 0 ? `Notice deadline ${fmtRelDays(n)} · ` : ''}call: ${M.callText(a)}` },
+    note: (a) => { if (confirmedHere(a)) return 'Renewal confirmed'; const n = M.noticeDayOf(a); return `${n !== null && n >= 0 ? `Notice deadline ${fmtRelDays(n)} · ` : ''}call: ${M.callText(a)}` },
   }
 }
 

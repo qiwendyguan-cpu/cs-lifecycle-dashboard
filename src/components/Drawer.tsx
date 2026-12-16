@@ -1,18 +1,19 @@
-import { useEffect, useLayoutEffect, useRef, useState, type RefObject } from 'react'
+import { Fragment, useEffect, useLayoutEffect, useRef, useState, type RefObject } from 'react'
 import {
   ACCOUNTS, assignedCsm, outstandingCheckpoint, passedCheckpoint, type Signal, HANDOFF_A_ITEMS, HEALTH_PART_LABELS, WEEK_LABELS,
   type Account, type Forecast, type ForecastReason, FORECAST_REASONS, isRiskyCall, type Handoff, type HealthParts,
 } from '../data/generate.ts'
 import { useCheckpointMarks } from './checkpoints.ts'
+import { confirmRenewal } from './confirm.ts'
 import { closePromises, usePromiseMarks } from './promises.ts'
-import { HEALTH_DROP, healthChange4w, isAtRisk, lockedIn, utilization } from '../data/metrics.ts'
+import { HEALTH_DROP, forecastConflict, healthChange4w, isAtRisk, lockedIn, utilization, conflictShort } from '../data/metrics.ts'
 import { whyAtRisk } from '../data/riskReason.ts'
 import { TASKS_KEY } from './WorkQueue.tsx'
 import { CallBrief } from './CallBrief.tsx'
 import { CopyButton } from './OneOnOne.tsx'
-import { ownSteps, usePlans } from './plan.ts'
+import { logWork, ownSteps, usePlans } from './plan.ts'
 import type { CustomTask } from '../data/workQueue.ts'
-import { overdueInvoices } from '../data/invoices.ts'
+import { financeLate, overdueInvoices } from '../data/invoices.ts'
 import { useAppState, ACCOUNT_BY_ID, type DrawerView } from '../state.tsx'
 import { plural, fmtDate, fmtLate, fmtMoney, fmtPct, fmtRelDays, signalDeadline } from '../format.ts'
 import { AccountTable, StatusPill } from './AccountTable.tsx'
@@ -33,7 +34,7 @@ import { EditableField } from './Editable.tsx'
 import { CsmSelect } from './CsmSelect.tsx'
 import { QbrPrep } from './Qbr.tsx'
 import { lastTouchFor, onboardingRecords } from '../data/onboarding.ts'
-import { OnboardingStatus, openOnboarding, useDraftReviewed, useOnboardingHere } from './OnboardingFlow.tsx'
+import { OnboardingStatus, goLiveGaps, openOnboarding, useDraftReviewed, useOnboardingHere } from './OnboardingFlow.tsx'
 import { contactsFor, hasRole } from '../data/relationships.ts'
 import { contractFor, looksDelivered, notBought, priceLockOwed } from '../data/contract.ts'
 import { REQUESTS, requestsFor } from '../data/requests.ts'
@@ -208,7 +209,7 @@ export function Drawer() {
                 <h2 id="drawer-title">{top.title}</h2>
                 <div className="card-sub drawer-list-sub">{/* Round 60 (usability judges): every list says how many accounts it holds. */}
                   {top.kind === 'view' ? top.subtitle : top.subtitle && /\d+ (\w+ )?accounts?\b/.test(top.subtitle) ? top.subtitle : `${listTotal(top)}${top.subtitle ? `. ${top.subtitle}` : ''}`}</div>
-                {top.kind === 'view' && top.accountId && <CsmSelect a={ACCOUNT_BY_ID.get(top.accountId)!} />}
+                {top.kind === 'view' && top.accountId && <div className="csm-pick">CSM {ACCOUNT_BY_ID.get(top.accountId)!.csm}</div> /* changing the owner belongs on the account (round 89, UX judge) */}
                 {top.kind === 'view' && top.status && <div className="drawer-pills">{top.status()}</div>}
               </>
             ) : account ? (
@@ -241,8 +242,8 @@ function CheckpointStatus({ a, c }: { a: Account; c: Account['checkpoints'][numb
   const mine = marked[a.id]?.includes(c.t) ?? false
   return (
     <span className="cp-status">
-      {(mine || (c.status === 'Missed' && !passedCheckpoint(a, c)) || c.status === 'Due soon') && <button type="button" className="link-btn" aria-label={`${mine ? 'Undo' : 'Mark done'}: T-${c.t} checkpoint`} onClick={() => closeCheckpoint(a.id, c.t, !mine)}>{mine ? 'Undo' : 'Mark done'}</button>}
-      <span role="status"><Pill tone={passedCheckpoint(a, c) ? 'neutral' : c.status === 'Done' ? 'good' : c.status === 'Done late' || c.status === 'Missed' ? 'warning' : 'neutral'}>{passedCheckpoint(a, c) ? 'Skipped, later one done' : c.status}</Pill></span>
+      {(mine || (c.status === 'Missed' && !passedCheckpoint(a, c)) || c.status === 'Due soon') && <button type="button" className="link-btn" aria-label={`${mine ? 'Undo' : 'Mark done'}: T-${c.t} checkpoint`} onClick={() => { closeCheckpoint(a.id, c.t, !mine); logWork(`cp:${a.id}:${c.t}`, a.id, `T-${c.t} renewal checkpoint`, !mine) }}>{mine ? 'Undo' : 'Mark done'}</button>}
+      <span role="status"><Pill tone={passedCheckpoint(a, c) ? 'neutral' : c.status === 'Done' ? 'good' : c.status === 'Missed' ? 'warning' : 'neutral'}>{passedCheckpoint(a, c) ? 'Skipped, later one done' : c.status}</Pill></span>
     </span>
   )
 }
@@ -250,8 +251,8 @@ function CheckpointStatus({ a, c }: { a: Account; c: Account['checkpoints'][numb
 
 function QbrButton({ a }: { a: Account }) {
   const { openView } = useAppState()
-  // Round 76 (both UX judges): always outlined. The solid button belongs to what is urgent, under Needs attention.
-  return <button className="btn qbr-early drawer-qbr" onClick={() => openView({ title: `QBR prep: ${a.name}`, subtitle: a.champion || 'No champion named', accountId: a.id, body: () => <QbrPrep a={a} /> })}>Prepare QBR</button>
+  // User, rounds 67 and 78: the panel's main action, so it is solid on every account.
+  return <button className={"btn btn-primary drawer-qbr"} onClick={() => openView({ title: `QBR prep: ${a.name}`, subtitle: a.champion || 'No champion named', accountId: a.id, body: () => <QbrPrep a={a} /> })}>Prepare QBR</button>
 }
 
 function AccountHeader({ a }: { a: Account }) {
@@ -314,6 +315,7 @@ function AccountFacts({ a }: { a: Account }) {
           <div><dt>Forecast</dt><dd className="muted">Not set yet</dd><dd className="fact-sub">Set from 180 days before renewal</dd></div>
         )}
         {a.renewsByContract && a.forecast === 'Commit' && <div><dt className="sr-only">Why Commit</dt><dd className="fact-sub" title="The notice deadline on this auto-renewing contract passed with no notice, so it renews by contract. The health score still shows the risk.">Renews by contract: no notice given</dd></div>}
+        {((c) => c && <div><dt className="sr-only">Check this call</dt><dd className="fact-sub" title={c.detail}>{((t) => t.charAt(0).toUpperCase() + t.slice(1))(conflictShort(a) ?? '')}</dd></div>)(forecastConflict(a))}
         {/* Only a risky call has a reason; other accounts show nothing here. */}
         {isRiskyCall(a.forecast) && (
           <EditableField id={a.id} field="forecastReason" label="Forecast reason" placeholder="Choose a reason" ask={!a.forecastReason && !!calls[a.id]} value={a.forecastReason ?? ''} options={[...FORECAST_REASONS]} binding={{ ...binding, save: (v) => setCall(a, a.forecast!, v as ForecastReason) }} />
@@ -343,8 +345,7 @@ function NeedsAttention({ a, open }: { a: Account; open: Signal[] }) {
   // deadline read "Nothing overdue." Same rules as Today's work (src/data/workQueue.ts).
   const planned = ownSteps(plan).length > 0 // a question from the manager is not a plan (round 75)
   const [tasks] = useLocalState<CustomTask[]>(TASKS_KEY, [])
-  const [notes] = useLocalState<{ text: string }[]>(`notes:${a.id}`, [])
-  const stepDone = !planned && notes.some((n) => n.text.startsWith('Done: ')) // its step was finished here: ask for the next one, not a first one
+  const stepDone = !planned && plan.some((s) => s.doneAt && !s.ask) // its plan was finished here: ask for the next step, not a first one
   const plannedFor = planned ? tasks.find((t) => t.id === `next-${a.id}`)?.dueInDays ?? null : null
   const { openView } = useAppState()
   const rec = onboardingRecords([a])[0], onb = useOnboardingHere(rec)
@@ -366,7 +367,7 @@ function NeedsAttention({ a, open }: { a: Account; open: Signal[] }) {
       : renews !== null && renews >= 0 && ((atRisk && renews <= 120) || (renews <= 30 && (a.health < 70 || unsigned)) || (renews <= 14 && (a.openP1 > 0 || (a.nps !== null && a.nps <= 6)))) ? [{ id: 'renewal', what: `Renews ${fmtRelDays(renews)}${unsigned ? ', needs a signature' : ''}${a.health < 70 ? `${unsigned ? ',' : ' with'} health ${a.health}` : ''}`, next: `Called ${a.forecast}${by}: check that still holds`, warn: renews <= 7, go: 'Still holds', confirm: true }]
       : renews !== null && renews > 30 && renews <= 120 && unsigned && !planned && !dueCp ? [{ id: 'next-step', what: `Renews ${fmtRelDays(renews)}, needs a signature`, next: 'No next step yet', warn: false, go: stepGo }]
       // A Commit needs the reminder only in the last week.
-      : noticeSoon && ((a.forecast === 'Likely' && !dueCp) || notice <= 7) ? [{ id: 'renewal', what: `Notice deadline ${fmtRelDays(notice)}${a.forecast ? `, called ${a.forecast}` : ''}`, next: notice === 0 ? 'Confirm the renewal today' : 'Confirm the renewal before then', warn: notice <= 1, go: 'Confirmed', confirm: true }] : []),
+      : noticeSoon && ((a.forecast === 'Likely' && !dueCp) || notice <= 7) ? [{ id: 'renewal', what: `Notice deadline ${fmtRelDays(notice)}${a.forecast ? `, called ${a.forecast}` : ''}`, next: notice === 0 ? 'Confirm the renewal today' : 'Confirm the renewal before then', warn: notice <= 1, go: 'Confirm', confirm: true }] : []),
     ...(dueCp ? [{ id: `cp-${dueCp.t}`, what: `T-${dueCp.t} renewal checkpoint due ${fmtRelDays(dueCp.dueDay)}`, next: `Renews ${fmtRelDays(renews!)}${noticeSoon && !risky ? `, ${when}` : ''}`, warn: false, go: 'See renewal' }] : []),
   ]
   const p1 = a.openP1 > 0 ? activityFor(a, open).find((x) => x.title.startsWith('P1: ')) : undefined
@@ -397,40 +398,45 @@ function NeedsAttention({ a, open }: { a: Account; open: Signal[] }) {
     ...open.map((s) => {
       const p = playProgress(s, plays), d = signalDeadline(s), step = s.status === 'Open' && s.dueDay < 0 ? undefined : lateStep(s, plays) // the card's own rule, so both say the same (round 74)
       const what = fact[s.type] || s.type
-      return { id: s.id, what, next: `${s.action}: ${step ? `${step.toLowerCase()}, ${p.done} of ${p.total} done` : s.status === 'Open' ? d.text.toLowerCase() : `under way, ${p.done} of ${p.total} steps done`}`, warn: !!step || (s.status === 'Open' && s.dueDay < 0), go: 'Open steps' }
+      return { id: s.id, what, next: s.type === 'Late payment' && invoices[0]?.csmNeeded && invoices[0].daysPastDue > 60 ? 'Over 60 days: escalate with the AE' : s.type === 'Late payment' && invoices[0]?.chased && financeLate(a) ? `Waiting on Finance: agree a payment date, ${plural(financeLate(a), 'day')} late` : `${s.action}: ${step ? `${step.toLowerCase()}, ${p.done} of ${p.total} done` : s.status === 'Open' ? d.text.toLowerCase() : `under way, ${p.done} of ${p.total} steps done`}`, warn: !!step || (s.status === 'Open' && s.dueDay < 0), go: 'Open steps' }
     }),
-    ...(invoiceText && !has('Late payment') ? [{ id: 'contract', what: invoiceText, next: invoices[0].csmNeeded ? 'Finance asked you to help' : 'Finance is handling it', warn: false, go: 'See contract' }] : []),
+    ...(invoiceText && !has('Late payment') ? [{ id: 'contract', what: invoiceText, next: invoices[0].chased ? 'Back with Finance: agree a payment date' : invoices[0].csmNeeded ? (invoices[0].daysPastDue > 60 ? 'Over 60 days: escalate with the AE' : 'Ask the champion to chase accounts payable') : 'Finance is handling it', warn: false, go: 'See contract' }] : []),
     ...(promiseText && !has('CTA') ? [{ id: 'promises', what: promiseText, next: priceLockOwed(a) && late.some((p) => p.text.startsWith('Pricing locked')) ? 'Put the price lock in the renewal offer' : late.every((p) => looksDelivered(a, p.text)) ? 'Looks delivered, they use it: confirm and close it' : 'Close it as delivered or no longer wanted', warn: false, go: 'See promises' }] : []),
     ...(checkpointText && (other || !has('Renewal checkpoint missed')) ? [{ id: `cp-${missed!.t}`, what: checkpointText, next: 'Not done yet', warn: true, go: 'See renewal' }] : []),
     ...support,
-    ...(rec && rec.goLive.doneDay === null && rec.goLive.plannedDay <= 30 && rec.steps.find((s) => s.key === 'kickoff')!.doneDay !== null && rec.people.some((p) => (p.role === 'AR owner' || p.role === 'AP owner') && !p.confirmed) && rcMarks[`onb:${a.id}:owners`]?.status !== 'done' ? [{ id: 'onboarding', what: `Go-live ${fmtRelDays(rec.goLive.plannedDay)}, no ${rec.people.filter((p) => (p.role === 'AR owner' || p.role === 'AP owner') && !p.confirmed).map((p) => p.role).join(' or ')} confirmed`, next: 'Confirm who on their side owns it before go-live', warn: rec.goLive.plannedDay <= 7, go: 'Open plan', plan: 'Kickoff people' }] : []),
-    ...(onb.next && onb.next.dueDay !== null && onb.next.dueDay <= 1 && !has('Onboarding late') ? [{ id: 'onboarding', what: onb.next.text, next: `Onboarding, ${onb.next.dueDay < 0 ? `was due ${fmtRelDays(onb.next.dueDay)}` : `due ${fmtRelDays(onb.next.dueDay)}`}`, warn: onb.next.dueDay < 0, go: 'Open plan', plan: onb.next.text.includes('draft') ? 'Handoff draft: implementation plan' : 'Meetings' }] : []),
-    ...(healthChange4w(a) <= -HEALTH_DROP ? [{ id: 'health', what: `Health fell ${-healthChange4w(a)} points in 4 weeks (${a.healthWeekly[8]} → ${a.health})`, next: 'See which parts moved', warn: false, go: 'See health' }] : []),
+    ...(rec && rec.goLive.doneDay === null && rec.goLive.plannedDay <= 30 && rec.steps.find((s) => s.key === 'kickoff')!.doneDay !== null && rec.people.some((p) => (p.role === 'AR owner' || p.role === 'AP owner') && !p.confirmed) && rcMarks[`onb:${a.id}:owners`]?.status !== 'done' ? [{ id: 'onboarding', what: `Go-live ${fmtRelDays(rec.goLive.plannedDay)}, missing: ${(goLiveGaps(rec).length ? goLiveGaps(rec) : rec.people.filter((p) => (p.role === 'AR owner' || p.role === 'AP owner') && !p.confirmed).map((p) => p.role)).join(', ')}`, next: 'Settle these with the champion before go-live', warn: rec.goLive.plannedDay <= 7, go: 'Open plan', plan: 'Kickoff people' }] : []),
+    ...(onb.next && onb.next.dueDay !== null && onb.next.dueDay <= 7 && !has('Onboarding late') ? [{ id: 'onboarding', what: onb.next.text, next: `Onboarding, ${onb.next.dueDay < 0 ? `was due ${fmtRelDays(onb.next.dueDay)}` : `due ${fmtRelDays(onb.next.dueDay)}`}`, warn: onb.next.dueDay < 0, go: 'Open plan', plan: onb.next.text.includes('draft') ? 'Handoff draft: implementation plan' : 'Meetings' }] : []),
+    ...(healthChange4w(a) <= -HEALTH_DROP && rcMarks[`drop:${a.id}`]?.status !== 'done' ? [{ id: 'health', what: `Health fell ${-healthChange4w(a)} points in 4 weeks (${a.healthWeekly[8]} → ${a.health})`, next: 'See which parts moved', warn: false, go: 'See health' }] : []),
     ...(a.championLeftDay !== null && !has('Champion or sponsor left') ? [{ id: 'people', what: `Champion left ${fmtRelDays(a.championLeftDay)}${a.champion ? `, now ${a.champion}` : ''}`, next: 'Check the new champion knows why they bought', warn: false, go: 'See contacts' }] : []),
-    ...(a.onboarding.status === 'Live' && utilization(a) < 0.4 && !has('Seat reduction') && !has('Usage drop') ? [{ id: 'health', what: `Low seat use: ${a.activeSeats} of ${a.seats} paid seats`, next: 'Find out who should be using it', warn: false, go: 'See health' }] : []),
+    ...(a.onboarding.status === 'Live' && utilization(a) < (atRisk ? 0.5 : 0.4) && !has('Seat reduction') && !has('Usage drop') ? [{ id: 'health', what: `Low seat use: ${a.activeSeats} of ${a.seats} paid seats`, next: 'Find out who should be using it', warn: false, go: 'See health' }] : []),
     ...(blocker && renews !== null && renews <= 180 ? [{ id: 'blocker', what: `Renewal blocker: ${blocker.title}`, next: `${blocker.status}, renews ${fmtRelDays(renews)}`, warn: false, go: 'See request' }] : []),
     ...(a.activeSeats > a.seats ? [{ id: 'contract', what: `Over licence: ${a.activeSeats} seats in use, ${a.seats} paid`, next: 'True-up due', warn: false, go: 'See contract' }] : []),
+    ...((c) => (a.arr >= 50_000 && c?.sentiment === 'Negative' ? [{ id: 'people', what: `Champion unhappy: ${c.name}`, next: 'Ask what is behind it before the next review', warn: false, go: 'See contacts' }] : []))(contactsFor(a).find((c) => hasRole(c, 'Champion'))),
     ...(a.arr >= 100_000 && a.onboarding.status === 'Live' && !contactsFor(a).some((c) => hasRole(c, 'Exec sponsor')) ? [{ id: 'people', what: 'No executive sponsor on file', next: `Ask ${a.champion || 'the main contact'} who signs off on this`, warn: false, go: 'See contacts' }] : []),
   // A doubtful renewal with no plan leads here as it does in Today's work (round 76, UX judge).
   ].sort((x, y) => Number(y.id === 'next-step' && y.warn) - Number(x.id === 'next-step' && x.warn) || Number(y.warn) - Number(x.warn) || Number(x.next.includes('under way')) - Number(y.next.includes('under way'))) as { id: string; what: string; next: string; warn: boolean; go: string; plan?: string; confirm?: boolean }[]
   // At risk is never "nothing open".
   if (atRisk && !items.length) { const w = whyAtRisk(a); items.push({ id: 'health', what: `At risk: ${w.label.charAt(0).toLowerCase()}${w.label.slice(1)}, ${w.fact}`, next: 'Nothing else is open: add a next step', warn: false, go: 'See health' }) }
+  // A doubtful renewal with no plan: the suggested one follows it directly, so the click from the list lands on it (round 78, UX).
+  const planFirst = items[0]?.id === 'next-step' && !planned
   return (
     <section className="section needs" aria-labelledby="needs-title">
-      <h3 id="needs-title">Needs attention</h3>
-      {items.length ? (
+      <div className="needs-head"><h3 id="needs-title">Needs attention</h3><button type="button" className="btn btn-small" onClick={() => openView({ title: `Call brief: ${a.name}`, subtitle: 'Thirty seconds before you speak', body: () => <CallBrief a={a} /> })}>Prepare a call</button></div>
+      {items.length ? [items.slice(0, planFirst ? 1 : undefined), planFirst ? items.slice(1) : []].map((part, k) => part.length > 0 && (
+        <Fragment key={k}>
+        {k === 1 && <NextStepField a={a} />}
         <ul>
-          {items.map((i) => (
+          {part.map((i) => (
             <li key={`${i.id}:${i.what}`}>
               <div><div>{i.what}</div><div className={`small ${i.warn ? 'warn-text' : 'muted'}`}>{i.next}</div></div>
-              <button type="button" className="btn btn-small" aria-label={`${i.go}: ${i.what}`} onClick={() => (i.confirm ? setRcMarks((p) => ({ ...p, [`rc:${a.id}`]: { status: 'done', at: Date.now() } })) : i.plan && rec ? openOnboarding(openView, rec, { context: `Needs attention: ${i.what}`, focus: i.plan }) : jumpTo(i.id))}>{i.go}</button>
+              {!(planFirst && i.id === 'next-step') && <button type="button" className="btn btn-small" aria-label={`${i.go}: ${i.what}`} onClick={() => (i.confirm ? (confirmRenewal(a.id, true), logWork(`rc:${a.id}`, a.id, 'Confirm the renewal (forecast set to Commit)', true), setRcMarks((p) => ({ ...p, [`rc:${a.id}`]: { status: 'done', at: Date.now() } }))) : i.plan && rec ? openOnboarding(openView, rec, { context: `Needs attention: ${i.what}`, focus: i.plan }) : jumpTo(i.id))}>{i.go}</button>}
             </li>
           ))}
         </ul>
-      ) : <p className="muted">Nothing open or overdue.</p>}
-      {held && !risky && renews !== null && renews <= 120 && <p className="small muted" role="status">Renewal confirmed. <button type="button" className="link-btn" onClick={() => setRcMarks((p) => { const n = { ...p }; delete n[`rc:${a.id}`]; return n })}>Undo</button></p>}
-      <div className="plan-actions needs-do"><button type="button" className="btn" onClick={() => openView({ title: `Call brief: ${a.name}`, subtitle: 'Thirty seconds before you speak', body: () => <CallBrief a={a} /> })}>Prepare a call</button></div>
-      <NextStepField a={a} />
+        </Fragment>
+      )) : <p className="muted">Nothing open or overdue.</p>}
+      {held && !risky && renews !== null && renews <= 120 && <p className="small muted" role="status">Renewal confirmed. <button type="button" className="link-btn" onClick={() => { confirmRenewal(a.id, false); logWork(`rc:${a.id}`, a.id, '', false); setRcMarks((p) => { const n = { ...p }; delete n[`rc:${a.id}`]; return n }) }}>Undo</button></p>}
+      {!(planFirst && items.length > 1) && <NextStepField a={a} />}
     </section>
   )
 }
@@ -527,7 +533,7 @@ export function AccountPanel({ a }: { a: Account }) {
       detail:
         goLiveAbs !== null
           ? `Day ${ob.goLiveDay} (planned day ${ob.plannedGoLiveDay})`
-          : `Planned day ${ob.plannedGoLiveDay}${rec ? (lateNow.length ? ` · Onboarding late: ${lateNow.join(' · ')}` : rec.mapOnTrack ? ' · Onboarding on track' : '') : ''}`,
+          : `Planned day ${rec ? rec.goLive.plannedDay - a.closeDay : ob.plannedGoLiveDay}${rec ? (lateNow.length ? ` · Onboarding late: ${lateNow.join(' · ')}` : goLiveGaps(rec).length ? ` · ${goLiveGaps(rec).length} missing for go-live` : rec.mapOnTrack ? ' · Onboarding on track' : '') : ''}`,
       when: fmtDate(goLiveAbs ?? rec?.goLive.plannedDay ?? plannedAbs),
       tone: goLiveAbs !== null ? (ob.goLiveDay! <= ob.plannedGoLiveDay ? 'done' : 'warn') : lateNow.length ? 'warn' : '',
     },

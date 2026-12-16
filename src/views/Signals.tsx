@@ -31,19 +31,19 @@ export function SignalsView({ manager = false }: { manager?: boolean }) {
     <div className="stack">
       <div className="tiles">
         <Tile
-          label="Unanswered signals"
-          value={stats.open}
+          label={filters.persona === 'csm' ? 'Unanswered signals' : 'ARR with unanswered signals'}
+          value={filters.persona === 'csm' ? stats.open : fmtMoney(M.totalArr(accountsOf(open)))}
           danger={filters.persona === 'csm' && overdue.length > 0}
-          foot={filters.persona === 'csm' ? `${overdue.length} past deadline · on ${plural(new Set(open.map((s) => s.accountId)).size, 'account')}` : `On ${plural(new Set(open.map((s) => s.accountId)).size, 'account')} · ${signals.filter((s) => s.status === 'Responded').length} more under way (answered)`}
+          foot={filters.persona === 'csm' ? `${overdue.length} past deadline · on ${plural(new Set(open.map((s) => s.accountId)).size, 'account')}` : `${plural(stats.open, 'signal')} on ${plural(new Set(open.map((s) => s.accountId)).size, 'account')} · ${signals.filter((s) => s.status === 'Responded').length} more under way (answered)`}
           onClick={() => openList({ noteLabel: 'Signals', title: 'Unanswered signals', total: plural(open.length, 'signal'), subtitle: 'Largest ARR first', accounts: accountsOf(open), note: (a) => noteFor(a.id, open) })}
         />
         {/* Round 44 (usability judge): total first, then the subset past deadline. */}
         {/* Round 31 (front-line judge): in My book the overdue and unanswered tiles were often the same number; one tile there. */}
         {filters.persona !== 'csm' && <Tile
           label="Of which past deadline"
-          value={overdue.length}
+          value={fmtMoney(M.totalArr(overdueAccts))}
           danger={overdue.length > 0}
-          foot={`${plural(overdueAccts.length, 'account')} · ${fmtMoney(M.totalArr(overdueAccts))} ARR`}
+          foot={`${plural(overdue.length, 'signal')} on ${plural(overdueAccts.length, 'account')}; ${overdue.filter((s) => s.type === 'Detractor').length} are survey follow-ups`}
           onClick={() => openList({ noteLabel: 'Signals', title: 'Signals past deadline', total: plural(overdue.length, 'signal'), subtitle: 'Past the response deadline with no answer', accounts: overdueAccts, note: (a) => noteFor(a.id, overdue) })}
         />}
         <Tile
@@ -58,10 +58,10 @@ export function SignalsView({ manager = false }: { manager?: boolean }) {
         <Tile
           label="Save rate"
           value={fmtPct(stats.saveRate)}
-          foot="Save actions closed in 12 months"
+          foot={((xs, now) => `${xs.filter((s) => s.status === 'Saved').length} of ${plural(xs.length, 'save action')} closed in 12 months${now ? `; ${now} recorded today, not counted yet` : ''}`)(signals.filter((s) => !s.recordedHere && (s.status === 'Saved' || s.status === 'Lost')), signals.filter((s) => s.recordedHere).length)}
           onClick={() => {
             const pressing = (a: Account) => a.stage !== 'Churned' && (M.isAtRisk(a) || (a.renewalDay !== null && a.renewalDay <= 120))
-            const closed = signals.filter((s) => s.status === 'Saved' || s.status === 'Lost')
+            const closed = signals.filter((s) => !s.recordedHere && (s.status === 'Saved' || s.status === 'Lost'))
             openList({ noteLabel: 'Outcome', title: 'Save actions closed', subtitle: `${closed.filter((s) => s.status === 'Saved').length} saved, ${closed.filter((s) => s.status === 'Lost').length} lost in 12 months. Lost is the outcome recorded when the playbook closed; the account can still be a customer. Lost first, then accounts at risk or renewing within 120 days`, keepOrder: true, accounts: accountsOf(closed).sort((x, y) => Number(closed.some((s) => s.accountId === y.id && s.status === 'Lost')) - Number(closed.some((s) => s.accountId === x.id && s.status === 'Lost')) || Number(pressing(y)) - Number(pressing(x)) || y.arr - x.arr), note: (a) => closed.filter((s) => s.accountId === a.id).map((s) => `${s.type}: ${s.status.toLowerCase()}, raised ${fmtDate(s.createdDay)}`).join('; ') })
           }}
         />
@@ -97,7 +97,7 @@ export function SignalsView({ manager = false }: { manager?: boolean }) {
 
 const accountsOf = (xs: Signal[]) => [...new Set(xs.map((s) => s.accountId))].map((id) => ACCOUNT_BY_ID.get(id)!)
 const noteFor = (id: string, xs: Signal[]) =>
-  xs.filter((s) => s.accountId === id).map((s) => { const due = s.type === 'CTA' ? livePromiseDue(ACCOUNT_BY_ID.get(id)!) : null; return `${s.type} (${signalDeadline(s).text.toLowerCase()}${due !== null ? `, promise ${fmtLate(due)}` : s.type === 'CTA' ? ', promise over a year late' : ''})` }).join('; ')
+  xs.filter((s) => s.accountId === id).map((s, i) => { const due = s.type === 'CTA' ? livePromiseDue(ACCOUNT_BY_ID.get(id)!) : null; return <span key={s.id} className={s.status === 'Open' && s.dueDay < 0 ? 'warn-text' : undefined}>{i ? '; ' : ''}{`${s.type} (${signalDeadline(s).text.toLowerCase()}${due !== null ? `, promise ${fmtLate(due)}` : s.type === 'CTA' ? ', promise over a year late' : ''})`}</span> })
 
 function Feed({ manager = false }: { manager?: boolean }) {
   const { signals, filters, openAccount } = useAppState()
@@ -161,7 +161,7 @@ function Feed({ manager = false }: { manager?: boolean }) {
                   // Round 64 (three judges): a promise over a year late reads the same here as in Today's work.
                   const promise = s.type === 'CTA' && s.status === 'Open' ? work.find((i) => i.id === `sig:${s.id}`) : undefined
                   const due = promise ? livePromiseDue(a) : null
-                  const d = !promise ? signalDeadline(s) : due === null ? { tone: 'neutral' as const, text: 'Over a year late' } : { tone: 'warning' as const, text: `Promise ${fmtLate(due)}` }
+                  const d = !promise ? signalDeadline(s) : due === null ? { tone: 'warning' as const, text: 'Over a year late' } : { tone: 'warning' as const, text: `Promise ${fmtLate(due)}` }
                   return (
                     <tr
                       key={s.id}
@@ -206,10 +206,11 @@ function SaveRateCard() {
     <Card
       title="Save rate by playbook"
       sub="Closed save actions in the last 12 months: share recorded as saved when the playbook closed"
-      table={{ head: ['Playbook', 'Closed', 'Saved'], rows: rows.map((r) => [r.action, r.closed, fmtPct(r.rate)]) }}
+      table={{ head: ['Playbook', 'Closed', 'Saved', 'At risk again'], rows: rows.map((r) => [r.action, r.closed, fmtPct(r.rate), `${r.again} of ${r.saved}`]) }}
     >
       {rows.length ? (
-        <BarList rows={rows.map((r) => ({ label: `${r.action} (${r.closed})`, value: r.rate }))} format={(v) => fmtPct(v)} color="var(--series-1)" />
+        <><BarList rows={rows.map((r) => ({ label: `${r.action} (${r.closed}${r.again ? `; ${r.again} of ${r.saved} saved at risk again` : ''})`, value: r.rate }))} format={(v) => fmtPct(v)} color="var(--series-1)" />
+        {((xs) => { const again = xs.filter((s) => { const a = ACCOUNT_BY_ID.get(s.accountId)!; return a.stage !== 'Churned' && (M.isAtRisk(a) || a.forecast === 'Expected to churn') }); return again.length > 0 && <div className="small muted" style={{ marginTop: 8 }}>{again.length} of {xs.length} saved are at risk again or expected to leave.</div> })(signals.filter((s) => s.status === 'Saved' && !s.recordedHere))}</>
       ) : (
         <div className="empty">No closed save actions for this filter.</div>
       )}

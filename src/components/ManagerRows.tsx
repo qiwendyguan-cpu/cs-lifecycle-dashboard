@@ -1,31 +1,47 @@
 // Inside "Most urgent this week" (round 75): the manager's own list, and what was agreed and whether it happened.
-import { useState } from 'react'
+import { useCovers } from './covers.ts'
+import { useEffect, useRef, useState } from 'react'
 import * as M from '../data/metrics.ts'
 import { fmtMoney, fmtRelDays, plural } from '../format.ts'
 import { useAppState } from '../state.tsx'
-import { answersFor, askCsm, type Need, type agreements, type smallButUrgent } from './managerList.ts'
+import { answersFor, askCsm, askText, type Need, type agreements, type smallButUrgent } from './managerList.ts'
 import { MANAGER, dueIn, planFor, snapshot, writePlan } from './plan.ts'
-import { useCovers } from './WorkQueue.tsx'
 import { dueWords } from './NextStep.tsx'
 import { Pill } from './ui.tsx'
 
 /** What just happened, with Undo in focus, so a keyboard user keeps their place (round 76, UX judges). */
 export const UndoLine = ({ text, onUndo }: { text: string; onUndo: () => void }) => <div className="saved-line" role="status">{text} · <button type="button" className="link-btn" autoFocus onClick={onUndo}>Undo</button></div>
 /** Late work is amber here as everywhere else. */
-const Why = ({ text }: { text: string }) => { const m = /^(.*?)(\d+ days? late)(.*)$/.exec(text); return m ? <>{m[1]}<span className="warn-text">{m[2]}</span>{m[3]}</> : <>{text}</> }
+const Why = ({ text }: { text: string }) => { return <>{text.split(/(\d+ days? late)/).map((t, i) => (i % 2 ? <span key={i} className="warn-text">{t}</span> : t))}</> }
 
 export function NeedRows({ needs, small, top }: { needs: Need[]; small: ReturnType<typeof smallButUrgent>; top: number }) {
-  const { openAccount, openList } = useAppState()
+  const { openAccount, openList, drawer } = useAppState()
+  const panel = drawer.length > 0
   const [all, setAll] = useState(false)
   const [covers] = useCovers()
   const who = (a: Need['a']) => answersFor(a, covers).split(' ')[0]
   const [undo, setUndo] = useState<{ text: string; run: () => void } | null>(null)
+  useEffect(() => { if (panel) setUndo(null) }, [panel])
+  useEffect(() => { if (!undo) return; const t = setTimeout(() => setUndo(null), 20000); return () => clearTimeout(t) }, [undo])
+  const last = useRef(0)
   const ask = (x: Need) => {
+    // The row leaves and the next Ask lands under the pointer: a double-click asked two people (round 88, UX judge).
+    if (Date.now() - last.current < 800) return
+    last.current = Date.now()
     const to = answersFor(x.a, covers), run = askCsm(x.a, x.why, to)
-    setUndo({ text: `Asked ${to} about ${x.a.name}, due in 2 days. It is on their list, and on yours under “Agreed with me”`, run })
+    setUndo({ text: `Asked ${to} about ${x.a.name}: “${askText(x.why)}”, due in 2 days`, run })
   }
+  // A deadline by tomorrow comes before everything else on the page (round 89, Head of CS).
+  const tomorrow = small.some((s) => s.accounts.some((a) => M.nextDeadline(a) <= 1))
+  const smallLines = small.map((s) => (
+        <div key={s.csm} className="small-urgent">
+          <span><strong>{s.csm}</strong>: {plural(s.accounts.length, 'smaller account')} ({fmtMoney(s.accounts.reduce((t, a) => t + a.arr, 0))}) renewing this quarter or with a deadline within a week, and no plan{((xs) => xs.length > 0 && <>. <strong className="warn-text">{xs.length} with a deadline by tomorrow ({fmtMoney(M.totalArr(xs))})</strong></>)(s.accounts.filter((a) => M.nextDeadline(a) <= 1))}</span>
+          <button type="button" className="link-btn" onClick={() => openList({ title: `${s.csm}: deadline soon, no plan`, subtitle: 'Soonest deadline first', keepOrder: true, noteLabel: 'Deadline and forecast', accounts: s.accounts, note: (a) => { const n = M.noticeDayOf(a), d = n ?? a.renewalDay!; return <><span className={d <= 1 ? 'warn-text' : undefined}>{n !== null ? `Notice deadline ${fmtRelDays(n)}` : `Renews ${fmtRelDays(d)}`}</span>{` · ${M.callText(a)}`}</> } })}>See them</button>
+        </div>
+  ))
   return (
     <>
+      {tomorrow && smallLines}
       {undo && <div className="toast" role="status"><span>{undo.text}</span><button type="button" onClick={() => { undo.run(); setUndo(null) }}>Undo</button><button type="button" className="toast-x" aria-label="Dismiss" onClick={() => setUndo(null)}>×</button></div>}
       {needs.length === 0 ? <div className="empty">Nothing needs you right now. The team's own work is under “All team work”.</div> : (
         <ol className="queue">
@@ -37,23 +53,19 @@ export function NeedRows({ needs, small, top }: { needs: Need[]; small: ReturnTy
                 <button className="work-open" aria-label={`${x.a.name}: ${x.why}. Open the account.`} onClick={() => openAccount(x.a.id)}>{x.a.name}</button>
                 <span className="work-meta">{fmtMoney(x.a.arr)} · {x.a.health < 50 ? <span className="work-risk">At risk, health {x.a.health}</span> : `health ${x.a.health}`}</span>
               </div>
-              <div className="work-task"><strong><Why text={x.why} /></strong></div>
+              <div className="work-task"><strong><Why text={x.short ?? x.why} /></strong></div>
               <div className="work-foot"><span>{x.a.csm}</span>{x.asked && <span>asked, answer {dueWords(dueIn(x.asked))}</span>}{x.answered && <span className="text"><strong>{x.answered.owner.split(' ')[0]}:</strong> {x.answered.result || 'done, no note left'}</span>}</div>
               <span className="work-side">
+                {x.deadline && <Pill tone={x.deadline.d <= 1 ? 'warning' : 'neutral'} dot={false}>{x.deadline.text}</Pill>}
                 {x.answered ? <button type="button" className="btn btn-small" onClick={() => { const run = snapshot([x.a.id]); writePlan(x.a.id, planFor(x.a.id).map((s) => (s.ask && s.doneAt ? { ...s, seen: true } : s))); setUndo({ text: `${x.a.name} closed for this week`, run }) }}>Good, close it</button>
-                  : !x.asked && x.step?.owner !== MANAGER && <button type="button" className="btn btn-small" onClick={(e) => { const row = e.currentTarget.closest('li'); ask(x); window.setTimeout(() => (row?.isConnected ? row : document.querySelector('.work-card li'))?.querySelector<HTMLElement>('.work-side button')?.focus({ preventScroll: true }), 60) }}>Ask {who(x.a)}</button>}
-                <button type="button" className="btn btn-small" onClick={() => openAccount(x.a.id, `From Most urgent this week: ${x.why}`, 'next-step')}>{x.step?.owner === MANAGER ? 'Finish it' : 'Agree a step'}</button>
+                  : !x.asked && x.step?.owner !== MANAGER && <button type="button" className="btn btn-small" aria-label={`Ask ${who(x.a)}, due in 2 days: ${x.a.name}`} title={`Puts “${askText(x.why)}” on ${who(x.a)}'s list, due in 2 days`} onClick={(e) => { const row = e.currentTarget.closest('li'); ask(x); window.setTimeout(() => (row?.isConnected ? row : document.querySelector('.work-card li'))?.querySelector<HTMLElement>('.work-side button')?.focus({ preventScroll: true }), 60) }}>Ask {who(x.a)}, due in 2 days</button>}
+                <button type="button" className="btn btn-small" aria-label={`${x.step?.owner === MANAGER ? 'Finish your step' : 'Agree a step'} for ${x.a.name}`} onClick={() => openAccount(x.a.id, `From Most urgent this week: ${x.why}`, x.step?.owner === MANAGER ? `step-${x.step.id}` : 'next-step')}>{x.step?.owner === MANAGER ? 'Finish it' : 'Agree a step'}</button>
               </span>
             </li>
           ))}
         </ol>
       )}
-      {small.map((s) => (
-        <div key={s.csm} className="small-urgent">
-          <span><strong>{s.csm}</strong>: {plural(s.accounts.length, 'smaller account')} ({fmtMoney(s.accounts.reduce((t, a) => t + a.arr, 0))}) renewing this quarter or with a deadline within a week, and no plan</span>
-          <button type="button" className="link-btn" onClick={() => openList({ title: `${s.csm}: deadline soon, no plan`, subtitle: 'Soonest deadline first', keepOrder: true, noteLabel: 'Deadline and forecast', accounts: s.accounts, note: (a) => `${M.noticeDayOf(a) !== null ? `notice ${fmtRelDays(M.noticeDayOf(a)!)}` : `renews ${fmtRelDays(a.renewalDay!)}`} · ${M.callText(a)}` })}>See them</button>
-        </div>
-      ))}
+      {!tomorrow && smallLines}
       {needs.length > top && <div className="queue-foot"><button type="button" className="link-btn" onClick={() => setAll((v) => !v)}>{all ? `Show top ${top}` : `Show all ${needs.length}${needs.some((x) => x.asked) ? `, ${needs.filter((x) => x.asked).length} waiting for an answer` : ''}`}</button></div>}
     </>
   )

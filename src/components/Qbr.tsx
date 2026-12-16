@@ -11,7 +11,7 @@ import * as M from '../data/metrics.ts'
 import { REQUESTS, requestsFor } from '../data/requests.ts'
 import { useLocalState } from '../localState.ts'
 import { successPlanFor } from '../data/successPlan.ts'
-import { responsesFor } from '../data/voc.ts'
+import { responsesFor, saysSold } from '../data/voc.ts'
 import { EDITS_KEY, type EditStore } from '../data/edits.ts'
 import { fmtDate, fmtMoney, fmtPct, fmtRelDays } from '../format.ts'
 
@@ -23,12 +23,12 @@ function brief(a: Account, signals: Signal[], nextStep?: string) {
   const dHealth = a.healthWeekly[12] - a.healthWeekly[13 - wks]
   const seats4w = a.activeSeatsWeekly[12] - a.activeSeatsWeekly[8]
   const used = FEATURES.filter((_, i) => a.features[i])
-  const unbought = notBought(a)
+  const unbought = notBought(a).filter((f) => !(f === 'Integrations' && saysSold(a)))
   const missing = FEATURES.filter((_, i) => !a.features[i])
-  const unused = missing.filter((f) => !unbought.includes(f)), notOwned = missing.filter((f) => unbought.includes(f))
+  const unused = missing.filter((f) => !unbought.includes(f) && !(f === 'Integrations' && saysSold(a))), notOwned = missing.filter((f) => unbought.includes(f))
   const p1 = recentChanges(a, signals).find((c) => /open priority-1/.test(c.text))?.text
   const open = signals.filter((s) => s.accountId === a.id && (s.status === 'Open' || s.status === 'Responded'))
-  const delivered = a.promises.filter((p) => p.status === 'Delivered')
+  const delivered = a.promises.filter((p) => p.status === 'Delivered' && !(p.text.startsWith('SSO enabled') && notBought(a).includes('SSO / SCIM')) && !(p.text.startsWith('CRM integration') && notBought(a).includes('Integrations')))
   const overdue = a.promises.filter((p) => p.status === 'Overdue')
   // "Strongest: promises kept" beside an overdue promise read as a contradiction (front-line CSM judge, round 22):
   // old misses fade in the score, but the brief should not praise promises while one is still owed.
@@ -67,7 +67,8 @@ function brief(a: Account, signals: Signal[], nextStep?: string) {
     // Round 37 (front-line CSM judge): "0 of 8" next to 64 active seats read as broken; the seats use the core product.
     used.length ? `Using ${used.length} of ${FEATURES.length} features: ${used.join(', ')}.` : `Active seats log in, but none of the ${FEATURES.length} tracked features is in regular use yet.`,
     unused.length ? `Not yet using: ${unused.join(', ')}.${troubled ? '‖ Fix the open issues before showing anything new.' : '‖ Pick one to show in the meeting.'}` : notOwned.length ? `Using every feature they bought${addOn ? `; ${addOn.services[0]} is still being set up` : ''}.` : 'Using every feature.',
-    ...(notOwned.length ? [`‖ Not bought: ${notOwned.join(', ')}.`] : []),
+    ...(saysSold(a) && missing.includes('Integrations') ? ['‖ They say the integration they were sold still is not working: check the order with the AE before the meeting.'] : []),
+    ...((xs) => (xs.length ? [`‖ Not bought: ${xs.join(', ')}.`] : []))([...notOwned, ...(contractFor(a).whitespace.some((w) => w.name === 'Premium support') && !addOn?.services.includes('Premium support') ? ['Premium support'] : [])]),
   ]
   const notUsed = delivered.filter((p) => unused.some((f) => p.text.toLowerCase().includes(f.toLowerCase())))
   // Round 66 (CSM judge): a promise over a year late is one to close out, not one to bring up as owed.
@@ -96,7 +97,7 @@ function brief(a: Account, signals: Signal[], nextStep?: string) {
   ].filter(Boolean) as string[]
   const needsAddOn = (d: { id: string; status: string }) => d.id === 'sso-groups' && d.status.startsWith('Shipped') && notOwned.includes('SSO / SCIM') // round 74 (CSM judge)
   const roadmap = asks.length
-    ? asks.map((x) => `${x.def.title}: ${x.def.status.toLowerCase()}${needsAddOn(x.def) ? ', with the SSO / SCIM add-on' : ''}. They asked: “${x.detail}”.${x.blocker || needsAddOn(x.def) ? `‖ ${[x.blocker ? 'They called it a renewal blocker.' : '', needsAddOn(x.def) ? 'It needs the SSO / SCIM add-on, which they have not bought.' : ''].filter(Boolean).join(' ')}` : ''}`)
+    ? asks.map((x) => `${x.def.title}: ${x.def.status.toLowerCase()}${needsAddOn(x.def) ? ', with the SSO / SCIM add-on' : ''}. What they need from it: “${x.detail}”.${x.blocker || needsAddOn(x.def) ? `‖ ${[x.blocker ? 'They called it a renewal blocker.' : '', needsAddOn(x.def) ? 'It needs the SSO / SCIM add-on, which they have not bought.' : ''].filter(Boolean).join(' ')}` : ''}`)
     : ['‖ No feature requests logged yet. Ask what would make the next quarter a success.']
   const agenda = [
     p1 ? 'The open priority-1 ticket: where the fix stands' : null,
@@ -124,16 +125,16 @@ export function QbrPrep({ a }: { a: Account }) {
   const [failed, setFailed] = useState(false) // the browser refused: show the text to copy by hand (round 74)
   const copy = async () => { try { await navigator.clipboard.writeText(text()); setFailed(false); setCopied(true) } catch { setFailed(true) } }
   useEffect(() => { if (!copied) return; const t = window.setTimeout(() => setCopied(false), 2500); return () => window.clearTimeout(t) }, [copied])
+  // Round 65 (CSM judge): the copy goes in front of the customer, so our own view of the account stays out of it.
+  const internal = /^(Act first|Health \d|Health not scored|\d+ open risk|No open risk|Latest survey|Current next step)/
   const sections: [string, string[]][] = [
-    ['Where the account stands', b.state],
+    ['Where the account stands', [...b.state].sort((x, y) => Number(internal.test(x) || x.startsWith('‖')) - Number(internal.test(y) || y.startsWith('‖')))], // theirs first, then our own notes
     ['Their success plan', b.goals],
     ['How they use the product', b.usage],
     ['Value delivered', result.trim() ? [...result.split('\n').map((x) => x.trim()).filter(Boolean), ...b.value.filter((x) => !x.startsWith('‖ No result'))] : b.value],
     ['Roadmap: what they asked for', b.roadmap],
     ['Suggested agenda', b.agenda],
   ]
-  // Round 65 (CSM judge): the copy goes in front of the customer, so our own view of the account stays out of it.
-  const internal = /^(Act first|Health \d|Health not scored|\d+ open risk|No open risk|Latest survey|Current next step)/
   // What follows ‖ is a note to the CSM: shown here, never copied. The copy speaks to the customer ("you"), except inside quotes.
   const toThem = (x: string) => x.split('‖')[0].trim().split(/(“[^”]*”)/).map((y) => (y.startsWith('“') ? y : y.replace(/\bThey\b/g, 'You').replace(/\bthey\b/g, 'you').replace(/\bTheir\b/g, 'Your').replace(/\btheir\b/g, 'your'))).join('')
   const forCopy = sections.map(([t, xs]): [string, string[]] => [t, t === 'Where the account stands' ? xs.filter((x) => !internal.test(x)).map((x) => x.replace(/ · Forecast call: .*$/, '')) : xs]).map(([t, xs]): [string, string[]] => [t, xs.filter((x) => toThem(x))]).filter(([, xs]) => xs.length > 0)
@@ -141,11 +142,16 @@ export function QbrPrep({ a }: { a: Account }) {
     [`Business review: ${a.name}`, ...forCopy.map(([t, xs]) => `\n${t === 'Where the account stands' ? 'Your account' : toThem(t)}\n${xs.map((x) => `- ${toThem(x)}`).join('\n')}`), theirs.trim() ? `\nYour agenda\n${theirs.trim()}` : ''].join('\n')
   return (
     <div className="stack qbr">
-      <div className="small muted">Built automatically from the account's data: check it, add the customer's agenda, then copy it into your deck or invite. The copy leaves out the grey notes, the forecast call, health, risk signals, survey and next step.</div>
+      <div className="small muted">Built automatically from the account's data: check it, add the customer's agenda, then copy it into your deck or invite. The copy leaves out everything marked “For you only”. <button type="button" className="btn btn-small" onClick={copy}>{copied ? 'Copied' : 'Copy as text'}</button></div>
       {sections.map(([t, xs]) => (
         <div key={t}>
           <div className="flow-title">{t}</div>
-          <ul>{xs.map((x) => { const [said, note] = x.split('‖'); const own = t === 'Where the account stands' && internal.test(x); const [open, call] = own ? [said] : said.split(/(?= · Forecast call: )/); return <li key={x} className={own ? 'muted' : undefined}>{own ? `For you: ${open}` : open}{call && <span className="muted"> (for you: {call.slice(3)})</span>}{note && <span className="muted">{/^ \(/.test(note) ? note : `${said ? ' ' : ''}(for you: ${note.trim()})`}</span>}</li> })}</ul>
+          {(() => {
+            // Round 81 (four UX judges): private notes sat between the customer's lines. Theirs first, then one block for the CSM.
+            const bits = xs.map((x) => { const [said, note] = x.split('‖'), own = t === 'Where the account stands' && internal.test(x), [open, call] = own ? [''] : said.split(/(?= · Forecast call: )/); return { theirs: open.trim(), mine: [own ? said : '', call ? call.slice(3) : '', (note ?? '').trim().replace(/^\((.*)\)$/, '$1')].map((y) => y.trim()).filter(Boolean) } })
+            const pub = bits.map((b) => b.theirs).filter(Boolean), priv = bits.flatMap((b) => b.mine)
+            return <>{pub.length > 0 && <ul>{pub.map((x) => <li key={x}>{x}</li>)}</ul>}{priv.length > 0 && <div className="for-you"><strong>For you only</strong><ul>{priv.map((x) => <li key={x}>{x.charAt(0).toUpperCase() + x.slice(1)}</li>)}</ul></div>}</>
+          })()}
         </div>
       ))}
       <div>

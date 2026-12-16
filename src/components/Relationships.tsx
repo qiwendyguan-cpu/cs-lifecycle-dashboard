@@ -56,7 +56,7 @@ export function Relationships({ a }: { a: Account }) {
                 </td>
                 <td className="small">{c.role}{c.also?.length ? ` · ${c.also.join(' · ')}` : ''}{c.former && <div className="muted">Former {c.former}</div>}</td>
                 <td><Pill tone={SENT_TONE[c.sentiment]} dot={false}>{c.sentiment}</Pill></td>
-                <td className="small">{c.lastTouchDays === null ? <span className="muted">{a.closeDay > -180 ? 'None yet' : 'None in 180 days'}</span> : c.lastTouchDays === 0 ? 'Today' : `${c.lastTouchDays} days ago`}</td>
+                <td className="small">{c.lastTouchDays === null ? <span className="muted">{a.closeDay > -180 ? 'None yet' : 'None in 180 days'}</span> : c.lastTouchDays === 0 ? 'Today' : fmtRelDays(-c.lastTouchDays)}</td>
               </tr>
             ))}
           </tbody>

@@ -15,10 +15,10 @@ interface ThemeDef { id: string; type: FeedbackType; title: string; nps?: string
 const THEMES: ThemeDef[] = [
   { id: 'bugs', type: 'Product issues', title: 'Bugs and errors', nps: ['Too many bugs since the last release.'], tickets: ['SSO login errors', 'Login errors', 'Webhook not firing'] },
   { id: 'perf', type: 'Product issues', title: 'Slow or timing out', tickets: ['Export times out', 'Dashboard loads slowly', 'Data sync delay'] },
-  { id: 'integrations', type: 'Product issues', title: 'Integrations not doing what was sold', tickets: ['API rate limit questions'], nps: ['The integration we were sold still is not working.', 'Fine overall, a few gaps in integrations.'] },
+  { id: 'integrations', type: 'Product issues', title: 'Integration gaps and limits', tickets: ['API rate limit questions'], nps: ['The integration we were sold still is not working.', 'Fine overall, a few gaps in integrations.'] },
   { id: 'reporting', type: 'Product issues', title: 'Reporting falls short', nps: ['Good product, reporting could be stronger.'] },
   { id: 'support-slow', type: 'Support experience', title: 'Tickets take too long', nps: ['Support tickets take too long to resolve.'] },
-  { id: 'adoption', type: 'Adoption & onboarding', title: 'Hard to get teams using it', nps: ['Hard to get my team to use it.', 'Works well, onboarding new users takes time.'] },
+  { id: 'adoption', type: 'Adoption & onboarding', title: 'Getting new teams to use it', nps: ['Hard to get my team to use it.', 'Works well, onboarding new users takes time.'] },
   { id: 'value', type: 'Pricing & value', title: 'Value not yet seen', nps: ['Not seeing the value we were promised.'] },
   { id: 'price', type: 'Pricing & value', title: 'Price hard to justify', nps: ['Useful, but pricing is hard to justify for every team.'] },
   { id: 'time', type: 'Praise', title: 'Saves time, works reliably', nps: ['Saves my team hours every week.', 'Support is quick and the product just works.'] },

@@ -1,20 +1,20 @@
 // Billing and collections: overdue invoices by age. Finance owns the outreach; the CS manager
 // needs to see it, especially where an overdue invoice meets a renewal or a risky account.
 import { SIGNALS } from '../data/generate.ts'
-import { BUCKETS, LEVELS, levelOf, overdueInvoices, type Invoice } from '../data/invoices.ts'
+import { useLocalVersion } from '../localState.ts'
+import { financeLate, BUCKETS, LEVELS, levelOf, overdueInvoices, type Invoice } from '../data/invoices.ts'
 import * as M from '../data/metrics.ts'
 import { useAppState } from '../state.tsx'
 import { fmtRelDays, fmtRenewal, fmtMoney, plural, fmtPct } from '../format.ts'
 import { BarList, Card, Pill, Segmented, Tile } from '../components/ui.tsx'
 import { useState } from 'react'
 
-const soon = (x: Invoice) => x.account.renewalDay !== null && x.account.renewalDay <= M.RENEWAL_WINDOW
 type SortKey = 'csm' | 'amount' | 'age' | 'renewal'
 // Round 32 (usability and Head of CS judges): the default puts the invoices that need the CSM (level 3+) first.
 const SORT_LABEL: Record<SortKey, string> = { csm: 'Needs the CSM first', amount: 'Largest first', age: 'Oldest first', renewal: 'Renewing soonest' }
 const SORTS: Record<SortKey, (a: Invoice, b: Invoice) => number> = {
   // Round 32b (usability judge): among those, invoices on accounts renewing within 120 days lead.
-  csm: (a, b) => Number(levelOf(b).n >= 3) - Number(levelOf(a).n >= 3) || Number(soon(b)) - Number(soon(a)) || b.amount - a.amount,
+  csm: (a, b) => Number(levelOf(b).n >= 3) - Number(levelOf(a).n >= 3) || Number(b.csmNeeded) - Number(a.csmNeeded) || b.amount - a.amount,
   amount: (a, b) => b.amount - a.amount,
   age: (a, b) => b.daysPastDue - a.daysPastDue || b.amount - a.amount,
   renewal: (a, b) => (a.account.renewalDay ?? 1e9) - (b.account.renewalDay ?? 1e9) || b.amount - a.amount,
@@ -24,6 +24,8 @@ const SORTS: Record<SortKey, (a: Invoice, b: Invoice) => number> = {
 function nextStep(x: Invoice, mine: boolean): { who: string; what: string } {
   const csm = mine ? 'You' : 'CSM'
   const n = levelOf(x).n
+  const late = financeLate(x.account)
+  if (x.chased) return { who: 'Finance', what: `${late ? `Agree a payment date, ${late} days late` : 'Agree a payment date'}. ${mine ? 'You' : x.account.csm.split(' ')[0]} ${n === 4 ? 'already escalated' : 'already asked the champion'}` }
   const renew = x.account.renewalDay !== null && x.account.renewalDay <= M.RENEWAL_WINDOW
   if (n === 4) return { who: `${csm} + AE`, what: renew ? 'Escalate before the renewal; hold expansion' : `Escalate to the ${x.account.sponsor ? 'sponsor' : 'champion'}; hold expansion` }
   // Round 32 (front-line judge): no exec sponsor on record means the champion gets the call.
@@ -44,16 +46,17 @@ export function BillingView() {
   const [showAll, setShowAll] = useState(false)
   const [level, setLevel] = useState<number | null>(null)
   const total = inv.reduce((s, x) => s + x.amount, 0)
-  const csm = inv.filter((x) => x.csmNeeded)
+  useLocalVersion()
+  const csm = inv.filter((x) => x.csmNeeded), chased = inv.filter((x) => x.chased)
   // Round 32 (front-line judge): in My book a notice deadline inside 120 days counts as renewing soon, as elsewhere there.
-  const atRenewal = inv.filter((x) => (filters.persona === 'csm' ? M.renewalToWork(x.account) : x.account.renewalDay !== null && x.account.renewalDay <= M.RENEWAL_WINDOW))
+  const atRenewal = inv.filter((x) => M.renewalToWork(x.account))
   // Kept apart from atRenewal so the two tiles never count the same invoice twice.
   const risky = inv.filter((x) => M.isAtRisk(x.account) && !atRenewal.includes(x))
   const riskyRenewing = atRenewal.filter((x) => M.isAtRisk(x.account)).length
   // Round 64 (UX judge): the same landing as from Today's work.
   const lateSignal = (x: Invoice) => SIGNALS.find((s) => s.accountId === x.account.id && s.type === 'Late payment' && (s.status === 'Open' || s.status === 'Responded'))?.id
   const invCtx = (x: Invoice) => `Overdue invoice ${x.number} · ${fmtMoney(x.amount)} · ${x.daysPastDue} days late · ${x.stage} (Finance: ${x.owner})`
-  const list = (title: string, xs: Invoice[]) => openList({ total: `${fmtMoney(xs.reduce((t, x) => t + x.amount, 0))} in invoices`, noteLabel: 'Invoice', title, subtitle: 'Highest collection level first, then largest', keepOrder: true, accounts: xs.map((x) => x.account), note: (a) => { const x = xs.find((i) => i.account === a)!; return `${x.number} · ${fmtMoney(x.amount)} · ${x.daysPastDue} days late · ${x.stage}${xs === atRenewal && a.renewalDay! > M.RENEWAL_WINDOW ? ` · here for its notice deadline ${fmtRelDays(M.noticeDayOf(a)!)}` : ''}` } })
+  const list = (title: string, xs: Invoice[]) => openList({ total: `${fmtMoney(xs.reduce((t, x) => t + x.amount, 0))} in invoices`, noteLabel: 'Invoice', title, subtitle: mine ? 'Needs you first, then largest' : 'Needs the CSM first, then largest', keepOrder: true, accounts: [...xs].sort(SORTS.csm).map((x) => x.account), note: (a) => { const x = xs.find((i) => i.account === a)!; return `${x.number} · ${fmtMoney(x.amount)} · ${x.daysPastDue} days late · ${x.stage}${xs === atRenewal && a.renewalDay! > M.RENEWAL_WINDOW ? ` · here for its notice deadline ${fmtRelDays(M.noticeDayOf(a)!)}` : ''}` } })
   const shown = level === null ? inv : inv.filter((x) => levelOf(x).n === level)
   const [sort, setSort] = useState<SortKey>('csm')
   const sorted = [...shown].sort(SORTS[sort])
@@ -64,14 +67,14 @@ export function BillingView() {
         {/* Round 34 (Head of CS judge: this tile and Needs the CSM both showed the over-30-day total): the total, with how
             much of it is routine (under 15 days), so it doesn't read as alarming; the CSM share is the next tile. */}
         <Tile label="Overdue" value={fmtMoney(total)} foot={`${fmtPct(M.ratio(total, M.totalArr(M.activeAccounts(accounts))))} of ARR · ${plural(inv.length, 'invoice')} · ${fmtMoney(inv.filter((x) => x.daysPastDue < 15).reduce((t, x) => t + x.amount, 0))} under 15 days, routine`} onClick={() => list('Overdue invoices', inv)} />
-        <Tile label={mine ? 'Needs you' : 'Needs the CSM'} value={fmtMoney(csm.reduce((s, x) => s + x.amount, 0))} foot={`${plural(csm.length, 'invoice')} over 30 days${csm.length ? `, part of the ${fmtMoney(total)} · Finance has asked for help` : ''}`} danger={csm.length > 0} onClick={() => list(mine ? 'Over 30 days: needs you' : 'Over 30 days: CSM help needed', csm)} />
-        <Tile label="Overdue, renews in 120 days" value={fmtMoney(atRenewal.reduce((s, x) => s + x.amount, 0))} foot={`${plural(atRenewal.length, 'invoice')} · ${filters.persona === 'csm' ? 'includes notice deadlines · ' : ''}${riskyRenewing} at risk`} onClick={() => list('Overdue and renewing in 120 days', atRenewal)} />
+        <Tile label={mine ? 'Needs you' : 'Needs the CSM'} value={fmtMoney(csm.reduce((s, x) => s + x.amount, 0))} foot={`${plural(csm.length, 'invoice')}${chased.length ? ` · ${fmtMoney(chased.reduce((t, x) => t + x.amount, 0))} more over 30 days is back with Finance` : ' over 30 days late'}`} danger={csm.length > 0} onClick={() => list(mine ? 'Over 30 days: needs you' : 'Over 30 days: CSM help needed', csm)} />
+        <Tile label="Overdue, renews in 120 days" value={fmtMoney(atRenewal.reduce((s, x) => s + x.amount, 0))} foot={`${plural(atRenewal.length, 'invoice')} · includes notice deadlines · ${riskyRenewing} at risk`} onClick={() => list('Overdue and renewing in 120 days', atRenewal)} />
         <Tile label="Overdue, at risk, renews later" value={fmtMoney(risky.reduce((s, x) => s + x.amount, 0))} foot={`${plural(risky.length, 'invoice')} · renews after 120 days`} hint="Late payment on an at-risk account often means they are leaving" onClick={() => list('Overdue, at risk, renewal more than 120 days out', risky)} />
       </div>
       {/* Round 31 (user: "bad UI/UX"; ui-ux-pro-max table and colour rules, Vitally's actionable watchlist): an aging
           bar sized by dollars replaces the chips and dividers; each section names its owner and the playbook once. Rows
           say what is specific to that invoice: days late, why it matters, the next step. */}
-      <Card title="Overdue invoices" sub={`${plural(shown.length, 'invoice')}${level ? ` at level ${level}` : ''} (${fmtMoney(shown.reduce((t, x) => t + x.amount, 0))}), sorted: ${sortLabel(sort).charAt(0).toLowerCase()}${sortLabel(sort).slice(1).replace('csm', 'CSM')}${sort === 'csm' ? ', then renewals in 120 days, then largest' : ''}. Click a section of the bar to show one level; click a row to open the account.`}>
+      <Card title="Overdue invoices" sub={`${plural(shown.length, 'invoice')}${level ? ` at level ${level}` : ''} (${fmtMoney(shown.reduce((t, x) => t + x.amount, 0))}), sorted: ${sortLabel(sort).charAt(0).toLowerCase()}${sortLabel(sort).slice(1).replace('csm', 'CSM')}${sort === 'csm' ? ', then largest' : ''}. Click a section of the bar to show one level; click a row to open the account.`}>
         <div className="aging">
           <div className="aging-bar" role="group" aria-label="Overdue amount by collection level; choose one to filter">
             {LEVELS.map((l) => {
@@ -84,7 +87,7 @@ export function BillingView() {
                   aria-label={`Level ${l.n}, ${l.bucket}: ${fmtMoney(amt)}, ${plural(xs.length, 'invoice')}`}
                   onClick={() => setLevel(level === l.n ? null : l.n)}>
                   {/* Round 40 (usability judge): the amount sits in the bar, so colour is not the only cue. */}
-                  {amt >= total * 0.12 && <span className="aging-seg-label num" aria-hidden="true">L{l.n} · {fmtMoney(amt)}</span>}
+                  {amt >= total * 0.04 && <span className="aging-seg-label num" aria-hidden="true">L{l.n}{amt >= total * 0.12 ? ` · ${fmtMoney(amt)}` : ''}</span>}
                 </button>
               )
             })}
@@ -104,9 +107,9 @@ export function BillingView() {
           {level !== null && <button type="button" className="link-btn" onClick={() => setLevel(null)}>Show all levels</button>}
         </div>
 
-        <div className="aging-sort">
+        {shown.length > 0 && <div className="aging-sort">
           <Segmented<SortKey> label="Sort by" value={sort} onChange={setSort} options={(Object.keys(SORT_LABEL) as SortKey[]).map((k) => ({ value: k, label: sortLabel(k) }))} />
-        </div>
+        </div>}
 
         {shown.length === 0 ? <div className="empty">No overdue invoices for this filter.</div> : (
           <div className="table-wrap">

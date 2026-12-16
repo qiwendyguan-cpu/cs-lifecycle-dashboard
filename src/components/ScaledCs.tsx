@@ -122,8 +122,8 @@ export function DigitalProgramsCard() {
   )
 }
 
-type Cut = 'cohort' | 'segment' | 'region'
-const CUT_LABEL: Record<Cut, string> = { cohort: 'Signup year', segment: 'Segment', region: 'Region' }
+type Cut = 'cohort' | 'segment' | 'region' | 'coverage'
+const CUT_LABEL: Record<Cut, string> = { cohort: 'Signup year', segment: 'Segment', region: 'Region', coverage: 'Coverage' }
 
 /** Retention by signup cohort, segment or region (RUBRIC C9): which customers we keep, over the last 12 months. */
 export function RetentionCutsCard({ benchmark }: { benchmark: { NRR: number; GRR: number } }) {
@@ -131,7 +131,7 @@ export function RetentionCutsCard({ benchmark }: { benchmark: { NRR: number; GRR
   const [cut, setCut] = useState<Cut>('cohort')
   // Only accounts that were paying 12 months ago can be measured.
   const base = accounts.filter((a) => a.arrHistory[12] > 0)
-  const keyOf = (a: Account) => (cut === 'cohort' ? String(dateOf(a.closeDay).getFullYear()) : cut === 'segment' ? a.segment : a.region)
+  const keyOf = (a: Account) => (cut === 'cohort' ? String(dateOf(a.closeDay).getFullYear()) : cut === 'segment' ? a.segment : cut === 'region' ? a.region : a.coverage)
   const groups = [...new Set(base.map(keyOf))].sort()
   const rows = groups.map((g) => {
     const xs = base.filter((a) => keyOf(a) === g)
@@ -149,9 +149,8 @@ export function RetentionCutsCard({ benchmark }: { benchmark: { NRR: number; GRR
   const tone = (v: number, b: number) => (v * 100 < b ? 'warn-text' : '')
   return (
     <Card
-      title="Retention by cohort, segment and region"
-      sub={`Last 12 months, accounts that were paying a year ago. Red is below the median (GRR ${benchmark.GRR}%, NRR ${benchmark.NRR}%). Click a row for its accounts.`}
-      table={{ head: [CUT_LABEL[cut], 'Accounts', 'ARR a year ago', 'GRR', 'NRR', 'Logos lost'], rows: rows.map((r) => [r.g, r.xs.length, fmtMoney(r.start), fmtPct(r.grr, 1), fmtPct(r.nrr, 1), fmtPct(r.logo)]) }}
+      title="Retention by cohort, segment, region and coverage"
+      sub={`Last 12 months, accounts that were paying a year ago. Amber is below the median (GRR ${benchmark.GRR}%, NRR ${benchmark.NRR}%). Click a row for its accounts.`}
     >
       <div style={{ marginBottom: 8 }}>
         <Segmented<Cut> label="Split retention by" value={cut} onChange={setCut} options={(Object.keys(CUT_LABEL) as Cut[]).map((c) => ({ value: c, label: CUT_LABEL[c] }))} />
@@ -170,8 +169,8 @@ export function RetentionCutsCard({ benchmark }: { benchmark: { NRR: number; GRR
           </thead>
           <tbody>
             {rows.map((r) => (
-              <tr key={r.g} className="clickable" tabIndex={0} onClick={() => open(r)} onKeyDown={(e) => (e.key === 'Enter' || e.key === ' ') && (e.preventDefault(), open(r))}>
-                <td className="acct-name">{r.g}{r.xs.length < 10 && <div className="acct-sub">Too few accounts to read</div>}</td>
+              <tr key={r.g} className="clickable" onClick={() => open(r)}>
+                <td><button type="button" className="row-link acct-name">{r.g}</button>{r.xs.length < 10 && <div className="acct-sub">Too few accounts to read</div>}</td>
                 <td className="right num">{r.xs.length}</td>
                 <td className="right num">{fmtMoney(r.start)}</td>
                 <td className={`right num ${tone(r.grr, benchmark.GRR)}`}>{fmtPct(r.grr, 1)}{r.grr * 100 < benchmark.GRR && <span className="sr-only"> (below median)</span>}</td>

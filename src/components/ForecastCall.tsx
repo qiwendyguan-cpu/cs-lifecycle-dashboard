@@ -43,17 +43,18 @@ export function ForecastCallCard() {
   return (
     <Card
       title={filters.persona === 'csm' ? 'Your renewal forecast' : 'Renewal forecast by CSM'}
-      sub={`The CSM's call on each renewal in the next ${RENEWAL_WINDOW} days, set in the account panel. Commit: the customer confirmed, or the contract already renews. Likely: on track, no blocker; move it to Commit once the customer confirms. In doubt: a real blocker, even if a checkpoint is done. Expected to churn: they signalled they are leaving. Risk-adjusted weights the calls: ${FORECAST_WEIGHTS_TEXT}.`}
+      sub={`The CSM's call on each renewal in the next ${RENEWAL_WINDOW} days, set in the account panel. Commit: the customer confirmed, or the contract already renews. Likely: on track, no blocker; move it to Commit once the customer confirms. In doubt: a real blocker, even if a checkpoint is done. Expected to churn: they signalled they are leaving. Health score says: the same renewals weighted by the share of ARR each health band kept in the last 12 months; a wide gap means the CSM knows something the score doesn't, or the reverse. CSM forecast weights the calls: ${FORECAST_WEIGHTS_TEXT}.`}
     >
       <div className="table-wrap">
-        <table className="data">
+        <table className="data forecast-table">
           <thead>
             <tr>
               <th>CSM</th>
               <th className="right">Renewing</th>
-              <th className="right">Risk-adjusted</th>
+              <th className="right" title="Each renewal weighted by the CSM's call">CSM forecast</th>
+              <th className="right" title="Each renewal weighted by its health band: the share of renewal ARR that Healthy, Watch and At risk accounts kept in the last 12 months">Health score says</th>
               {FORECAST_ORDER.map((f) => <th key={f} className="right">{f}</th>)}
-              <th className="right" title="Renewals where the CSM's forecast and the health score, or a seat cut, point opposite ways. They are listed below.">Conflicts</th>
+              <th className="right" title="Renewals where the CSM's forecast and the facts point opposite ways: the health score, a seat cut, an open renewal blocker or a priority-1 ticket. They are listed below.">Conflicts</th>
             </tr>
           </thead>
           <tbody>
@@ -65,6 +66,7 @@ export function ForecastCallCard() {
                   <td><button type="button" className="row-link acct-name">{r.name}</button></td>
                   <td className="right num">{fmtMoney(r.renewing)}</td>
                   <td className="right num">{fmtMoney(r.riskAdjusted)}</td>
+                  <td className="right num">{fmtMoney(r.byScore)}</td>
                   {FORECAST_ORDER.map((f) => <td key={f} className="right num">{r.count[f]}</td>)}
                   <td className="right num">{r.conflicts}{r.conflicts > 0 && <span className="muted"> · {fmtMoney(r.conflictArr)}</span>}</td>
                 </tr>
@@ -87,7 +89,7 @@ export function ForecastCallCard() {
       {conflicts.length > 0 && (
         <>
           <h3 style={{ margin: '16px 0 2px' }}>Forecast conflicts with the facts ({conflicts.length})</h3>
-          <div className="small muted" style={{ margin: '0 0 6px' }}>The CSM expects it to renew but health is under 50 or the customer asked to cut seats, or doubts it but health is 70+. Largest first: ask the CSM why.</div>
+          <div className="small muted" style={{ margin: '0 0 6px' }}>The CSM expects it to renew but health is under 50, the customer asked to cut seats, a renewal blocker is open or an urgent ticket is open within a month of renewal; or doubts it but health is 70+. Largest first: ask the CSM why.</div>
           <div className="rows">
             {conflicts.slice(0, 6).map((a) => (
               <button key={a.id} type="button" className="row row-btn" onClick={() => openAccount(a.id)} aria-label={`Open ${a.name}: ${forecastConflict(a)!.detail}`}>
