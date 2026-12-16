@@ -20,6 +20,9 @@ const COMMENTS: Record<NpsBand, string[]> = {
   Detractor: ['Too many bugs since the last release.', 'Hard to get my team to use it.', 'Support tickets take too long to resolve.', 'Not seeing the value we were promised.', 'The integration we were sold still is not working.'],
 }
 
+/** Who gave the latest survey answer, the person a detractor follow-up calls. */
+export const respondent = (a: Account): string | undefined => responsesFor(a).at(-1)?.who
+
 export const bandOf = (score: number): NpsBand => (score >= 9 ? 'Promoter' : score >= 7 ? 'Passive' : 'Detractor')
 export const QUARTER_LABELS = ['3 quarters ago', '2 quarters ago', 'Last quarter', 'This quarter']
 

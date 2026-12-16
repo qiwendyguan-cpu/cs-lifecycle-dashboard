@@ -1,16 +1,17 @@
-// Edit a field in place. Each editable field names the Salesforce field it writes back to;
-// read-only fields name their source instead. Saved in this browser in the demo.
+// Edit a field in place. Each editable field names the Salesforce field it writes back to.
+// Saved in this browser in the demo.
 import { useState, useEffect, useRef } from 'react'
-import { SF_FIELD, EDITS_KEY, READ_ONLY_SOURCE, type EditKey, type EditStore } from '../data/edits.ts'
+import { SF_FIELD, EDITS_KEY, type EditKey, type EditStore } from '../data/edits.ts'
 import { useLocalState } from '../localState.ts'
 
 /** `binding` lets a field keep its own store (the CSM forecast call has one already). */
-export function EditableField({ id, field, label, value, options, placeholder, binding }: {
+export function EditableField({ id, field, label, value, options, placeholder, binding, ask }: {
+  ask?: boolean /* open for editing at once: the answer is still missing */
   id: string; field: EditKey; label: string; value: string; options?: string[]; placeholder?: string
   binding?: { edited: boolean; save: (v: string) => void; revert: () => void }
 }) {
   const [store, setStore] = useLocalState<EditStore>(EDITS_KEY, {})
-  const [editing, setEditing] = useState(false)
+  const [editing, setEditing] = useState(!!ask)
   // Round 48 (judges): after Save, Cancel or Escape, focus returns to the field, not the page.
   const editBtn = useRef<HTMLButtonElement>(null)
   const wasEditing = useRef(false)
@@ -42,7 +43,8 @@ export function EditableField({ id, field, label, value, options, placeholder, b
         {editing ? (
           <form className="edit-form" onSubmit={(e) => { e.preventDefault(); save(draft.trim(), Date.now()) }} onKeyDown={(e) => { if (e.key === 'Escape') { e.stopPropagation(); setEditing(false) } }}>
             {options ? (
-              <select id={inputId} className="select" value={draft} onChange={(e) => setDraft(e.target.value)} autoFocus>
+              <select id={inputId} className="select" required value={draft} onChange={(e) => setDraft(e.target.value)} autoFocus>
+                {!value && <option value="" disabled>{placeholder ?? 'Choose'}</option>}
                 {options.map((o) => <option key={o}>{o}</option>)}
               </select>
             ) : (
@@ -58,23 +60,11 @@ export function EditableField({ id, field, label, value, options, placeholder, b
           </button>
         )}
         {edited && (
-          <div className="edit-meta small muted" title={`Writes back to Salesforce ${SF_FIELD[field]}`}>
+          <div className="edit-meta small muted" role="status" title={`Writes back to Salesforce ${SF_FIELD[field]}`}>
             {/* 48i (CS Ops): short, since the section intro already says it syncs; the field name stays in the tooltip. */}
             Saved · <button className="link-btn" onClick={revert} aria-label={`Undo ${label} change`}>Undo</button>
           </div>
         )}
-      </dd>
-    </div>
-  )
-}
-
-export function ReadOnlyField({ label, source, children }: { label: string; source: keyof typeof READ_ONLY_SOURCE; children: React.ReactNode }) {
-  return (
-    <div>
-      <dt>{label}</dt>
-      <dd>
-        {children}
-        <div className="edit-meta small muted" title="Read-only here: change it in the source system">From {READ_ONLY_SOURCE[source]}</div>
       </dd>
     </div>
   )

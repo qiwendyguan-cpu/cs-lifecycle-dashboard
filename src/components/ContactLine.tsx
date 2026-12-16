@@ -1,14 +1,14 @@
 // Round 30 (user: My book should carry more detail; front-line CSM judge asked for contact, last touch and next
 // step on the work rows). One place reads the champion, the last logged touch and the CSM's own next step.
-import { CSMS, type Account } from '../data/generate.ts'
+import { type Account } from '../data/generate.ts'
 import { touchLimitFor } from '../data/workQueue.ts'
 import { lastTouchFor } from '../data/onboarding.ts'
 import { useLocalState } from '../localState.ts'
 import { EDITS_KEY, type EditStore } from '../data/edits.ts'
 import { TOUCHES_KEY, type Touches } from './AccountActivity.tsx'
 
-/** Days without contact before an account counts as quiet: its CSM's coverage tier sets it. */
-export const contactTarget = (a: Account) => touchLimitFor(CSMS.find((c) => c.name === a.csm)!.coverage)
+/** Days without contact before an account counts as quiet: its coverage tier sets it. */
+export const contactTarget = (a: Account) => touchLimitFor(a.coverage)
 
 export function useContactInfo() {
   const [edits] = useLocalState<EditStore>(EDITS_KEY, {})

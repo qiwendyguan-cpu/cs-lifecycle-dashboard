@@ -59,7 +59,7 @@ function SeatAdoption({ definition }: { definition: ReactNode }) {
   const bucketList = (label: string) => {
     const [, lo, hi] = BUCKETS.find((b) => b[0] === label)!
     openList({
-      title: `License utilization ${label}`,
+      noteLabel: 'Seats and features in use', title: `License utilization ${label}`,
       subtitle: 'Live accounts, share of purchased seats active in the last 30 days',
       accounts: live.filter((a) => M.utilization(a) >= lo && M.utilization(a) < hi),
       note: adoptionNote,
@@ -83,19 +83,19 @@ function SeatAdoption({ definition }: { definition: ReactNode }) {
           label="ARR under 40% utilization"
           value={fmtMoney(M.totalArr(under40))}
           foot={`${plural(under40.length, 'account')}, ${fmtPct(M.ratio(M.totalArr(under40), M.totalArr(live)))} of live ARR`}
-          onClick={() => openList({ title: 'Under 40% license utilization', subtitle: 'Paying for seats they do not use: the strongest early churn signal', accounts: under40, note: adoptionNote })}
+          onClick={() => openList({ noteLabel: 'Seats and features in use', title: 'Under 40% license utilization', subtitle: 'Paying for seats they do not use: the strongest early churn signal', accounts: under40, note: adoptionNote })}
         />
         <Tile
           label="Seats falling fast"
           value={falling.length}
           foot={`${fmtMoney(M.totalArr(falling))} ARR · active seats down 10+ pts in 4 weeks`}
-          onClick={() => openList({ title: 'Active seats falling', subtitle: 'Down 10 or more points of purchased seats in 4 weeks', accounts: falling, note: adoptionNote })}
+          onClick={() => openList({ noteLabel: 'Seats and features in use', title: 'Active seats falling', subtitle: 'Down 10 or more points of purchased seats in 4 weeks', accounts: falling, note: adoptionNote })}
         />
         <Tile
           label="Near or over license cap"
           value={nearCap.length}
           foot={`${fmtMoney(M.totalArr(nearCap))} ARR · 90%+ of seats active`}
-          onClick={() => openList({ title: 'Near or over license cap', subtitle: '90% or more of purchased seats active', accounts: nearCap, note: adoptionNote })}
+          onClick={() => openList({ noteLabel: 'Seats and features in use', title: 'Near or over license cap', subtitle: '90% or more of purchased seats active', accounts: nearCap, note: adoptionNote })}
         />
       </div>
 

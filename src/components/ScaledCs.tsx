@@ -141,7 +141,7 @@ export function RetentionCutsCard({ benchmark }: { benchmark: { NRR: number; GRR
   })
   const open = (r: (typeof rows)[number]) =>
     openList({
-      title: `${CUT_LABEL[cut]}: ${r.g}`,
+      noteLabel: 'ARR then and now', title: `${CUT_LABEL[cut]}: ${r.g}`,
       subtitle: 'Accounts paying 12 months ago, with ARR then and now',
       accounts: r.xs,
       note: (a) => `${fmtMoney(a.arrHistory[12])} → ${a.arrHistory[24] ? fmtMoney(a.arrHistory[24]) : 'churned'}`,

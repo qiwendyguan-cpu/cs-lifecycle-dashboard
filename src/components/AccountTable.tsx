@@ -24,13 +24,19 @@ export function StatusPill({ a }: { a: Account }) {
   return <HealthPill score={a.health} />
 }
 
+/** A pop-in list's sort and Show all, kept while an account opened from it is on top (round 71, two judges). */
+const listMemory = new WeakMap<object, { sort: { key: DefaultSort; dir: 1 | -1 }; showAll: boolean }>()
+
 export function AccountTable({
-  accounts, note, noteLabel = 'Why it is here', limit = 25, defaultSort = 'arr', compact = false, showRenewal = true, healthNote, arrBar = false, extraCols = [], passContext = false, contactCols = false, autoNext, arrOf,
-}: { arrOf?: (a: Account) => number /* shown and sorted in place of today's ARR, as "ARR lost" */; contactCols?: boolean; autoNext?: (a: Account) => string | undefined; accounts: Account[]; note?: (a: Account) => ReactNode; noteLabel?: string; limit?: number; defaultSort?: DefaultSort; compact?: boolean; showRenewal?: boolean; healthNote?: (a: Account) => ReactNode /* a line under the health pill */; arrBar?: boolean /* a thin bar under each ARR, against the largest shown */; extraCols?: { label: string; cell: (a: Account) => ReactNode }[]; passContext?: false | string /* drill-down lists: the list's title, so the row's reason travels to the panel */ }) {
+  accounts, note, noteLabel = 'Why it is here', limit = 25, defaultSort = 'arr', compact = false, showRenewal = true, healthNote, arrBar = false, extraCols = [], passContext = false, contactCols = false, autoNext, arrOf, memoKey,
+}: { memoKey?: object; arrOf?: (a: Account) => number /* shown and sorted in place of today's ARR, as "ARR lost" */; contactCols?: boolean; autoNext?: (a: Account) => string | undefined; accounts: Account[]; note?: (a: Account) => ReactNode; noteLabel?: string; limit?: number; defaultSort?: DefaultSort; compact?: boolean; showRenewal?: boolean; healthNote?: (a: Account) => ReactNode /* a line under the health pill */; arrBar?: boolean /* a thin bar under each ARR, against the largest shown */; extraCols?: { label: string; cell: (a: Account) => ReactNode }[]; passContext?: false | string /* drill-down lists: the list's title, so the row's reason travels to the panel */ }) {
   const { openAccount, filters, setFilters } = useAppState()
-  const [sort, setSort] = useState<{ key: DefaultSort; dir: 1 | -1 }>({ key: defaultSort, dir: defaultSort === 'name' || defaultSort === 'renewal' ? 1 : -1 })
+  const kept = memoKey && listMemory.get(memoKey)
+  const [sort, setSortState] = useState<{ key: DefaultSort; dir: 1 | -1 }>(kept?.sort ?? { key: defaultSort, dir: defaultSort === 'name' || defaultSort === 'renewal' ? 1 : -1 })
   const info = useContactInfo()
-  const [showAll, setShowAll] = useState(false)
+  const [showAll, setShowAllState] = useState(kept?.showAll ?? false)
+  const setSort = (s: typeof sort) => { setSortState(s); if (memoKey) listMemory.set(memoKey, { sort: s, showAll }) }
+  const setShowAll = (v: boolean) => { setShowAllState(v); if (memoKey) listMemory.set(memoKey, { sort, showAll: v }) }
 
   const sorted = useMemo(() => {
     if (sort.key === 'given') return accounts
@@ -48,7 +54,7 @@ export function AccountTable({
 
   const header = (key: SortKey, label: string, right = false) => (
     <th className={right ? 'right' : ''} aria-sort={sort.key === key ? (sort.dir === 1 ? 'ascending' : 'descending') : 'none'}>
-      <button onClick={() => setSort((s) => ({ key, dir: s.key === key ? (s.dir === 1 ? -1 : 1) : key === 'name' || key === 'renewal' ? 1 : -1 }))}>
+      <button onClick={() => setSort({ key, dir: sort.key === key ? (sort.dir === 1 ? -1 : 1) : key === 'name' || key === 'renewal' ? 1 : -1 })}>
         {label}
         {sort.key === key ? (sort.dir === 1 ? ' ↑' : ' ↓') : ''}
       </button>
@@ -97,7 +103,9 @@ export function AccountTable({
               {contactCols && <th className="champ-col">Champion · last touch</th>}
               {contactCols && <th>Next step</th>}
               {extraCols.map((c) => <th key={c.label}>{c.label}</th>)}
-              {note && <th className="note-col">{noteLabel}</th>}
+              {note && (defaultSort === 'given'
+                ? <th className="note-col" aria-sort={sort.key === 'given' ? 'other' : 'none'}><button title="The order this list opened in" onClick={() => setSort({ key: 'given', dir: -1 })}>{noteLabel}{sort.key === 'given' ? ' •' : ''}</button></th>
+                : <th className="note-col">{noteLabel}</th>)}
             </tr>
           </thead>
           <tbody>
@@ -154,7 +162,7 @@ export function AccountTable({
       )}
       {sorted.length > limit + 1 && (
         <div style={{ marginTop: 8 }}>
-          <button className="link-btn" onClick={() => setShowAll((s) => !s)}>
+          <button className="link-btn" onClick={() => setShowAll(!showAll)}>
             {showAll ? 'Show fewer' : `Show all ${sorted.length}`}
           </button>
         </div>

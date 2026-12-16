@@ -93,6 +93,19 @@ export function answerStep(t: SignalType): number {
   return i < 0 ? 0 : i
 }
 
+/** When a step is due. The answering step carries the signal's own deadline, so the card and its step agree (round 72). */
+export function stepDue(s: Signal, i: number): number {
+  const k = answerStep(s.type), own = s.createdDay + PLAYBOOKS[s.type][i].hours / 24
+  return i === k ? s.dueDay : i < k ? Math.min(own, s.dueDay) : Math.max(own, s.dueDay)
+}
+
+/** The customer contact that answered a signal. The playbook said "called" while contact history said never (round 71). */
+export function answeredBy(s: Signal): { kind: 'Call' | 'Meeting' | 'Email'; day: number } | null {
+  const kind = stepKind(PLAYBOOKS[s.type][answerStep(s.type)].text)
+  if (kind === 'Note' || s.respondedDay === null || s.respondedDay >= 0 || PLAYBOOKS[s.type][answerStep(s.type)].owner !== 'CSM') return null
+  return { kind, day: Math.ceil(s.respondedDay) }
+}
+
 export function recordedSteps(s: Signal): boolean[] {
   const steps = PLAYBOOKS[s.type]
   if (s.status === 'Saved' || s.status === 'Lost' || s.status === 'Resolved') return steps.map(() => true)

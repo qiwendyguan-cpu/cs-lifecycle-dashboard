@@ -6,7 +6,7 @@ import { outstandingCheckpoint } from '../data/generate.ts'
 import * as M from '../data/metrics.ts'
 import * as D from '../data/drill.ts'
 import { ACCOUNT_BY_ID, useAppState } from '../state.tsx'
-import { useWorkItems } from '../components/WorkQueue.tsx'
+import { accountRows, useWorkItems } from '../components/WorkQueue.tsx'
 import { fmtMoney, fmtPct, fmtRelDays, plural } from '../format.ts'
 import { BarList, Card, Pill, Tile, type Tone } from '../components/ui.tsx'
 import { StackedBars } from '../components/charts.tsx'
@@ -115,10 +115,10 @@ export function RenewalsView() {
             foot={mine ? `${plural(toWork.length, 'account')}${toWork.length > upcoming.length ? `: ${upcoming.length} renewing (${fmtMoney(fc.renewing)}), ${laterToWork.length} later with a notice deadline (${fmtMoney(M.totalArr(laterToWork))})` : ''}` : plural(fc.accounts, 'account')}
             onClick={() =>
               openList(mine ? D.renewalsToWorkList(toWork) : {
-                title: 'Renewing in the next 120 days',
-                subtitle: 'Sorted by renewal date', keepOrder: true,
-                accounts: [...upcoming].sort((a, b) => a.renewalDay! - b.renewalDay!),
-                note: (a) => `call: ${forecastLabel(a)} · ${fmtRelDays(a.renewalDay!)}`,
+                noteLabel: 'Forecast', title: 'Renewing in the next 120 days',
+                subtitle: D.RISKIEST, keepOrder: true,
+                accounts: [...upcoming].sort(D.riskiestFirst),
+                note: (a) => `${forecastLabel(a) ?? 'No call yet'}${D.renewalFlags(a)}`,
               })
             }
           />
@@ -129,7 +129,7 @@ export function RenewalsView() {
           value={fmtMoney(M.totalArr(due30))}
           foot={`${plural(due30.length, 'account')} · ${due30.filter(riskyHere).length} with health under 50`}
           hint={`${due30.filter((a) => isRiskyCall(a.forecast)).length} are called In doubt or Expected to churn${noticeSoon ? `; ${plural(noticeSoon, 'later renewal')} also ${noticeSoon === 1 ? 'has its' : 'have their'} notice deadline in 30 days` : ''}.`}
-          onClick={() => openList({ title: 'Renewing in 30 days', subtitle: 'Soonest first', keepOrder: true, accounts: [...due30].sort((a, b) => a.renewalDay! - b.renewalDay!), note: (a) => `call: ${forecastLabel(a)} · ${fmtRelDays(a.renewalDay!)}` })}
+          onClick={() => openList({ noteLabel: 'Forecast', title: 'Renewing in 30 days', subtitle: D.RISKIEST, keepOrder: true, accounts: [...due30].sort(D.riskiestFirst), note: (a) => `${forecastLabel(a) ?? 'No call yet'}${D.renewalFlags(a)}` })}
         />
         {/* Round 30 (user: counts must match between pages): the same open renewal tasks as the Renewals filter in the
             work list, from the same rule, so the two numbers agree. */}
@@ -137,7 +137,7 @@ export function RenewalsView() {
           label="Renewal tasks open"
           value={renewalWork.length}
           foot={`${cpWork} checkpoints · ${renewalWork.filter((i) => i.id.startsWith('fc:')).length} risky calls · ${renewalWork.filter((i) => i.id.startsWith('rc:')).length} to confirm${nextSteps ? ` · ${plural(nextSteps, 'next step')}` : ''}`}
-          onClick={() => openList({ title: 'Open renewal tasks', subtitle: 'The Renewals items in the work list, most urgent first', keepOrder: true, accounts: [...new Map(renewalWork.map((i) => [i.accountId, ACCOUNT_BY_ID.get(i.accountId)!])).values()], note: (a) => renewalWork.filter((i) => i.accountId === a.id).map((i) => i.title).join(' · ') })}
+          onClick={() => openList({ noteLabel: 'Tasks', title: 'Open renewal tasks', total: plural(renewalWork.length, 'task'), subtitle: 'The same tasks and order as Renewals in the work list', keepOrder: true, accounts: [...new Map(accountRows(renewalWork).map((i) => [i.accountId, ACCOUNT_BY_ID.get(i.accountId)!])).values()], note: (a) => renewalWork.filter((i) => i.accountId === a.id).map((i) => i.title).join(' · ') })}
         />
       </div>
 
@@ -163,7 +163,7 @@ export function RenewalsView() {
           />}
           {/* Round 39 (front-line CSM judge): the CSM's own In doubt / Expected to churn calls renewing after the window. */}
           {laterCalls.length > 0 && (
-            <button type="button" className="link-btn" style={{ marginTop: 8 }} onClick={() => openList({ title: `${mine ? 'Your ' : ''}In doubt or Expected to churn calls, renewing later`, subtitle: `Outside the 120-day window, ${mine ? 'soonest' : 'largest ARR'} first`, keepOrder: true, accounts: laterCalls, note: (a) => `call: ${forecastLabel(a)} · health ${a.health} · renews ${fmtRelDays(a.renewalDay!)}` })}>
+            <button type="button" className="link-btn" style={{ marginTop: 8 }} onClick={() => openList({ noteLabel: 'Forecast', title: `${mine ? 'Your ' : ''}In doubt or Expected to churn calls, renewing later`, subtitle: `Outside the 120-day window. Expected to churn first, then soonest`, keepOrder: true, accounts: [...laterCalls].sort(D.riskiestFirst), note: (a) => forecastLabel(a) })}>
               Also called In doubt or Expected to churn, renewing later ({fmtMoney(M.totalArr(laterCalls))}): {laterCalls.map((a) => a.name).slice(0, 2).join(', ')}{laterCalls.length > 2 ? ` +${laterCalls.length - 2}` : ''} ›
             </button>
           )}
@@ -281,7 +281,7 @@ function ChurnCard() {
             label: (
               <button
                 className="link-btn"
-                onClick={() => openList({ title: `Churned: ${r.reason}`, subtitle: 'Last 12 months, largest ARR lost first', arrOf: (a) => a.arrHistory[12], accounts: churned.filter((a) => (a.churnReason ?? 'Unknown') === r.reason), note: (a) => `Left ${a.churnDay !== null ? fmtRelDays(a.churnDay) : 'this year'}` })}
+                onClick={() => openList({ noteLabel: 'Left', title: `Churned: ${r.reason}`, subtitle: 'Last 12 months, largest ARR lost first', arrOf: (a) => a.arrHistory[12], accounts: churned.filter((a) => (a.churnReason ?? 'Unknown') === r.reason), note: (a) => (a.churnDay !== null ? fmtRelDays(a.churnDay) : 'This year') })}
               >
                 {r.reason} ({r.accounts})
               </button>

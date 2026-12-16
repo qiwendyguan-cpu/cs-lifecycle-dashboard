@@ -1,4 +1,6 @@
 import type { Account, Signal } from '../data/generate.ts'
+import { readLocal } from '../localState.ts'
+import { PLAYS_KEY, lateStep, type PlayState } from './Playbook.tsx'
 
 /** "Is anyone acting on it?" in one phrase, for leadership lists. */
 export function actionStatus(a: Account, signals: Signal[]) {
@@ -24,12 +26,15 @@ export const riskReason = (a: Account) =>
  *  The most overdue open signal first, then work under way, then anything assigned. */
 export function nextAction(a: Account, signals: Signal[]) {
   const mine = signals.filter((s) => s.accountId === a.id && (s.status === 'Open' || s.status === 'Responded'))
+  const step = (s: Signal) => (s.status === 'Responded' ? lateStep(s, readLocal<Record<string, PlayState>>(PLAYS_KEY, {})) : undefined) // the account says the same (round 74)
   const pick =
     mine.filter((s) => s.status === 'Open' && s.dueDay < 0).sort((x, y) => x.dueDay - y.dueDay)[0] ??
+    mine.find((s) => step(s)) ??
     mine.find((s) => s.status === 'Responded') ??
     mine.filter((s) => s.status === 'Open').sort((x, y) => x.dueDay - y.dueDay)[0]
   if (!pick) return null
-  const late = pick.status === 'Open' && pick.dueDay < 0
-  const when = pick.status === 'Responded' ? 'Under way' : late ? `Overdue ${-Math.round(pick.dueDay)} ${Math.round(pick.dueDay) === -1 ? 'day' : 'days'}` : pick.dueDay < 1 ? 'Due today' : `Due in ${Math.round(pick.dueDay)} days`
+  const behind = step(pick)
+  const late = !!behind || (pick.status === 'Open' && pick.dueDay < 0)
+  const when = behind ?? (pick.status === 'Responded' ? 'Under way' : late ? `Overdue ${-Math.round(pick.dueDay)} ${Math.round(pick.dueDay) === -1 ? 'day' : 'days'}` : pick.dueDay < 1 ? 'Due today' : `Due in ${Math.round(pick.dueDay)} days`)
   return { owner: pick.owner, step: pick.action, when, late, others: mine.length - 1, working: mine.filter((s) => s.status === 'Responded').length }
 }

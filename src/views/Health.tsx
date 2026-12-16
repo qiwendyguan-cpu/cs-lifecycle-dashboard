@@ -41,7 +41,6 @@ export function HealthView({ manager = false }: { manager?: boolean }) {
   const [t0, t1] = [weekly[0], weekly[weekly.length - 1]]
   const avg = Math.round(M.ratio(M.sum(live.map((a) => a.health)), live.length))
   const wk = M.weeksBack(filters.period) // the weekly reading the Period control points back to
-  const avgThen = Math.round(M.ratio(M.sum(live.map((a) => M.healthAgo(a, wk))), live.length))
   const exactNow = M.ratio(M.sum(live.map((a) => a.health)), live.length)
   const exactThen = M.ratio(M.sum(live.map((a) => M.healthAgo(a, wk))), live.length)
   const sinceText = wk * 7 >= filters.period - 7 ? `over ${filters.period} days` : `since ${WEEK_LABELS[0]} (12 weeks, the earliest weekly score)`
@@ -92,13 +91,13 @@ export function HealthView({ manager = false }: { manager?: boolean }) {
           // behind it, biggest share first. The change is unrounded so the tile and the story agree.
           <Tile label="Average health score" value={avg} foot={<Delta value={exactNow - exactThen} suffix={M.weeklyTrendSuffix(filters.period)} />} onClick={() => openList({ title: 'Average health score', ...healthMovers(live, wk, sinceText), keepOrder: true, story: { title: `What moved average health, ${sinceText}`, lines: healthStory(live, wk, drivers()) } })} />
         ) : (
-          <Tile label="Average health score" value={avg} foot={<Delta value={avg - avgThen} suffix={M.weeklyTrendSuffix(filters.period)} />} onClick={() => openList(D.healthList(accounts))} />
+          <Tile label="Average health score" value={avg} foot={<Delta value={exactNow - exactThen} suffix={M.weeklyTrendSuffix(filters.period)} />} onClick={() => openList(D.healthList(accounts))} />
         )}
         <Tile
           label="Healthy (70+), share of ARR"
           value={fmtPct(M.ratio(M.totalArr(healthy), M.totalArr(live)))}
           foot={plural(healthy.length, 'account')}
-          onClick={() => openList({ title: 'Healthy accounts', subtitle: 'Health score 70 or above', accounts: healthy })}
+          onClick={() => openList({ noteLabel: 'Lowest part of the score', title: 'Healthy accounts', subtitle: 'Health score 70 or above', accounts: healthy, note: (a) => { const [k, v] = (Object.entries(a.healthParts) as [keyof typeof HEALTH_PART_LABELS, number][]).sort((x, y) => x[1] - y[1])[0]; return `${HEALTH_PART_LABELS[k]} (${v})` } })}
         />
         <Tile
           label="ARR at risk (health under 50)"
@@ -110,7 +109,7 @@ export function HealthView({ manager = false }: { manager?: boolean }) {
           label="Newly at risk"
           value={fmtMoney(M.totalArr(newlyRed))}
           foot={`${plural(newlyRed.length, 'account')} crossed under 50 in 4 weeks`}
-          onClick={() => openList({ title: 'Newly at risk (health under 50)', subtitle: 'Were 50 or above 4 weeks ago, under 50 now', accounts: newlyRed, note: moveNote })}
+          onClick={() => openList({ noteLabel: '4-week change, estimated cause', title: 'Newly at risk (health under 50)', subtitle: 'Were 50 or above 4 weeks ago, under 50 now', accounts: newlyRed, note: moveNote })}
         />
       </div>
   )
@@ -198,7 +197,7 @@ export function PartsCard() {
   )
   function openPart(part: keyof HealthParts) {
     openList({
-      title: `Red on ${HEALTH_PART_LABELS[part].toLowerCase()}`,
+      noteLabel: 'Score', title: `Red on ${HEALTH_PART_LABELS[part].toLowerCase()}`,
       subtitle: 'Active accounts where this part scores under 50',
       accounts: live.filter((a) => a.healthParts[part] < 50),
       note: (a) => `${HEALTH_PART_LABELS[part]}: ${a.healthParts[part]}`,

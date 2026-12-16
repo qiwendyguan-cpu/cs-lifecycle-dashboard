@@ -34,6 +34,12 @@ function addons() {
 }
 export const NOTICE_DAYS = 60
 
+/** Tracked features that need an add-on this customer hasn't bought: never "not yet using" (round 72, CSM judge). */
+export function notBought(a: Account): string[] {
+  const left = contractFor(a).whitespace.map((w) => w.name)
+  return addons().filter((x) => x.feature !== null && left.includes(x.name)).map((x) => FEATURES[x.feature!])
+}
+
 function seeded(id: string) {
   let h = 2166136261
   for (const c of id + ':contract') h = Math.imul(h ^ c.charCodeAt(0), 16777619)

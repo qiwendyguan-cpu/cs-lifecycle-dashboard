@@ -19,6 +19,7 @@ import { openOnboarding } from './OnboardingFlow.tsx'
 
 /** Round 48d (all judges): where in the account panel each kind of work item lands. */
 const FOCUS_OF: Partial<Record<WorkKind, string>> = { Renewal: 'next-step', Promise: 'promises', Billing: 'contract', 'Health drop': 'next-step', Outreach: 'next-step', Task: 'next-step' }
+import { stepKind } from '../data/playbooks.ts'
 import { useCheckpointMarks } from './checkpoints.ts'
 import { EDITS_KEY, type EditStore } from '../data/edits.ts'
 import { readLocal, updateLocal } from '../localState.ts'
@@ -302,9 +303,11 @@ export function WorkQueue({ csmName }: { csmName?: string }) {
       const task = tasks.find((t) => t.id === nextId[1]), edit = readLocal<EditStore>(EDITS_KEY, {})[nextId[2]], note = `Done: ${edit?.nextStep ?? i.title}`
       setTasks((p) => p.filter((t) => t.id !== nextId[1]))
       updateLocal<EditStore>(EDITS_KEY, {}, (p) => { const rest = { ...p[nextId[2]] }; delete rest.nextStep; return { ...p, [nextId[2]]: rest } })
-      updateLocal<{ text: string; at: number; kind?: string }[]>(`notes:${nextId[2]}`, [], (p) => [...p, { text: note, at: now, kind: 'Note' }])
+      updateLocal<{ text: string; at: number; kind?: string }[]>(`notes:${nextId[2]}`, [], (p) => [...p, { text: note, at: now, kind: stepKind(note.slice(6)) }])
+      if (stepKind(note.slice(6)) !== 'Note') updateLocal<Touches>(TOUCHES_KEY, {}, (p) => ({ ...p, [nextId[2]]: now }))
       return setToast({ text: `Marked done: ${label(i)}`, undo: () => {
         if (task) setTasks((p) => [...p, task])
+        updateLocal<Touches>(TOUCHES_KEY, {}, (p) => { if (p[nextId[2]] !== now) return p; const rest = { ...p }; delete rest[nextId[2]]; return rest })
         if (edit) updateLocal<EditStore>(EDITS_KEY, {}, (p) => ({ ...p, [nextId[2]]: edit }))
         updateLocal<{ text: string; at: number }[]>(`notes:${nextId[2]}`, [], (p) => p.filter((n) => n.at !== now || n.text !== note))
       } })
@@ -420,7 +423,7 @@ export function WorkQueue({ csmName }: { csmName?: string }) {
             // Round 48e (front-line CSM): land on the part of the plan the item is about.
             const target = /:(tasks|slip)$/.test(i.id) ? 'Mutual action plan' : /:owners$/.test(i.id) ? 'Kickoff people' : i.id.startsWith('ha:') ? 'Handoff draft: implementation plan' : /:(kickoff|internal)$/.test(i.id) ? 'Meetings' : 'Onboarding checklist'
             if (r) return openOnboarding(openView, r, { context: ctx, focus: target })
-            openAccount(a.id, `From ${team ? 'Most urgent this week' : "Today's work"}: ${i.title}${due && !i.title.toLowerCase().includes(due.text.toLowerCase()) ? ` · ${due.text}` : ''}`, i.kind === 'Risk signal' ? (isCta(i) ? 'promises' : i.id.slice(4)) : i.kind === 'Billing' ? latePayment(a.id) ?? 'next-step' : /^cp:/.test(i.id) ? `cp-${i.id.split(':')[2]}` : FOCUS_OF[i.kind]) }} aria-label={`${i.title}, ${a.name}. ${i.kind === 'Onboarding' ? 'Open the onboarding plan' : 'Open the account'}.`}>
+            openAccount(a.id, `From ${team ? 'Most urgent this week' : "Today's work"}: ${i.title}${due && !i.title.toLowerCase().includes(due.text.toLowerCase()) ? ` · ${due.text}` : ''}`, i.kind === 'Risk signal' ? (isCta(i) ? 'promises' : i.id.slice(4)) : i.kind === 'Billing' ? latePayment(a.id) ?? 'next-step' : /^cp:/.test(i.id) ? `cp-${i.id.split(':')[2]}` : i.kind === 'Health drop' ? 'health' : FOCUS_OF[i.kind]) }} aria-label={`${i.title}, ${a.name}. ${i.kind === 'Onboarding' ? 'Open the onboarding plan' : 'Open the account'}.`}>
             <span className="queue-line">
               <span className="acct-name">{a.name}</span>
               <span className="queue-title">{i.title}</span>
@@ -489,7 +492,7 @@ export function WorkQueue({ csmName }: { csmName?: string }) {
     <Card
       title={team ? 'Most urgent this week' : "Today's work"}
       // The subtitle follows the type filter (UX judge, round 22: "Handoffs 0" still said "8 items overdue").
-      sub={filter !== 'All' ? `${plural(rows.length, 'item')} of this type on ${plural(leads.length, 'account')} (one row each), ${filter === 'Billing' ? 'all past due' : `${rows.filter((i) => i.dueDay !== null && i.dueDay < 0).length} overdue`}.` : team ? `Top ${Math.min(top, leads.length)} of ${plural(new Set(leads.map((i) => i.accountId)).size, 'account')} needing action. ${overdue} of ${open.length} open items (all types) past their date: ${overdueSignals} risk signals past deadline and ${plural(overdue - overdueSignals, 'other task')} overdue.${skipped ? ` ${plural(skipped, 'account')} in the table above ${skipped === 1 ? 'is' : 'are'} left out.` : ''}` : `${showAll ? `All ${plural(leads.length, 'account')} with open work` : `Your top ${Math.min(top, leads.length)} for today`}, highest priority first. ${plural(open.length, 'open item')} across ${plural(new Set(open.map((i) => i.accountId)).size, 'account')} in all; ${plural(overdue, 'overdue item')}${overdueSplit}.`}
+      sub={filter === 'All' && !open.length ? undefined : filter !== 'All' ? `${plural(rows.length, 'item')} of this type on ${plural(leads.length, 'account')} (one row each), ${filter === 'Billing' ? 'all past due' : `${rows.filter((i) => i.dueDay !== null && i.dueDay < 0).length} overdue`}.` : team ? `Top ${Math.min(top, leads.length)} of ${plural(new Set(leads.map((i) => i.accountId)).size, 'account')} needing action. ${overdue} of ${open.length} open items (all types) past their date: ${overdueSignals} risk signals past deadline and ${plural(overdue - overdueSignals, 'other task')} overdue.${skipped ? ` ${plural(skipped, 'account')} in the table above ${skipped === 1 ? 'is' : 'are'} left out.` : ''}` : `${showAll ? `All ${plural(leads.length, 'account')} with open work` : `Your top ${Math.min(top, leads.length)} for today`}, highest priority first. ${plural(open.length, 'open item')} across ${plural(new Set(open.map((i) => i.accountId)).size, 'account')} in all; ${plural(overdue, 'overdue item')}${overdueSplit}.`}
       actions={
         <Select<Filter>
           label="Show work of type"

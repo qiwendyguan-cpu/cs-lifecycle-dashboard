@@ -56,6 +56,8 @@ const oppNote = (a: Account) =>
     ? a.opportunities.map((o) => `${o.type}, ${fmtMoney(o.amount)} (${o.stage.toLowerCase()})`).join('; ') + (a.forecast === 'Expected to churn' ? ' · on hold: renewal expected to churn' : '')
     : 'No open opportunity'
 
+const dealSum = (a: Account, csm = false) => a.opportunities.filter((o) => !csm || o.source === 'CSM-sourced').reduce((s, o) => s + o.amount, 0)
+
 export function ExpansionView() {
   const { accounts, openList, filters } = useAppState()
   const bridge = M.arrBridge(accounts)
@@ -76,14 +78,14 @@ export function ExpansionView() {
           label="Expansion pipeline"
           value={fmtMoney(pipe.total)}
           foot={`${plural(pipe.count, "open deal")} on ${plural(withOpps.length, 'account')}`}
-          onClick={() => openList({ title: 'Accounts with open expansion', accounts: withOpps, note: oppNote })}
+          onClick={() => openList({ total: `${fmtMoney(withOpps.reduce((t, a) => t + a.opportunities.reduce((s, o) => s + o.amount, 0), 0))} in open deals`, noteLabel: 'Open deals', title: 'Accounts with open expansion', subtitle: 'Largest deal first', keepOrder: true, accounts: [...withOpps].sort((x, y) => dealSum(y) - dealSum(x)), note: oppNote })}
         />
-        <Tile label="CSM-sourced" value={fmtPct(M.ratio(csmSourced, pipe.total))} foot={`${fmtMoney(csmSourced)} of pipeline`} onClick={() => openList({ title: 'CSM-sourced expansion', subtitle: 'Accounts with an open opportunity the CSM found', accounts: withOpps.filter((a) => a.opportunities.some((o) => o.source === 'CSM-sourced')), note: oppNote })} />
+        <Tile label="CSM-sourced" value={fmtPct(M.ratio(csmSourced, pipe.total))} foot={`${fmtMoney(csmSourced)} of pipeline`} onClick={() => openList({ total: `${fmtMoney(csmSourced)} in CSM-sourced deals`, noteLabel: 'CSM-sourced deals', title: 'CSM-sourced expansion', subtitle: 'Accounts with an open opportunity the CSM found, largest deal first', keepOrder: true, accounts: withOpps.filter((a) => a.opportunities.some((o) => o.source === 'CSM-sourced')).sort((x, y) => dealSum(y, true) - dealSum(x, true)), note: (a) => a.opportunities.filter((o) => o.source === 'CSM-sourced').map((o) => `${o.type} ${fmtMoney(o.amount)}, ${o.stage.toLowerCase()}`).join(' · ') })} />
         <Tile
           label="Closing in 90 days"
           value={fmtMoney(M.sum(closing.map((o) => o.amount)))}
           foot={plural(closing.length, 'opportunity', 'opportunities')}
-          onClick={() => openList({ title: 'Expansion closing in 90 days', subtitle: 'Soonest expected close first', keepOrder: true, accounts: [...new Set([...closing].sort((x, y) => x.closeDay - y.closeDay).map((o) => o.accountId))].map((id) => live.find((a) => a.id === id)!).filter(Boolean), note: (a) => closing.filter((o) => o.accountId === a.id).sort((x, y) => x.closeDay - y.closeDay).map((o) => `${o.type} ${fmtMoney(o.amount)}, ${o.stage.toLowerCase()}, closes ${fmtRelDays(o.closeDay)}`).join(' · ') })}
+          onClick={() => openList({ total: `${fmtMoney(closing.reduce((t, o) => t + o.amount, 0))} in deals closing`, noteLabel: 'Open deals', title: 'Expansion closing in 90 days', subtitle: 'Closing within 30, 60, then 90 days; largest deal first in each', keepOrder: true, accounts: [...new Set([...closing].sort((x, y) => Math.floor(x.closeDay / 30) - Math.floor(y.closeDay / 30) || y.amount - x.amount).map((o) => o.accountId))].map((id) => live.find((a) => a.id === id)!).filter(Boolean), note: (a) => closing.filter((o) => o.accountId === a.id).sort((x, y) => x.closeDay - y.closeDay).map((o) => `${o.type} ${fmtMoney(o.amount)}, ${o.stage.toLowerCase()}, closes ${fmtRelDays(o.closeDay)}`).join(' · ') })}
         />
       </div>
 

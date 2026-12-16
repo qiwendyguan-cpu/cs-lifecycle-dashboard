@@ -11,10 +11,12 @@ import { plural } from '../format.ts'
 const MOSTLY_PLAN = 0.6
 const pts = (n: number) => `${Math.abs(n).toFixed(1)} pts`
 const upDown = (n: number) => (n < 0 ? 'down' : 'up')
-const shortName = (a: Account) => a.name.split(' ')[0]
+const shortName = (a: Account) => a.name // full: two customers can share a first word
 const nameList = (xs: string[]) => (xs.length <= 1 ? xs.join('') : `${xs.slice(0, -1).join(', ')} and ${xs[xs.length - 1]}`)
 
 interface Part { a: Account; pts: number }
+/** `now`: ARR that changed in the period. `old`: an older change entering or leaving the 12-month window. now + old = pts. */
+interface RetentionPart extends Part { now: number; old: number }
 
 /** Where a change sits, by segment and region: "The drop sits in Commercial and Mid-Market, mostly EMEA; Enterprise is holding." */
 function whereItSits(parts: Part[], total: number, word: { change: string; holding: string }): string | null {
@@ -46,13 +48,20 @@ function whereItSits(parts: Part[], total: number, word: { change: string; holdi
 
 /** NRR or GRR: the change over the period, split by account so the parts add up to the change. */
 /** Each account's points of the NRR or GRR change over the period; the parts add up to the change. */
-export function retentionParts(accounts: Account[], back: number, kind: 'NRR' | 'GRR'): Part[] {
+export function retentionParts(accounts: Account[], back: number, kind: 'NRR' | 'GRR'): RetentionPart[] {
   const m0 = 24 - back
   const start = (m: number) => accounts.filter((a) => a.arrHistory[m - 12] > 0).reduce((s, a) => s + a.arrHistory[m - 12], 0) || 1
   const Sn = start(24), Sb = start(m0)
   const end = (a: Account, m: number) => (kind === 'NRR' ? a.arrHistory[m] : Math.min(a.arrHistory[m], a.arrHistory[m - 12]))
   const net = (a: Account, m: number) => (a.arrHistory[m - 12] > 0 ? end(a, m) - a.arrHistory[m - 12] : 0)
-  return accounts.map((a) => ({ a, pts: (net(a, 24) / Sn - net(a, m0) / Sb) * 100 })).filter((p) => p.pts !== 0)
+  // Round 72 (CS Ops judge): an account that moved in the period also carries its older change, so each account is split.
+  const inPeriod = (a: Account) => {
+    const base = a.arrHistory[12]
+    if (base <= 0) return 0
+    const at = (m: number) => (kind === 'NRR' ? a.arrHistory[m] : Math.min(a.arrHistory[m], base))
+    return ((at(24) - at(m0)) / Sn) * 100
+  }
+  return accounts.map((a) => { const pts = (net(a, 24) / Sn - net(a, m0) / Sb) * 100, now = inPeriod(a); return { a, pts, now, old: pts - now } }).filter((p) => p.pts !== 0 || p.now !== 0)
 }
 
 /** The tile's pop-up list: accounts by their share of the change, biggest in the direction of the change first. */
@@ -60,18 +69,29 @@ export function retentionMovers(accounts: Account[], back: number, periodDays: n
   const parts = retentionParts(accounts, back, kind)
   const total = parts.reduce((s, p) => s + p.pts, 0)
   // Accounts under 0.01 points are left out of the list (they still count in the total).
-  const sorted = parts.filter((p) => Math.abs(p.pts) >= 0.005).sort((x, y) => (total < 0 ? x.pts - y.pts : y.pts - x.pts))
-  const pts = new Map(parts.map((p) => [p.a.id, p.pts]))
+  // Round 71 (Head of CS): accounts that changed in the period lead; ones whose older change aged out follow.
+  // Round 74 (Head of CS): unless older changes are the main cause, as the note then says. Then the list follows the whole effect.
+  const now = parts.reduce((s, p) => s + p.now, 0), old = total - now
+  const whole = Math.abs(old) > Math.abs(now) && Math.sign(old) === Math.sign(total)
+  const still = (p: RetentionPart) => (whole ? 0 : Number(Math.abs(p.now) < 0.005))
+  const dir = total < 0 ? 1 : -1
+  const sorted = parts.filter((p) => Math.abs(p.pts) >= 0.005 || Math.abs(p.now) >= 0.005).sort((x, y) => still(x) - still(y) || dir * (whole ? x.pts - y.pts : still(x) ? x.old - y.old : x.now - y.now))
+  const byId = new Map(parts.map((p) => [p.a.id, p]))
   const m0 = 24 - back
   const fmt = (n: number) => `$${Math.round(n / 1000)}K`
   return {
     accounts: sorted.map((p) => p.a),
-    subtitle: `${sorted.length} accounts that moved ${kind} in the last ${periodDays} days, biggest share of the ${total < 0 ? 'drop' : 'rise'} first`,
+    noteLabel: `Effect on ${kind}`,
+    subtitle: `${sorted.length} accounts that moved ${kind} in the last ${periodDays} days, biggest ${whole ? (total < 0 ? 'drop' : 'rise') : total < 0 ? 'loss in the period' : 'gain in the period'} first`,
     note: (a: Account) => {
-      const p = pts.get(a.id) ?? 0
+      const p = byId.get(a.id) ?? { now: 0, old: 0 }
+      const signed = (n: number) => `${n > 0 ? '+' : '−'}${Math.abs(n).toFixed(2)} pts`
       const was = a.arrHistory[m0], now = a.arrHistory[24]
-      const what = was > 0 && now === 0 ? `churned (${fmt(was)})` : was !== now ? `${fmt(was)} → ${fmt(now)} in the period` : 'no change in the period; older change left the 12-month window'
-      return `${p > 0 ? '+' : '−'}${Math.abs(p).toFixed(2)} pts · ${what}`
+      const what = was > 0 && now === 0 ? `churned (${fmt(was)})` : was !== now ? `${fmt(was)} → ${fmt(now)} in the period` : 'no change in the period'
+      const older = Math.abs(p.old) >= (Math.abs(p.now) < 0.005 ? 0.005 : 0.05) ? // beside a real change, only when it matters
+        `${signed(p.old)} from older changes leaving the 12-month window` : ''
+      if (whole && Math.abs(p.now) >= 0.005 && older) return `${signed(p.now + p.old)} in all · ${what}; ${older}`
+      return Math.abs(p.now) < 0.005 ? `${older || signed(p.old)} · ${what}` : `${signed(p.now)} · ${what}${older ? `; ${older}` : ''}`
     },
   }
 }
@@ -84,13 +104,16 @@ export function retentionStory(accounts: Account[], back: number, kind: 'NRR' | 
   if (Math.abs(total) < 0.05) return [`${kind} held steady, with a change of under 0.1 pts.`]
 
   // Change made in the period, against accounts that did nothing (their older change left the 12-month window).
-  const moved = (p: Part) => p.a.arrHistory[24] !== p.a.arrHistory[m0]
-  const real = parts.filter(moved), windowParts = parts.filter((p) => !moved(p))
+  const real: Part[] = parts.filter((p) => p.now !== 0).map((p) => ({ a: p.a, pts: p.now }))
+  const windowParts: Part[] = parts.filter((p) => Math.abs(p.old) > 1e-9).map((p) => ({ a: p.a, pts: p.old }))
   const churn = real.filter((p) => p.a.arrHistory[m0] > 0 && p.a.arrHistory[24] === 0)
   const cut = real.filter((p) => p.a.arrHistory[24] > 0 && p.a.arrHistory[24] < p.a.arrHistory[m0])
   const grew = real.filter((p) => p.a.arrHistory[m0] > 0 && p.a.arrHistory[24] > p.a.arrHistory[m0])
   const lost = nameList([plural(churn.length, 'churn'), plural(cut.length, 'seat cut')].filter((x) => !x.startsWith('0 ')))
-  const r = sum(real), w = sum(windowParts)
+  const r = sum(real)
+  // Rounded parts add up to the rounded total (round 71, CS Ops: 2.1 + 1.2 under a 3.4 headline).
+  const r1 = (n: number) => Math.round(n * 10) / 10
+  const w = Math.abs(r) >= 0.05 && Math.abs(sum(windowParts)) >= 0.05 ? r1(total) - r1(r) : sum(windowParts)
   const down = total < 0
   const older = down ? (kind === 'NRR' ? 'older growth' : 'older gains') : 'older losses'
 
@@ -99,11 +122,14 @@ export function retentionStory(accounts: Account[], back: number, kind: 'NRR' | 
   const top = same[0], share = Math.abs(top.pts / total)
   const oneAccount = share >= 0.5 && Math.abs(sum(same)) < Math.abs(total) * 3
   const spread = share < 0.3 ? ' across many accounts' : `, led by ${top.a.name}`
-  const change = `${kind} ${upDown(total)} ${pts(total)}`
+  const base = accounts.filter((a) => a.arrHistory[12] > 0)
+  const level = (base.reduce((s, a) => s + (kind === 'NRR' ? a.arrHistory[24] : Math.min(a.arrHistory[24], a.arrHistory[12])), 0) / (base.reduce((s, a) => s + a.arrHistory[12], 0) || 1)) * 100
+  const change = `${kind} ${upDown(total)} ${pts(total)} to ${level.toFixed(1)}%`
   const out: string[] = []
   if (Math.abs(total) < 0.5) out.push(`${kind} almost flat (${upDown(total)} ${pts(total)}): gains and losses cancelled out.`)
   else if (oneAccount) {
-    const was = churn.includes(top) ? 'churn' : cut.includes(top) ? 'seat cut' : grew.includes(top) ? 'expansion' : null
+    const has = (xs: Part[]) => xs.some((p) => p.a === top.a && Math.abs(p.pts) >= Math.abs(top.pts) / 2)
+    const was = has(churn) ? 'churn' : has(cut) ? 'seat cut' : has(grew) ? 'expansion' : null
     out.push(was ? `${change}, mostly from one ${top.a.segment} ${was} (${top.a.name}).` : `${change}, mostly from one account: ${top.a.name}, whose ${older} left the 12-month window.`)
   } else if (Math.sign(r) !== Math.sign(total)) out.push(`${change}, only because ${older} left the 12-month window.`)
   else if (Math.sign(w) === Math.sign(total) && Math.abs(r / total) >= 0.4 && Math.abs(r / total) <= 0.6) out.push(`${change}, about half from ${down ? 'new losses' : 'new growth'} and half from ${older} leaving the 12-month window.`)
@@ -119,10 +145,12 @@ export function retentionStory(accounts: Account[], back: number, kind: 'NRR' | 
     : `${plural(grew.length, 'expansion')}${lost ? `, net of ${lost},` : ''} added ${pts(r)}.`)
   if (Math.abs(w) >= 0.05) {
     const names = windowParts.filter((p) => Math.sign(p.pts) === Math.sign(w)).sort((x, y) => Math.abs(y.pts) - Math.abs(x.pts)).slice(0, 2)
-      .filter((p, i) => i === 0 || Math.abs(p.pts) >= Math.abs(w) * 0.2).map((p) => shortName(p.a))
+      .filter((p, i) => i === 0 || Math.abs(p.pts) >= Math.abs(w) * 0.2)
+    // Round 74 (Head of CS): "mostly X" was said of a quarter of it. Mostly means over half.
+    const who = Math.abs(sum(names)) > Math.abs(w) / 2 ? `mostly ${nameList(names.map((p) => shortName(p.a)))}` : `the largest ${shortName(names[0].a)} (${pts(names[0].pts)})`
     out.push(w < 0
-      ? `${kind === 'NRR' ? 'Older growth' : 'Older gains'} ${leaving} cost ${r < 0 ? 'another ' : ''}${pts(w)}, mostly ${nameList(names)}.`
-      : `Older losses ${leaving} ${r < 0 ? 'gave back' : 'added'} ${pts(w)}, mostly ${nameList(names)}.`)
+      ? `${kind === 'NRR' ? 'Older growth' : 'Older gains'} ${leaving} cost ${r < 0 ? 'another ' : ''}${pts(w)}, ${who}.`
+      : `Older losses ${leaving} ${r < 0 ? 'gave back' : 'added'} ${pts(w)}, ${who}.`)
   }
   return out
 }
@@ -179,6 +207,7 @@ export function healthMovers(live: Account[], wk: number, sinceText: string) {
   const sorted = parts.filter((p) => Math.abs(p.pts) >= 0.005).sort((x, y) => (total < 0 ? x.pts - y.pts : y.pts - x.pts))
   return {
     accounts: sorted.map((p) => p.a),
+    noteLabel: 'Score change',
     subtitle: `${sorted.length} accounts whose score moved ${sinceText}, biggest share of the ${total < 0 ? 'drop' : 'rise'} first`,
     note: (a: Account) => { const d = a.health - healthAgo(a, wk); return `${d > 0 ? '+' : '−'}${Math.abs(d)} (${healthAgo(a, wk)} → ${a.health}), ${sinceText}` },
   }
@@ -254,6 +283,13 @@ export function handoffStory(accounts: Account[], periodDays: number): string[] 
   return out
 }
 
+/** The step where a late project lost the most time. */
+export function slowStep(a: Account): string {
+  let before = 0, best = { name: '', lost: 0 }
+  for (const m of a.onboarding.milestones) { if (m.actualDay === null) continue; const l = m.actualDay - m.plannedDay; if (l - before > best.lost) best = { name: m.name.toLowerCase(), lost: l - before }; before = l }
+  return best.name
+}
+
 /** On-time go-live: this period's go-lives against the period before. */
 export function onTimeStory(accounts: Account[], periodDays: number): string[] {
   const live = (from: number, to: number) => accounts.filter((a) => a.onboarding.goLiveDay !== null && a.closeDay + a.onboarding.goLiveDay >= from && a.closeDay + a.onboarding.goLiveDay < to)
@@ -262,12 +298,7 @@ export function onTimeStory(accounts: Account[], periodDays: number): string[] {
   const over = (a: Account) => a.onboarding.goLiveDay! - a.onboarding.plannedGoLiveDay
   const late = now.filter((a) => over(a) > 0), latePrev = prev.filter((a) => over(a) > 0)
   const { d, flat, head } = rateHead('On-time go-live', now.length - late.length, now.length, prev.length - latePrev.length, prev.length)
-  // The step where each late project lost the most time.
-  const slip = (a: Account) => {
-    let before = 0, best = { name: '', lost: 0 }
-    for (const m of a.onboarding.milestones) { if (m.actualDay === null) continue; const l = m.actualDay - m.plannedDay; if (l - before > best.lost) best = { name: m.name.toLowerCase(), lost: l - before }; before = l }
-    return best.name
-  }
+  const slip = slowStep
   const step = late.length > 1 ? tally(late.filter(slip), slip)[0] : undefined
   const mainStep = step && step[1] > 1 && step[1] / late.length > 0.5 ? step : undefined
   const worth = Math.round((Math.abs(d) / 100) * now.length)
@@ -298,6 +329,12 @@ export function reviewStory(accounts: Account[], periodDays: number): string[] {
   const head = a === b ? `Draft review steady at ${a.toFixed(1)} days` : `Draft review ${upDown(a - b)} ${Math.abs(a - b).toFixed(1)} days to ${a.toFixed(1)}`
   if (!slow.length) return [`${head}, with every draft reviewed within 2 days.`]
   const out = [`${head}, ${a > b ? 'with' : 'but'} ${slow.length} of ${now.length} ${a > b ? 'taking' : 'still took'} over 2 days.`]
+  // Round 74 (Head of CS): the median can rise while the slow share falls. Then same-day reviews moved it.
+  const same = now.filter((x) => x.days < 1).length, samePrev = prev.filter((x) => x.days < 1).length
+  if (a > b && slow.length / now.length <= slowPrev.length / prev.length && same / now.length < samePrev / prev.length) {
+    out[0] = `${head}, from fewer same-day reviews (${same} of ${now.length}, against ${samePrev} of ${prev.length} before).`
+    out.push(`Slow ones did not grow: ${slow.length} of ${now.length} took over 2 days.`)
+  }
   if (by.length > 1 && by[0][1] > 1) out.push(`${by[0][0]} has the most slow ones (${by[0][1]}).`)
   out.push(`Before, ${slowPrev.length} of ${prev.length} took over 2 days.`)
   return out

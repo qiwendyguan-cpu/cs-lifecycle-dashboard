@@ -84,7 +84,7 @@ export function AdoptionDefinition({ model }: { model: Model }) {
         {LEVELS.map((l) => {
           const xs = by(l)
           return (
-            <button key={l} type="button" className="chip" onClick={() => openList({ title: l, subtitle: 'Live accounts, by the definition above', accounts: xs, note })}>
+            <button key={l} type="button" className="chip" onClick={() => openList({ noteLabel: 'Usage', title: l, subtitle: 'Live accounts, by the definition above', accounts: xs, note })}>
               <Pill tone={l === 'Adopted' ? 'good' : l === 'Partly adopted' ? 'neutral' : 'warning'} dot={false}>{l}</Pill> {xs.length} ({fmtPct(M.ratio(xs.length, live.length))}) · {fmtMoney(M.totalArr(xs))}
             </button>
           )
@@ -114,9 +114,9 @@ export function UsageAdoption({ definition }: { definition: ReactNode }) {
   return (
     <>
       <div className="tiles">
-        <Tile label="Commit pace, median" value={fmtPct(M.median(live.map((a) => u(a).pace)))} foot="Recent run-rate vs the even pace to use the commit" onClick={() => openList({ title: 'Commit pace', subtitle: 'Slowest first', keepOrder: true, accounts: [...live].sort((a, b) => u(a).pace - u(b).pace), note })} />
-        <Tile label="Burning under half the pace" value={slow.length} foot={`${fmtMoney(M.totalArr(slow))} ARR · unused commit is the usage-model churn signal`} onClick={() => openList({ title: 'Under 50% of committed pace', subtitle: 'Will leave credits unused at renewal', accounts: slow, note })} />
-        <Tile label="Run out before renewal" value={runOut.length} foot={`≈${fmtMoney(overage)} of extra usage at list: true-up or expansion`} onClick={() => openList({ title: 'Credits run out before renewal', subtitle: 'At the last 4 weeks’ run-rate; soonest first', keepOrder: true, accounts: [...runOut].sort((a, b) => u(a).runOutDay! - u(b).runOutDay!), note })} />
+        <Tile label="Commit pace, median" value={fmtPct(M.median(live.map((a) => u(a).pace)))} foot="Recent run-rate vs the even pace to use the commit" onClick={() => openList({ noteLabel: 'Usage', title: 'Commit pace', subtitle: 'Slowest first', keepOrder: true, accounts: [...live].sort((a, b) => u(a).pace - u(b).pace), note })} />
+        <Tile label="Burning under half the pace" value={slow.length} foot={`${fmtMoney(M.totalArr(slow))} ARR · unused commit is the usage-model churn signal`} onClick={() => openList({ noteLabel: 'Usage', title: 'Under 50% of committed pace', subtitle: 'Will leave credits unused at renewal', accounts: slow, note })} />
+        <Tile label="Run out before renewal" value={runOut.length} foot={`≈${fmtMoney(overage)} of extra usage at list: true-up or expansion`} onClick={() => openList({ noteLabel: 'Usage', title: 'Credits run out before renewal', subtitle: 'At the last 4 weeks’ run-rate; soonest first', keepOrder: true, accounts: [...runOut].sort((a, b) => u(a).runOutDay! - u(b).runOutDay!), note })} />
         <Tile label="Rows processed, 30 days" value={fmtRows(totalRows)} foot={`${fmtMoney(unused)} of commit projected unused at term end`} />
       </div>
       <div className="grid grid-2">

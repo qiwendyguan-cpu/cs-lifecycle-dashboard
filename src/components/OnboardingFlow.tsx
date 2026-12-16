@@ -7,17 +7,17 @@ import {
   STAGE_GROUPS, STEP_LABEL, TARGETS, businessDay, goLiveRisk, onboardingRecords, shortDate, sourceLabel,
   type Confidence, type OnboardingRecord, type Person, type Step, type StepStatus, type TaskStatus,
 } from '../data/onboarding.ts'
-import { CSMS, AES, dateOf, type Account, type Segment } from '../data/generate.ts'
+import { CSMS, AES, SIGNALS, dateOf, type Account, type Segment } from '../data/generate.ts'
 import * as M from '../data/metrics.ts'
-import { useAppState } from '../state.tsx'
-import { useLocalState } from '../localState.ts'
+import { ACCOUNT_BY_ID, useAppState } from '../state.tsx'
+import { readLocal, updateLocal, useLocalState } from '../localState.ts'
 import { fmtMoney, fmtPct, plural } from '../format.ts'
 import { BarList, Card, MiniBar, Pill, type Tone } from './ui.tsx'
 import { OnboardingChecklist, OnboardingDemo, checklistFromRecord } from './OnboardingDemo.tsx'
 import { contactsFor, hasRole } from '../data/relationships.ts'
 
 // Late is amber, never red: red is reserved for accounts at risk (round 42). One word for it everywhere: Late.
-const STEP_TONE: Record<StepStatus, Tone> = { Done: 'good', 'Done late': 'good', Late: 'warning', Behind: 'warning', Due: 'accent', Waiting: 'neutral', Skipped: 'neutral' }
+const STEP_TONE: Record<StepStatus, Tone> = { Done: 'good', 'Done late': 'warning', Late: 'warning', Behind: 'warning', Due: 'accent', Waiting: 'neutral', Skipped: 'neutral' }
 const CONF_TONE: Record<Confidence, Tone> = { High: 'good', Medium: 'neutral', Low: 'warning' }
 const TASK_TONE: Record<TaskStatus, Tone> = { Done: 'good', 'In progress': 'accent', 'Not started': 'neutral', Overdue: 'warning' }
 const TASK_TEXT: Record<TaskStatus, string> = { Done: 'Done', 'In progress': 'In progress', 'Not started': 'Not started', Overdue: 'Late' }
@@ -40,6 +40,16 @@ const booked = (s: Step, mine: Mine) => (s.doneDay === null && (s.key === 'inter
 const bookedText = (s: Step, day: number) => (s.key === 'intro' ? `Asked for ${shortDate(day)}, waiting on the AE` : `Booked for ${shortDate(day)}`)
 /** The draft counts as reviewed once every section is confirmed or edited; open questions keep it open. */
 const draftDone = (r: OnboardingRecord, mine: Mine) => r.draftReviewedDay !== null || r.draft.every((s) => { const st = mine.draft?.[s.key]?.state; return st === 'confirmed' || st === 'edited' })
+
+/** Once a meeting is booked the one after it can be, so it is the next thing to do. */
+const nextMeeting = (r: OnboardingRecord, mine: Mine): Step | undefined => {
+  const c = r.current, s = c && booked(c, mine) !== undefined ? r.steps[r.steps.indexOf(c) + 1] : undefined
+  return s && (s.key === 'intro' || s.key === 'kickoff') && s.status === 'Waiting' && s.dueDay !== null && booked(s, mine) === undefined ? s : undefined
+}
+/** Why it is late, less what was done here: a reviewed draft and a booked meeting are dealt with (round 74, CSM judge). */
+const reasonsLeft = (r: OnboardingRecord, mine: Mine) => [...r.lateReasons.filter((x) => !(x.startsWith('Draft not reviewed') && draftDone(r, mine))
+  && !r.steps.some((s) => s.key !== 'intro' && booked(s, mine) !== undefined && x.startsWith(STEP_LABEL[s.key]))),
+  ...[nextMeeting(r, mine)].flatMap((s) => (s && s.dueDay! < 0 ? [`${STEP_LABEL[s.key]} ${plural(Math.max(1, -Math.round(s.dueDay!)), 'day')} late`] : []))]
 
 const stepText = (s: Step, mine: Mine = {}, prevBooked = false) => {
   if (s.status === 'Skipped') return 'Skipped (expansion)'
@@ -79,11 +89,11 @@ function StepBar({ r, mine }: { r: OnboardingRecord; mine: Mine }) {
   )
 }
 
-function currentText(r: OnboardingRecord) {
+function currentText(r: OnboardingRecord, mine: Mine) {
   const c = r.current
   if (!c) return 'All steps done'
   const n = r.steps.indexOf(c) + 1
-  const late = c.status === 'Late' || (c.status === 'Behind' && r.overdueTasks.length > 0)
+  const late = (c.status === 'Late' && (c.key === 'intro' || booked(c, mine) === undefined)) || (c.status === 'Behind' && r.overdueTasks.length > 0)
   const behind = c.status === 'Behind' && !late
   if (c.key === 'map') {
     // Usability judge, round 46: "Step 9 of 9" read as finished. Step 9 runs until go-live: say how far it is.
@@ -106,6 +116,8 @@ export function nextAction(r: OnboardingRecord, mine: Mine = {}): { text: string
   if (c && c.dueDay !== null && c.key !== 'map' && booked(c, mine) === undefined && (c.status === 'Due' || c.status === 'Late')) {
     xs.push({ text: c.key === 'internal' ? 'Book the internal handoff' : c.key === 'intro' ? `${c.status === 'Late' ? 'Chase' : 'Ask'} ${ae} for the intro` : 'Book the kickoff', dueDay: c.dueDay })
   }
+  const after = nextMeeting(r, mine) // round 74 (CSM judge)
+  if (after) xs.push({ text: after.key === 'intro' ? `Ask ${ae} for the intro` : 'Book the kickoff', dueDay: after.dueDay! })
   if (xs.length) {
     const x = xs.reduce((p, q) => (q.dueDay < p.dueDay ? q : p))
     return { ...x, late: x.dueDay < 0 }
@@ -119,7 +131,19 @@ function usePanel(id: string) {
   const [store, setStore] = useLocalState<PanelStore>(PANEL_KEY, {})
   const [, setMarks] = useLocalState<QueueMarks>('work-queue', {})
   const mine = store[id] ?? {}
-  const update = (fn: (x: Mine) => Mine) => setStore((prev) => ({ ...prev, [id]: fn(prev[id] ?? {}) }))
+  const update = (fn: (x: Mine) => Mine) => {
+    const account = ACCOUNT_BY_ID.get(id), r = account && onboardingRecords([account])[0]
+    const before = r ? reasonsLeft(r, readLocal<PanelStore>(PANEL_KEY, {})[id] ?? {}).length : 0
+    setStore((prev) => ({ ...prev, [id]: fn(prev[id] ?? {}) }))
+    // Round 74 (CSM judge): the last late step dealt with here resolves the "Onboarding late" signal; taking it back reopens it.
+    const after = r ? reasonsLeft(r, readLocal<PanelStore>(PANEL_KEY, {})[id] ?? {}).length : 0
+    const signal = (before > 0) !== (after > 0) ? SIGNALS.find((s) => s.accountId === id && s.type === 'Onboarding late' && (s.status === 'Open' || s.status === 'Responded')) : undefined
+    if (signal) updateLocal<Record<string, { outcome?: string }>>('playbooks', {}, (p) => {
+      const rest = { ...p[signal.id] }
+      if (after === 0) rest.outcome = 'Resolved'; else delete rest.outcome
+      return { ...p, [signal.id]: rest }
+    })
+  }
   /** Close (or reopen) the matching work-list item, so the work list agrees with what was done here. */
   const markItem = (itemId: string, done: boolean) => setMarks((prev) => {
     const next = { ...prev }
@@ -166,18 +190,18 @@ export function NewAccountsTracker() {
                   // step and status too (usability judge: a row-level button hid them and the table semantics).
                   <tr key={r.account.id} className="clickable" onClick={() => open(r)}>
                     <td>
-                      <button type="button" className="row-link acct-name" aria-label={`Open onboarding for ${r.account.name}: ${currentText(r)}${r.late ? `. ${r.lateReasons.join('; ')}` : ''}`} onClick={(e) => { e.stopPropagation(); open(r) }}>{r.account.name}</button>
+                      <button type="button" className="row-link acct-name" aria-label={`Open onboarding for ${r.account.name}: ${currentText(r, mine)}${r.late ? `. ${r.lateReasons.join('; ')}` : ''}`} onClick={(e) => { e.stopPropagation(); open(r) }}>{r.account.name}</button>
                       <div className="acct-sub">{r.dealType === 'Expansion' ? `Add-on: ${r.services[0]} · +${fmtMoney(r.dealArr)} ARR` : `New customer · ${plural(r.services.length, 'service')} · ${fmtMoney(r.dealArr)}`} · signed {plural(r.daysSinceSignature, 'day')} ago</div>
                     </td>
                     <td>
                       <StepBar r={r} mine={mine} />
-                      <div className="small stage-text">{currentText(r)}</div>
+                      <div className="small stage-text">{currentText(r, mine)}</div>
                     </td>
                     <td>
                       {next
                         ? <div className="onb-next"><span>{next.text}</span>{next.dueDay !== null && <Pill tone={next.late ? 'warning' : 'accent'} dot={false}>{next.late ? 'Late, due' : 'Due'} {shortDate(next.dueDay)}</Pill>}</div>
                         : r.mapOnTrack ? <Pill tone="good">Action plan on track</Pill> : r.mapOnTrack === false ? <Pill tone="warning">{r.overdueTasks.length ? 'Late: chase the customer' : 'Go-live trending late: review the plan'}</Pill> : <Pill tone="neutral">Waiting on the AE</Pill>}
-                      {(() => { const rs = r.lateReasons.filter((x) => !(x.startsWith('Draft not reviewed') && (draftDone(r, mine) || next?.text === 'Review the handoff draft'))).map((x) => (x.startsWith('Draft not reviewed') && onlyQuestionsLeft(r, mine) ? `Draft: ${plural(questionsOut(r, mine), 'question')} waiting on ${r.account.ae}` : x)); return rs.length ? <div className="small muted">{rs.join('; ')}</div> : null })()}
+                      {(() => { const rs = reasonsLeft(r, mine).filter((x) => !(x.startsWith('Draft not reviewed') && (next?.text === 'Review the handoff draft'))).map((x) => (x.startsWith('Draft not reviewed') && onlyQuestionsLeft(r, mine) ? `Draft: ${plural(questionsOut(r, mine), 'question')} waiting on ${r.account.ae}` : x)); return rs.length ? <div className="small muted">{rs.join('; ')}</div> : null })()}
                     </td>
                   </tr>
                 )
@@ -205,12 +229,38 @@ export function NewAccountsTracker() {
   )
 }
 
+/** Was the draft reviewed, here or in the record? The account and the plan read the same answer (round 71, CSM judge). */
+export function useDraftReviewed(r: OnboardingRecord | undefined): boolean {
+  const [store] = useLocalState<PanelStore>(PANEL_KEY, {})
+  return !!r && draftDone(r, store[r.account.id] ?? {})
+}
+
+/** What is left to do and why it is late, with the work done in this browser (round 74). */
+export function useOnboardingHere(r: OnboardingRecord | undefined) {
+  const [store] = useLocalState<PanelStore>(PANEL_KEY, {})
+  const mine = (r && store[r.account.id]) ?? {}
+  return { next: r ? nextAction(r, mine) : null, reasons: r ? reasonsLeft(r, mine) : [] }
+}
+
+/** The onboarding status in a pop-in header: Late with the reasons, On track, or Not kicked off. */
+export function OnboardingStatus({ r }: { r: OnboardingRecord }) {
+  const [store] = useLocalState<PanelStore>(PANEL_KEY, {})
+  const reasons = reasonsLeft(r, store[r.account.id] ?? {})
+  if (reasons.length) return <span title={reasons.join(' · ')}><Pill tone="warning">Late: {reasons[0]}{reasons.length > 1 ? ` +${reasons.length - 1} more` : ''}</Pill></span>
+  return <Pill tone={r.mapOnTrack == null ? 'neutral' : 'good'}>{r.mapOnTrack == null ? 'Not kicked off' : `On track${r.goLive.doneDay === null ? ` · go-live ${shortDate(r.goLive.plannedDay)}` : ''}`}</Pill>
+}
+
 type OpenView = ReturnType<typeof useAppState>['openView']
 export function openOnboarding(openView: OpenView, r: OnboardingRecord, from?: { context: string; focus?: string }) {
   openView({
+    // Late only on customer tasks: open at them (round 74, UX judge).
+    ...(r.overdueTasks.length > 0 && r.lateReasons.length === 1 ? { focus: 'Mutual action plan' } : {}),
     ...from,
     title: r.account.name,
-    subtitle: `${r.dealType === 'Expansion' ? 'Add-on' : r.dealType} · signed ${shortDate(r.signedDay)} · AE ${r.account.ae} → CSM ${r.account.csm}`,
+    subtitle: `${r.dealType === 'Expansion' ? 'Add-on' : r.dealType} · signed ${shortDate(r.signedDay)} · AE ${r.account.ae}`,
+    accountId: r.account.id,
+    status: () => <OnboardingStatus r={r} />,
+    jump: [['Deal highlights', 'Deal'], ['Handoff draft: implementation plan', 'Handoff draft'], ['Meetings', 'Meetings'], ['Kickoff people', 'People'], ['Mutual action plan', 'Action plan'], ['Onboarding checklist', 'Checklist']],
     body: () => <OnboardingPanel id={r.account.id} />,
   })
 }
@@ -218,7 +268,8 @@ export function openOnboarding(openView: OpenView, r: OnboardingRecord, from?: {
 // ---------- The onboarding panel ----------
 export function OnboardingPanel({ id }: { id: string }) {
   const { accounts, openAccount } = useAppState()
-  const a = accounts.find((x) => x.id === id) as Account | undefined
+  // An account just moved to another CSM has left My book's list, but its pop-in stays open.
+  const a = accounts.find((x) => x.id === id) ?? ACCOUNT_BY_ID.get(id)
   const panel = usePanel(id)
   if (!a) return <div className="empty">This account is outside the current filters.</div>
   const r = onboardingRecords([a])[0]
@@ -245,7 +296,7 @@ type PanelProps = { r: OnboardingRecord } & ReturnType<typeof usePanel>
 
 function Section({ title, aside, children }: { title: string; aside?: React.ReactNode; children: React.ReactNode }) {
   return (
-    <section className="onb-section section" data-signal={title}>
+    <section className="onb-section section" data-signal={title} data-nav={title}>
       <div className="onb-section-head"><h3>{title}</h3>{aside}</div>
       {children}
     </section>
@@ -266,7 +317,7 @@ function DealHighlights({ r, mine }: { r: OnboardingRecord; mine: Mine }) {
         <dt>Why you</dt><dd>{r.assignment.why}. <span className="muted">Rule: {r.assignment.rule}; {r.assignment.employees.toLocaleString()} employees.</span></dd>
       </dl>
       <details className="onb-steps">
-        <summary className="link-btn">Nine steps: {currentText(r).toLowerCase()}</summary>
+        <summary className="link-btn">Nine steps: {currentText(r, mine).toLowerCase()}</summary>
         <ol>
           {r.steps.map((s) => (
             <li key={s.key}>
@@ -291,6 +342,7 @@ function DraftSection({ r, mine, update, markItem }: PanelProps) {
   const toggleOpen = (k: string) => setOpen((x) => { const n = new Set(x); if (n.has(k)) n.delete(k); else n.add(k); return n })
   const states = mine.draft ?? {}
   const reviewed = r.draftReviewedDay !== null
+  const [showDraft, setShowDraft] = useState(false)
   const ae = r.account.ae.split(' ')[0]
   const confirmedN = r.draft.filter((s) => reviewed || states[s.key]?.state === 'confirmed' || states[s.key]?.state === 'edited').length
   const asked = r.draft.filter((s) => states[s.key]?.state === 'question').length
@@ -309,11 +361,13 @@ function DraftSection({ r, mine, update, markItem }: PanelProps) {
       title="Handoff draft: implementation plan"
       aside={<span ref={statusRef} tabIndex={-1} role="status" aria-live="polite"><Pill tone={confirmedN === r.draft.length && !reviewed ? 'good' : late ? 'warning' : reviewed ? 'good' : 'accent'}>{!reviewed && confirmedN === r.draft.length ? 'Reviewed by you' : reviewed ? `Reviewed ${shortDate(r.draftReviewedDay!)}${late ? ', late' : ''}` : `${confirmedN} of ${r.draft.length} confirmed${asked ? ` · ${asked} waiting on ${ae}` : ''} · ${late ? 'late, ' : ''}due ${shortDate(r.draftReviewDue)}`}</Pill></span>}
     >
-      <div className="small muted">Drafted automatically from calls, CRM notes and email at {r.steps[3].at} on {shortDate(r.signedDay)}. Confirm or edit each section, or ask {r.account.ae} a question. Review due within {TARGETS.draftReviewBusinessDays} business days.</div>
+      {/* Round 72 (UX judge): a reviewed draft stood between the CSM and the late tasks, seven cards tall. */}
+      {reviewed ? <button type="button" className="link-btn" style={{ alignSelf: 'flex-start' }} aria-expanded={showDraft} onClick={() => setShowDraft((x) => !x)}>{showDraft ? 'Hide' : 'Show'} the {r.draft.length} reviewed sections</button>
+        : <div className="small muted">Drafted automatically from calls, CRM notes and email at {r.steps[3].at} on {shortDate(r.signedDay)}. Confirm or edit each section, or ask {r.account.ae} a question. Review due within {TARGETS.draftReviewBusinessDays} business days.</div>}
       {highOpen.length > 1 && (
         <button className="btn" style={{ alignSelf: 'flex-start' }} onClick={() => { setMany(highOpen.map((s) => [s.key, { state: 'confirmed' }])); statusRef.current?.focus() }}>Confirm all {highOpen.length} high-confidence sections</button>
       )}
-      {r.draft.map((s) => {
+      {(!reviewed || showDraft) && r.draft.map((s) => {
         const st = states[s.key]
         const done = reviewed || st?.state === 'confirmed' || st?.state === 'edited'
         return (
@@ -549,13 +603,13 @@ export function OnboardingRollup() {
     >
       <div className="onb-rollup">
         <div className="onb-rollup-tiles">
-          <button className="tile" aria-label={`Signature to kickoff: ${kicked.length ? `${Math.round(medKick)} days median` : 'no kickoffs yet'}. Show the kickoffs that took longer than ${TARGETS.kickoffDays} days`} onClick={() => openList({ title: 'Kickoff later than 10 days', subtitle: `Kickoffs in the last ${p} days, slowest first`, keepOrder: true, accounts: [...overTarget].sort((x, y) => kickDays(y) - kickDays(x)), note: (a) => `Kickoff ${kickDays(a)} days after signature` })}>
+          <button className="tile" aria-label={`Signature to kickoff: ${kicked.length ? `${Math.round(medKick)} days median` : 'no kickoffs yet'}. Show the kickoffs that took longer than ${TARGETS.kickoffDays} days`} onClick={() => openList({ noteLabel: 'Signature to kickoff', title: 'Kickoff later than 10 days', subtitle: `Kickoffs in the last ${p} days, slowest first`, keepOrder: true, accounts: [...overTarget].sort((x, y) => kickDays(y) - kickDays(x)), note: (a) => `${kickDays(a)} days` })}>
             <span className="tile-label">Signature to kickoff</span>
             <span className="tile-value num">{kicked.length ? `${Math.round(medKick)} days` : '—'}</span>
             <span className="tile-foot">Median of {plural(kicked.length, 'kickoff')}; target {TARGETS.kickoffDays} days. {plural(overTarget.length, 'kickoff')} took longer.</span>
             <span className="tile-more" aria-hidden="true">Details ›</span>
           </button>
-          <button className="tile" aria-label={`Action plans on track: ${started.length ? fmtPct(onTrack.length / started.length) : 'none kicked off'}. Show the late plans`} onClick={() => openView({ title: 'Action plans that are late', subtitle: 'Kicked off, with a customer task overdue', body: () => <BehindList records={behind} /> })}>
+          <button className="tile" aria-label={`Action plans on track: ${started.length ? fmtPct(onTrack.length / started.length) : 'none kicked off'}. Show the late plans`} onClick={() => openView({ title: 'Action plans that are late', subtitle: `${plural(behind.length, 'account')} · ${fmtMoney(behind.reduce((t, r) => t + r.account.arr, 0))} ARR, kicked off with a customer task overdue, largest first`, body: () => <BehindList records={[...behind].sort((x, y) => y.account.arr - x.account.arr)} /> })}>
             <span className="tile-label">Action plans on track</span>
             <span className="tile-value num">{started.length ? fmtPct(onTrack.length / started.length) : '—'}</span>
             <span className="tile-foot">{onTrack.length} of {started.length} kicked-off plans on track; {behind.length} late.</span>
@@ -567,7 +621,7 @@ export function OnboardingRollup() {
           <BarList
             max={1}
             format={(v) => fmtPct(v)}
-            rows={byAe.map((x) => ({ label: <button className="link-btn" onClick={() => openList({ title: `Draft gaps: ${x.ae}`, subtitle: `Drafts with a section marked Not found, last ${p} days`, accounts: [...new Set(x.accounts)], note: (a) => `Not found: ${a.handoffA.items.map((v, i) => (v ? null : ITEM_NAMES[i])).filter(Boolean).join(', ')}` })}>{x.ae} <span className="muted">({x.gaps} of {x.n})</span></button>, value: x.n ? x.gaps / x.n : 0, color: 'var(--warning)' }))}
+            rows={byAe.map((x) => ({ label: <button className="link-btn" onClick={() => openList({ noteLabel: 'Not found in the draft', title: `Draft gaps: ${x.ae}`, subtitle: `Drafts with a section marked Not found, last ${p} days`, accounts: [...new Set(x.accounts)], note: (a) => `${a.handoffA.items.map((v, i) => (v ? null : ITEM_NAMES[i])).filter(Boolean).join(', ')}` })}>{x.ae} <span className="muted">({x.gaps} of {x.n})</span></button>, value: x.n ? x.gaps / x.n : 0, color: 'var(--warning)' }))}
           />
           <div className="small muted">Share of each AE's drafts with at least one section Not found.</div>
         </div>
@@ -604,7 +658,7 @@ function BehindList({ records }: { records: OnboardingRecord[] }) {
       {records.map((r) => (
         <li key={r.account.id}>
           <button className="link-btn" onClick={() => openOnboarding(openView, r)}>{r.account.name}</button>
-          <span className="small muted"> · {r.account.csm} · {r.lateReasons.join('; ')}</span>
+          <span className="small muted"> · {fmtMoney(r.account.arr)} ARR · {r.account.csm} · {r.lateReasons.join('; ')}</span>
           {r.overdueTasks.map((t) => <div key={t.id} className="small">{t.text}: {t.owner}, due {shortDate(t.dueDay)}</div>)}
         </li>
       ))}

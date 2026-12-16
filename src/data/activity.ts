@@ -4,13 +4,15 @@
 // from the same records. Filler details (topics, ticket subjects, survey comments) use a separate seed
 // per account, so adding this did not change any existing number.
 import { fmtDate } from '../format.ts'
-import { HEALTH_PART_LABELS, type Account, type HealthParts, type Signal } from './generate.ts'
+import { HEALTH_PART_LABELS, assignedCsm, type Account, type HealthParts, type Signal } from './generate.ts'
+import { contractFor } from './contract.ts'
 import { healthChange4w } from './metrics.ts'
-import { responsesFor } from './voc.ts'
+import { respondent, responsesFor } from './voc.ts'
 import { onboardingRecords } from './onboarding.ts'
+import { answeredBy } from './playbooks.ts'
 
 export type ActivityKind = 'Call' | 'Meeting' | 'Email' | 'Automated email' | 'Note' | 'Ticket' | 'Survey' | 'Risk signal' | 'Handoff' | 'Renewal' | 'Stakeholder'
-export type ActivityGroup = 'Conversations' | 'Support' | 'Risk and renewal'
+export type ActivityGroup = 'Automated' /* listed under All only: sent by a program, not a conversation */ | 'Conversations' | 'Support' | 'Risk and renewal'
 
 export interface Activity {
   id: string
@@ -24,7 +26,7 @@ export interface Activity {
 }
 
 const GROUP: Record<ActivityKind, ActivityGroup> = {
-  Call: 'Conversations', Meeting: 'Conversations', Email: 'Conversations', 'Automated email': 'Conversations', Note: 'Conversations',
+  Call: 'Conversations', Meeting: 'Conversations', Email: 'Conversations', 'Automated email': 'Automated', Note: 'Conversations',
   Ticket: 'Support', Survey: 'Support',
   'Risk signal': 'Risk and renewal', Handoff: 'Risk and renewal', Renewal: 'Risk and renewal', Stakeholder: 'Risk and renewal',
 }
@@ -64,14 +66,17 @@ export function activityFor(a: Account, signals: Signal[]): Activity[] {
     const withCsm = !onboarding
     const gap = onboarding ? 7 : a.coverage === 'High-touch' ? 14 : a.coverage === 'Mid-touch' ? 26 : 55
     let day = -a.lastTouchDays
+    // Before the AE's introduction, contact is a welcome, not a training call (round 71, CSM judge).
+    const rec0 = onboardingRecords([a])[0]
+    const preIntro = !!rec0 && rec0.dealType === 'New customer' && rec0.steps.find((x) => x.key === 'intro')?.doneDay == null
     for (let i = 0; day >= start && day <= end && i < 30; i++) {
       const quarterly = withCsm && i % 6 === 2 && a.coverage !== 'Scaled'
       const kind: ActivityKind = quarterly ? 'Meeting' : r() < 0.55 ? 'Call' : 'Email'
       const withWho = quarterly ? (a.sponsor ?? a.champion) : r() < 0.75 ? a.champion : a.admin
       add({
-        day, kind, who: a.csm,
+        day, kind, who: assignedCsm(a.id), // past contact stays with the CSM who made it
         title: quarterly ? `Business review with ${withWho}` : kind === 'Call' ? `Call with ${withWho}` : `Email to ${withWho}`,
-        detail: withCsm && a.onboarding.goLiveDay !== null ? pick(TOPICS) : pick(ONB_TOPICS), // round 48d: no success-plan talk before go-live
+        detail: withCsm && a.onboarding.goLiveDay !== null ? pick(TOPICS) : preIntro ? (pick(ONB_TOPICS), 'Welcome and next steps') : pick(ONB_TOPICS), // round 48d: no success-plan talk before go-live
       })
       day -= Math.max(4, Math.round(gap * (0.6 + r() * 0.8)))
     }
@@ -81,7 +86,7 @@ export function activityFor(a: Account, signals: Signal[]): Activity[] {
   {
     const rec = onboardingRecords([a])[0]
     const k = rec?.steps.find((x) => x.key === 'kickoff')?.doneDay ?? null
-    if (rec && k !== null) add({ day: k, kind: 'Meeting', who: a.csm, title: `${rec.dealType === 'Expansion' ? `Add-on kickoff (${rec.services[0]})` : 'Kickoff'} with ${a.champion}`, detail: rec.dealType === 'Expansion' ? 'Kickoff for the new purchase; action plan shared' : 'Onboarding kickoff; action plan shared' })
+    if (rec && k !== null) add({ day: k, kind: 'Meeting', who: assignedCsm(a.id), title: `${rec.dealType === 'Expansion' ? `Add-on kickoff (${rec.services[0]})` : 'Kickoff'} with ${a.champion}`, detail: rec.dealType === 'Expansion' ? 'Kickoff for the new purchase; action plan shared' : 'Onboarding kickoff; action plan shared' })
   }
 
   // Tech-touch programs for scaled accounts.
@@ -95,15 +100,20 @@ export function activityFor(a: Account, signals: Signal[]): Activity[] {
   // (Young accounts squeeze the 30-day count into the days since signature, so the count still matches.)
   const span = Math.max(1, Math.min(31, 1 - start))
   // Round 48e (CS Ops): distinct subjects, so the timeline doesn't show the same ticket three times.
-  const order = [...TICKETS].sort(() => r() - 0.5)
+  // Round 72: a fixed shuffle. Sorting by a random comparator gave one ticket two dates in the same browser session.
+  const order = [...TICKETS]
+  for (let i = order.length - 1; i > 0; i--) { const j = Math.floor(r() * (i + 1)); [order[i], order[j]] = [order[j], order[i]] }
+  // Round 72 (CSM judge): no SSO ticket where SSO isn't bought.
+  const noSso = contractFor(a).whitespace.some((w) => w.name === 'SSO / SCIM')
+  const named = (t: string) => (noSso && t === 'SSO login errors' ? 'Login errors' : t)
   for (let i = 0; i < a.tickets30d; i++) {
     const p1 = i < a.openP1
-    const subject = order[i % order.length]
+    const subject = named(order[i % order.length])
     add({ day: -Math.floor(r() * span), kind: 'Ticket', title: p1 ? `P1: ${subject}` : subject, detail: p1 ? 'Open, priority 1' : r() < 0.8 ? 'Solved' : 'Open', tone: p1 ? 'critical' : undefined })
   }
   for (let m = 1; m < 6; m++) {
     const n = Math.round(a.ticketBaseline * (0.6 + r() * 0.8))
-    for (let i = 0; i < n; i++) add({ day: -1 - 30 * m - Math.floor(r() * 30), kind: 'Ticket', title: pick(TICKETS), detail: 'Solved' })
+    for (let i = 0; i < n; i++) add({ day: -1 - 30 * m - Math.floor(r() * 30), kind: 'Ticket', title: named(pick(TICKETS)), detail: 'Solved' })
   }
 
   // Quarterly NPS replies (voc.ts); the latest matches the NPS on the record.
@@ -116,12 +126,16 @@ export function activityFor(a: Account, signals: Signal[]): Activity[] {
 
   for (const s of signals) {
     if (s.accountId !== a.id) continue
-    add({ day: s.createdDay, kind: 'Risk signal', title: `${s.type} raised`, detail: `${s.action} · owner ${s.owner}`, tone: 'warning' })
+    const by = answeredBy(s)
+    if (by) { const name = s.type === 'Detractor' ? respondent(a) ?? a.champion : a.champion; add({ day: by.day, kind: by.kind, who: assignedCsm(a.id), title: by.kind === 'Call' ? `Call with ${name}` : by.kind === 'Email' ? `Email to ${name}` : `Meeting with ${name}`, detail: `${s.type} follow-up` }) }
+    // The survey raises the detractor signal, so both carry the survey's date.
+    const survey = s.type === 'Detractor' ? responsesFor(a).find((v) => Math.abs(v.day - s.createdDay) <= 3) : undefined
+    add({ day: survey?.day ?? s.createdDay, kind: 'Risk signal', title: `${s.type} raised`, detail: `${s.action} · owner ${s.owner}`, tone: 'warning' })
     // Round 66 (two judges): closing a signal today renamed the older "answered" entry. The answer keeps its day; the outcome is today.
     if (s.recordedHere) add({ day: 0, kind: 'Risk signal', title: `${s.type}: ${s.status.toLowerCase()}`, who: a.csm, tone: s.status === 'Lost' ? 'critical' : 'good' })
     if (s.respondedDay !== null && !(s.recordedHere && s.respondedDay === 0)) {
       add({
-        day: s.respondedDay, kind: 'Risk signal', title: `${s.type}: ${s.status === 'Responded' || s.recordedHere ? 'answered' : s.status.toLowerCase()}`, who: s.owner,
+        day: s.respondedDay, kind: 'Risk signal', title: `${s.type}: ${s.status === 'Responded' || s.recordedHere ? 'answered' : s.status.toLowerCase()}`, who: s.owner === a.csm ? assignedCsm(a.id) : s.owner,
         tone: s.recordedHere ? 'neutral' : s.status === 'Lost' ? 'critical' : s.status === 'Saved' || s.status === 'Resolved' ? 'good' : 'neutral',
       })
     }

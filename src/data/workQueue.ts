@@ -29,7 +29,7 @@ export interface WorkItem {
 }
 
 /** `contacted`: accounts with a call, email or meeting the CSM logged in this browser, so no check-in is due. */
-export function buildWorkQueue(book: Account[], signals: Signal[], csmName: string, touchLimit: number, contacted: Set<string> = new Set(), medArr = median(book.map((a) => a.arr)) || 1, _calls: unknown = {}): WorkItem[] {
+export function buildWorkQueue(book: Account[], signals: Signal[], csmName: string, contacted: Set<string> = new Set(), medArr = median(book.map((a) => a.arr)) || 1, _calls: unknown = {}): WorkItem[] {
   const score = (urgency: number, a: Account) => priority(urgency, a, medArr)
   const byId = new Map(book.map((a) => [a.id, a]))
   const items: Omit<WorkItem, 'score'>[] = []
@@ -179,6 +179,7 @@ export function buildWorkQueue(book: Account[], signals: Signal[], csmName: stri
 
     // A held onboarding kickoff counts as contact (CSM judge, onboarding round 3).
     const touch = lastTouchFor(a).days
+    const touchLimit = touchLimitFor(a.coverage) // the account's own tier, also after it moves to another CSM
     if (touch > touchLimit && !contacted.has(a.id)) {
       items.push({
         id: `touch:${a.id}`, accountId: a.id, kind: 'Outreach', title: `Check in: no CSM contact for ${touch} days`,
@@ -300,7 +301,7 @@ export type TeamItem = WorkItem & { owner: string; assignedFrom: string | null }
  *  to the CSM it was handed to; the item then shows in that CSM's queue instead of the account owner's. */
 export function teamQueue(accounts: Account[], signals: Signal[], contacted: Set<string>, reassigned: Record<string, string>, calls: unknown = {}): TeamItem[] {
   return CSMS.flatMap((c) =>
-    buildWorkQueue(accounts.filter((a) => a.csm === c.name && a.stage !== 'Churned'), signals, c.name, touchLimitFor(c.coverage), contacted, teamMedianArr(accounts), calls).map((i) => {
+    buildWorkQueue(accounts.filter((a) => a.csm === c.name && a.stage !== 'Churned'), signals, c.name, contacted, teamMedianArr(accounts), calls).map((i) => {
       const to = reassigned[i.id]
       return { ...i, owner: to ?? c.name, assignedFrom: to && to !== c.name ? c.name : null }
     }),

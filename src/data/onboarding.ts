@@ -7,7 +7,8 @@
 // Everything here is derived from the generated accounts plus a hash of the account id. Nothing draws from the
 // main random stream, so every existing number on the site stays the same. The systems behind it (DocuSign, the
 // CRM, the call recorder, email, calendar booking) are simulated, and every fact carries a source label.
-import { ACCOUNTS, CSMS, HANDOFF_A_ITEMS, SIGNALS, SIGNAL_RULES, dateOf, type Account, type Segment } from './generate.ts'
+import { ACCOUNTS, CSMS, assignedCsm, HANDOFF_A_ITEMS, SIGNALS, SIGNAL_RULES, dateOf, type Account, type Segment } from './generate.ts'
+import { answeredBy } from './playbooks.ts'
 
 // ---------- Targets (change as needed) ----------
 export const TARGETS = {
@@ -62,7 +63,7 @@ export interface Fact { text: string; source: Source }
 export type Confidence = 'High' | 'Medium' | 'Low'
 export interface DraftSection { key: string; title: string; facts: Fact[]; gaps: string[]; confidence: Confidence }
 
-export type PersonRole = 'Champion' | 'Primary user' | 'Controller' | 'AR owner' | 'AP owner'
+export type PersonRole = 'Champion' | 'Admin' | 'Primary user' | 'Controller' | 'AR owner' | 'AP owner'
 export interface Person { role: PersonRole; name: string | null; title: string; confirmed: boolean; source: Source | null }
 
 export type TaskStatus = 'Done' | 'In progress' | 'Not started' | 'Overdue'
@@ -188,6 +189,7 @@ export const RISKS = [
 export const TECH = ['NetSuite', 'Sage Intacct', 'QuickBooks Online', 'Microsoft Dynamics 365', 'SAP Business One']
 export const TITLES: Record<PersonRole, string[]> = {
   Champion: ['VP Finance', 'Director of Finance Operations', 'Head of Accounting'],
+  Admin: ['Systems administrator', 'Business systems manager', 'IT lead'],
   'Primary user': ['Senior AP specialist', 'AR analyst', 'Staff accountant'],
   Controller: ['Controller', 'Assistant controller'],
   'AR owner': ['AR manager', 'Billing lead'],
@@ -203,23 +205,24 @@ export const SEGMENT_RULE: Record<Segment, { rule: string; employees: [number, n
 
 function assignmentFor(a: Account, all: Account[], signedDay: number, expansion: boolean): Assignment {
   const r = SEGMENT_RULE[a.segment]
+  const first = assignedCsm(a.id) // the CSM picked at signature, whoever has the account now
   const employees = r.employees[0] + h(a.id, 'emp', r.employees[1] - r.employees[0])
   const peers = CSMS.filter((c) => c.segment === a.segment).map((c) => c.name)
   // Book size when the deal signed: accounts the CSM held that day.
-  const held = (csm: string) => all.filter((x) => x.csm === csm && x.id !== a.id && x.closeDay < signedDay && (x.churnDay === null || x.churnDay > signedDay)).length
+  const held = (csm: string) => all.filter((x) => assignedCsm(x.id) === csm && x.id !== a.id && x.closeDay < signedDay && (x.churnDay === null || x.churnDay > signedDay)).length
   let books = peers.map((csm) => ({ csm, accounts: held(csm) }))
   if (!expansion) {
     // The rule is "smallest book in the segment"; the synthetic history is nudged so the record agrees with it.
-    const mine = books.find((b) => b.csm === a.csm)!.accounts
-    books = books.map((b) => (b.csm === a.csm ? b : { ...b, accounts: Math.max(b.accounts, mine + 1 + h(a.id, b.csm, 3)) }))
+    const mine = books.find((b) => b.csm === first)!.accounts
+    books = books.map((b) => (b.csm === first ? b : { ...b, accounts: Math.max(b.accounts, mine + 1 + h(a.id, b.csm, 3)) }))
   }
   books.sort((x, y) => x.accounts - y.accounts)
   const why = expansion
-    ? `Existing customer: stays with ${a.csm}, who already owns the account`
+    ? `Existing customer: stays with ${first}, who already owns the account`
     : peers.length === 1
-      ? `${a.csm} is the only CSM for ${a.segment} (scaled coverage)`
-      : `${a.csm} had the smallest ${a.segment} book when the deal signed: ${books.map((b) => `${b.csm.split(' ')[0]} ${b.accounts}`).join(', ')}`
-  return { segment: a.segment, rule: r.rule, employees, books, why }
+      ? `${first} is the only CSM for ${a.segment} (scaled coverage)`
+      : `${first} had the smallest ${a.segment} book when the deal signed: ${books.map((b) => `${b.csm.split(' ')[0]} ${b.accounts}`).join(', ')}`
+  return { segment: a.segment, rule: r.rule, employees, books, why: first === a.csm ? why : `${why}. Moved to ${a.csm} since` }
 }
 
 // ---------- Handoff draft (the implementation plan template) ----------
@@ -264,7 +267,7 @@ function draftFor(a: Account, signedDay: number, services: string[], expansion: 
   }
   out.push(sec('tech', 'Technical requirements', has(5) ? [
     { text: `ERP: ${pickH(id, 'erp', TECH)}; two-way sync for ${services.join(' and ')}`, source: crm(demo) },
-    ...(h(id, 't2', 2) ? [{ text: 'SSO through Okta; IT security questionnaire requested', source: email(pricing) }] : []),
+    ...(h(id, 't2', 2) ? [{ text: 'IT security questionnaire requested', source: email(pricing) }] : []),
   ] : [], 'Not found: ERP and integrations not captured'))
   out.push({ key: 'contract', title: 'Contract details', facts: [
     { text: `${services.join(', ')} · ${a.termMonths}-month term · ${a.seats} seats`, source: { kind: 'Contract', day: signedDay } },
@@ -290,6 +293,7 @@ function peopleFor(a: Account, signedDay: number, kickoffHeld: boolean, expansio
   // The first primary user works in the area of the first service sold (CSM judge, round 46: an AP deal had an AR analyst).
   const lead = SERVICE_OWNER[services[0] as Service]
   out[1] = { ...out[1], title: lead === 'AP owner' ? 'Senior AP specialist' : lead === 'AR owner' ? 'AR analyst' : 'Staff accountant' }
+  if (!expansion) out.push(p('Admin', a.admin, true, src('Gong call', 12)))
   // The controller always joins a new-customer kickoff; AR and AP owners only when their area was sold.
   if (!expansion || roles.has('Controller')) out.push(p('Controller', fresh('ctl'), confirmedAfterKickoff('ctlc'), src('Email', 4)))
   if (roles.has('AR owner')) out.push(p('AR owner', arKnown ? fresh('ar') : null, arKnown && confirmedAfterKickoff('arc'), arKnown ? src('Email', 3) : null))
@@ -477,17 +481,18 @@ function recordFor(a: Account, all: Account[], expansion: boolean): OnboardingRe
 export const isExpansionDeal = (a: Account) =>
   a.stage !== 'Churned' && a.stage !== 'Onboarding' && a.stage !== 'Contract signed' && a.arrHistory[24] > a.arrHistory[23]
 
-const cache = new WeakMap<Account, OnboardingRecord>()
+const cache = new WeakMap<Account, { csm: string; r: OnboardingRecord }>()
 /** Every account in onboarding (new customers not yet live) plus this month's expansion deals.
  *  `all` is the whole book, used for the CSM book sizes at assignment. */
 export function onboardingRecords(accounts: Account[], all: Account[] = ACCOUNTS): OnboardingRecord[] {
   return accounts
     .filter((a) => a.stage === 'Contract signed' || a.stage === 'Onboarding' || isExpansionDeal(a))
     .map((a) => {
-      let r = cache.get(a)
+      const hit = cache.get(a)
+      let r = hit?.csm === a.csm ? hit.r : undefined // the record names the CSM, so a move rebuilds it
       if (!r) {
         r = recordFor(a, all, isExpansionDeal(a))
-        cache.set(a, r)
+        cache.set(a, { csm: a.csm, r })
       }
       return r
     })
@@ -521,6 +526,9 @@ export function goLiveRisk(r: OnboardingRecord, goLiveDay: number = r.goLive.pla
 export function lastTouchFor(a: Account): { days: number; via: string | null } {
   const r = onboardingRecords([a])[0]
   const k = r?.steps.find((x) => x.key === 'kickoff')?.doneDay ?? null
+  const answers = SIGNALS.filter((s) => s.accountId === a.id).map((s) => ({ s, by: answeredBy(s) })).filter((x) => x.by).sort((x, y) => y.by!.day - x.by!.day)
+  const last = answers[0]
+  if (last && -last.by!.day < Math.min(a.lastTouchDays, k === null ? Infinity : -k)) return { days: -last.by!.day, via: `${last.s.type.toLowerCase()} follow-up` }
   return k !== null && -k < a.lastTouchDays ? { days: -k, via: r!.dealType === 'Expansion' ? `add-on kickoff (${r!.services[0]})` : 'kickoff' } : { days: a.lastTouchDays, via: null }
 }
 

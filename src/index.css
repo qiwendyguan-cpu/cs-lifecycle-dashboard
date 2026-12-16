@@ -260,7 +260,7 @@ button.row:hover { background: var(--hover); }
 .checklist { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 4px 16px; font-size: 13px; }
 .checklist li { display: flex; gap: 6px; align-items: baseline; }
 .check-yes { color: var(--good-text); }
-.check-no { color: var(--critical-text); }
+.check-no { color: var(--warning-text); }
 
 @media (max-width: 640px) {
   .app { padding: 16px 14px 40px; }
@@ -1073,3 +1073,83 @@ td.nowrap { white-space: nowrap; }
 @media (max-width: 600px) { .queue .queue-actions select { min-height: 36px; } }
 .open-item { text-align: left; }
 @media (max-width: 600px) { td.note-col .nowrap { white-space: normal; } }
+
+/* ---- Round 67 (user): Prepare QBR is the panel's main action, so it is solid and as tall as the buttons beside it. ---- */
+.drawer-head .drawer-qbr { min-height: 36px; padding: 6px 14px; font-size: 14px; font-weight: 600; }
+@media (max-width: 600px) {
+  .drawer-head .drawer-qbr { padding: 6px 12px; font-size: 13px; }
+  .drawer-head #drawer-title { padding-right: 120px; }
+}
+/* Solid buttons are light blue in dark mode, where white text is too faint. */
+@media (prefers-color-scheme: dark) { .btn.btn-primary, .btn.btn-primary:hover { color: #0B1220; } }
+.btn.qbr-early { border-color: var(--primary); color: var(--accent-text); }
+
+/* ---- Round 68 (user): the CSM in a pop-in's header is a dropdown ---- */
+.csm-pick { display: flex; flex-wrap: wrap; align-items: center; gap: 2px 10px; margin-top: 4px; font-size: 13px; color: var(--text-2); }
+.csm-pick .select { color: var(--text); margin-left: 2px; }
+
+/* ---- Round 69 (user): move a whole book ---- */
+.book-move { display: flex; flex-wrap: wrap; gap: 12px; }
+.book-move .select-label { flex: 1 1 100%; max-width: 380px; min-width: 0; }
+.book-move .select { width: 100%; font-size: 14px; color: var(--text); }
+.book-move .select:disabled { opacity: 0.5; cursor: not-allowed; }
+
+/* ---------- round 70: pop-ins ---------- */
+.panel-jump { display: flex; flex-wrap: wrap; gap: 0 14px; padding: 4px 20px; border-bottom: 0.5px solid var(--border); flex: none; }
+.panel-jump .link-btn { min-height: 28px; font-size: 13px; white-space: nowrap; }
+.panel-jump .link-btn[aria-current] { color: var(--text); font-weight: 600; }
+.drawer-full .panel-jump { padding-left: max(20px, calc((100% - 880px) / 2)); padding-right: max(20px, calc((100% - 880px) / 2)); }
+.why-list { list-style: none; margin: 6px 0 0; padding: 0; display: grid; gap: 4px; }
+.why-list li { display: grid; grid-template-columns: minmax(0, 200px) 40px 1fr; gap: 8px; }
+.why-list .num { text-align: right; }
+.drawer [data-nav]:focus { outline: none; }
+.panel-jump .select { display: none; }
+@media (max-width: 600px) { .panel-jump { padding: 6px 14px; } .panel-jump .link-btn { display: none; } .panel-jump .select { display: block; width: 100%; } .why-list li { grid-template-columns: minmax(0, 1fr) 36px 1fr; } }
+
+/* ---------- round 71: pop-ins ---------- */
+.drawer-pills { display: flex; gap: 6px; margin-top: 8px; flex-wrap: wrap; align-items: center; }
+.drawer-small .drawer-head .card-sub, .drawer-small .drawer-head .csm-pick, .drawer-small .drawer-pills > :not(:first-child) { display: none !important; }
+.drawer-small .drawer-head .card-sub.drawer-list-sub { display: block !important; }
+.drawer-small .drawer-pills { margin-top: 4px; }
+.book-sure { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+.book-sure span { flex: 1 1 100%; }
+.note-row .select { max-width: 150px; }
+/* The pop-in itself scrolls, not the table inside it: Back can then return to the same row. */
+.drawer-body > * { flex-shrink: 0; }
+/* Phones: the note gets its own line; the pickers sit above it. */
+@media (max-width: 600px) {
+  .note-row { flex-wrap: wrap; }
+  .note-row .select { flex: 1 1 40%; max-width: none; }
+  .note-row .input { flex: 1 1 60%; min-width: 0; }
+}
+
+/* ---------- round 73: the top of the account panel (user, 2026-12-15) ---------- */
+.acct-facts { flex: 1 1 100%; display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 10px 16px; margin-top: 6px; padding-top: 10px; border-top: 0.5px solid var(--border); }
+.acct-facts dl, .acct-facts dd { margin: 0; min-width: 0; }
+.acct-facts dt { font-size: 12px; color: var(--text-2); }
+.acct-facts dd { font-size: 15px; font-weight: 600; }
+.acct-facts dd.muted { font-weight: 400; }
+.acct-facts dd.fact-sub, .acct-facts .edit-meta { font-size: 12px; font-weight: 400; color: var(--text-2); }
+.acct-facts dd.fact-sub.warn-text { color: var(--warning-text); }
+.acct-facts .edit-value { font-weight: inherit; }
+/* The reason sits under the call it explains, in smaller text. */
+.acct-facts .editable + .editable:not(.editing) dt { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); }
+.acct-facts .editable + .editable dd { font-size: 12px; font-weight: 400; }
+.acct-facts dl:has(.editing) { grid-column: 1 / -1; }
+.needs ul { list-style: none; margin: 0; padding: 0; }
+.needs li { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 10px 0; border-bottom: 0.5px solid var(--border); }
+.needs li > div { min-width: 0; }
+.needs li .btn { flex: none; }
+.needs p { margin: 0; }
+.needs .kv { margin: 8px 0 0; grid-template-columns: 1fr; }
+.edit-value.add-step { color: var(--accent-text); }
+.kv.kv-fields { margin: 0 0 12px; }
+.drawer .drawer-body > .opened-from + .section { border-top: 0; padding-top: 0; margin-top: 0; }
+/* Scrolled: one compact line of facts. */
+.drawer-small .drawer-head:has(.acct-facts) .drawer-pills { display: none; }
+.drawer-small .acct-facts { margin-top: 0; padding-top: 6px; }
+.drawer-small .acct-facts .fact-sub, .drawer-small .acct-facts .editable:not(.editing) .edit-meta, .drawer-small .acct-facts .editable + .editable:not(.editing) { display: none; }
+@media (max-width: 600px) { .acct-facts { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px 12px; } }
+.drawer .kv.kv-facts, .drawer:not(.drawer-full) .kv.kv-facts { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+/* One Undo for the call and its reason: undoing the call clears both. */
+.acct-facts .editable + .editable .edit-meta { display: none; }

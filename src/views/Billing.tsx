@@ -53,7 +53,7 @@ export function BillingView() {
   // Round 64 (UX judge): the same landing as from Today's work.
   const lateSignal = (x: Invoice) => SIGNALS.find((s) => s.accountId === x.account.id && s.type === 'Late payment' && (s.status === 'Open' || s.status === 'Responded'))?.id
   const invCtx = (x: Invoice) => `Overdue invoice ${x.number} · ${fmtMoney(x.amount)} · ${x.daysPastDue} days late · ${x.stage} (Finance: ${x.owner})`
-  const list = (title: string, xs: Invoice[]) => openList({ title, keepOrder: true, accounts: xs.map((x) => x.account), note: (a) => { const x = xs.find((i) => i.account === a)!; return `${x.number} · ${fmtMoney(x.amount)} · ${x.daysPastDue} days late · ${x.stage}${xs === atRenewal && a.renewalDay! > M.RENEWAL_WINDOW ? ` · here for its notice deadline ${fmtRelDays(M.noticeDayOf(a)!)}` : ''}` } })
+  const list = (title: string, xs: Invoice[]) => openList({ total: `${fmtMoney(xs.reduce((t, x) => t + x.amount, 0))} in invoices`, noteLabel: 'Invoice', title, subtitle: 'Highest collection level first, then largest', keepOrder: true, accounts: xs.map((x) => x.account), note: (a) => { const x = xs.find((i) => i.account === a)!; return `${x.number} · ${fmtMoney(x.amount)} · ${x.daysPastDue} days late · ${x.stage}${xs === atRenewal && a.renewalDay! > M.RENEWAL_WINDOW ? ` · here for its notice deadline ${fmtRelDays(M.noticeDayOf(a)!)}` : ''}` } })
   const shown = level === null ? inv : inv.filter((x) => levelOf(x).n === level)
   const [sort, setSort] = useState<SortKey>('csm')
   const sorted = [...shown].sort(SORTS[sort])

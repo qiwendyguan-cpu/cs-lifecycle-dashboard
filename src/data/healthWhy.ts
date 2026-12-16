@@ -28,7 +28,8 @@ export function whyHealthMoved(a: Account): PartMove[] {
   const pull = parts.map((p) => {
     const v = a.healthParts[p]
     const w = (d < 0 ? 100 - v : v) ** 2 * (0.4 + r())
-    return p === 'promises' && a.promises.length === 0 ? 0 : w
+    // Round 74 (CS Ops judge): promises can only move the score if one fell due in these 4 weeks.
+    return p === 'promises' && !a.promises.some((x) => x.dueDay >= -28 && x.dueDay <= 0) ? 0 : w
   })
   // Share the change out by pull, but no part may move more than MAX_PART points in 4 weeks or past 0–100;
   // what a capped part can't take goes to the others (water-filling), so the parts still add up.
@@ -36,7 +37,7 @@ export function whyHealthMoved(a: Account): PartMove[] {
   const cap = parts.map((p) => a.healthWeights[p] * Math.min(MAX_PART, d < 0 ? 100 - a.healthParts[p] : a.healthParts[p]))
   const effect = parts.map(() => 0)
   let left = Math.abs(d)
-  let open = parts.map((_, i) => i).filter((i) => cap[i] > 0)
+  let open = parts.map((_, i) => i).filter((i) => cap[i] > 0 && pull[i] > 0)
   while (left > 0.01 && open.length) {
     const tot = open.reduce((s, i) => s + pull[i], 0) || 1
     let used = 0

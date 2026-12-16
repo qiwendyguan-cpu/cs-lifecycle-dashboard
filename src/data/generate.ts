@@ -369,7 +369,7 @@ const PROMISES = [
   'Pricing locked for 2 renewals',
   'Analytics dashboard for leadership in month 1',
 ]
-const CHURN_REASONS = ['Low adoption', 'Champion left', 'Budget cuts', 'Moved to competitor', 'Acquired or merged', 'Product gaps', 'Implementation never finished']
+const CHURN_REASONS = ['Low adoption', 'Champion left', 'Budget cuts', 'Moved to competitor', 'Acquired or merged', 'Product gaps', 'Never fully adopted']
 
 // ---------- Segment settings ----------
 interface SegmentConfig {
@@ -586,7 +586,7 @@ function generate(): { accounts: Account[]; signals: Signal[] } {
               arr = 0
               churnDay = monthStartDay(m)
               churnReason =
-                !aComplete && chance(0.35) ? 'Implementation never finished' : qEff < -0.8 ? pick(['Low adoption', 'Champion left', 'Product gaps', 'Moved to competitor']) : pick(CHURN_REASONS)
+                !aComplete && chance(0.35) ? 'Never fully adopted' : qEff < -0.8 ? pick(['Low adoption', 'Champion left', 'Product gaps', 'Moved to competitor']) : pick(CHURN_REASONS)
             } else if (r < pChurn + pDown) {
               outcome = 'Downsold'
               arr = round500(arr * between(0.65, 0.88))
@@ -928,6 +928,8 @@ export function livePromiseDue(a: Account): number | null {
   return xs.length ? Math.min(...xs) : null
 }
 /** The missed checkpoint still worth catching up: none once a later one (closer to renewal) is done. */
+/** Missed, but a later one was done since: nothing left to do (round 74, CS Ops judge). */
+export const passedCheckpoint = (a: Account, c: Checkpoint) => c.status === 'Missed' && a.checkpoints.some((d) => d.t < c.t && (d.status === 'Done' || d.status === 'Done late'))
 export function outstandingCheckpoint(a: Account): Checkpoint | undefined {
   return a.checkpoints.find((c) => c.status === 'Missed' && !a.checkpoints.some((d) => d.t < c.t && (d.status === 'Done' || d.status === 'Done late')))
 }
@@ -990,6 +992,17 @@ for (const a of ACCOUNTS) {
 // so every count (tiles, Team table, Risk signals, the queue) sees the same open follow-ups.
 // A signal raised for an earlier survey does not cover a newer detractor answer (CS Ops judge, round 21);
 // the Health page's NPS card matches a follow-up to its response the same way (created at most 3 days before).
+// Round 72 (CS Ops judge): one reply raised two signals on two accounts. An answered detractor signal with no reply of its
+// own belongs to the latest one, so it takes that reply's date and no second signal is raised.
+for (const s of generated.signals) {
+  if (s.type !== 'Detractor' || (s.status !== 'Open' && s.status !== 'Responded')) continue
+  const replies = responsesFor(generated.accounts.find((a) => a.id === s.accountId)!)
+  const r = replies.at(-1)
+  if (!r || r.band !== 'Detractor' || s.createdDay >= r.day - 3 || replies.some((x) => Math.abs(x.day - s.createdDay) <= 3)) continue
+  const by = r.day - s.createdDay
+  s.createdDay += by; s.dueDay += by
+  if (s.respondedDay !== null) s.respondedDay = Math.min(0, s.respondedDay + by)
+}
 const untriaged: Signal[] = generated.accounts
   .filter((a) => a.stage !== 'Churned')
   .flatMap((a) => {
@@ -999,3 +1012,19 @@ const untriaged: Signal[] = generated.accounts
     return [{ id: `det-${a.id}`, accountId: a.id, type: 'Detractor' as const, owner: a.csm, action: 'Detractor follow-up', createdDay: r.day, dueDay: r.day + 3, respondedDay: null, status: 'Open' as const }]
   })
 export const SIGNALS: Signal[] = [...generated.signals, ...untriaged]
+
+/** Accounts moved to another CSM in this browser (user, 2026-12-15): account id → CSM. The account's open signals move too. */
+export const CSM_KEY = 'csm-moves'
+export type CsmMoves = Record<string, string>
+const firstCsm = new Map(ACCOUNTS.map((a) => [a.id, a.csm]))
+/** The CSM before any move made here: who ran the past meetings and took the handoff. */
+export const assignedCsm = (id: string) => firstCsm.get(id)!
+export function applyCsm(a: Account, to: string) {
+  for (const s of SIGNALS) if (s.accountId === a.id && s.owner === a.csm && (s.status === 'Open' || s.status === 'Responded')) s.owner = to
+  a.csm = to
+  if (a.handoffA.acceptedDay === null) a.handoffA.receiver = to // a handoff not accepted yet goes to the new CSM
+}
+for (const [id, to] of Object.entries(readLocal<CsmMoves>(CSM_KEY, {}))) {
+  const a = ACCOUNTS.find((x) => x.id === id)
+  if (a && CSMS.some((c) => c.name === to)) applyCsm(a, to)
+}

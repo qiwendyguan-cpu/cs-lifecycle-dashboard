@@ -2,10 +2,10 @@
 // whether people act on them in time, and which actions actually save accounts.
 import { useState } from 'react'
 import { npsSnippet } from '../data/voc.ts'
-import { livePromiseDue, SIGNAL_RULES, type Signal, type SignalType } from '../data/generate.ts'
+import { livePromiseDue, SIGNAL_RULES, type Account, type Signal, type SignalType } from '../data/generate.ts'
 import * as M from '../data/metrics.ts'
 import { ACCOUNT_BY_ID, useAppState } from '../state.tsx'
-import { fmtLate, fmtMoney, fmtPct, fmtRelDays, plural, signalDeadline } from '../format.ts'
+import { fmtDate, fmtLate, fmtMoney, fmtPct, fmtRelDays, plural, signalDeadline } from '../format.ts'
 import { BarList, Card, MiniBar, Pill, Segmented, Select, SimpleTable, Tile } from '../components/ui.tsx'
 import { SIGNAL_TRIGGER, sortForAttention } from '../components/signals.tsx'
 import { accountRows, useWorkItems } from '../components/WorkQueue.tsx'
@@ -35,7 +35,7 @@ export function SignalsView({ manager = false }: { manager?: boolean }) {
           value={stats.open}
           danger={filters.persona === 'csm' && overdue.length > 0}
           foot={filters.persona === 'csm' ? `${overdue.length} past deadline · on ${plural(new Set(open.map((s) => s.accountId)).size, 'account')}` : `On ${plural(new Set(open.map((s) => s.accountId)).size, 'account')} · ${signals.filter((s) => s.status === 'Responded').length} more under way (answered)`}
-          onClick={() => openList({ title: 'Unanswered signals', subtitle: `${open.length} signals on ${plural(accountsOf(open).length, 'account')}, largest ARR first`, accounts: accountsOf(open), note: (a) => noteFor(a.id, open) })}
+          onClick={() => openList({ noteLabel: 'Signals', title: 'Unanswered signals', total: plural(open.length, 'signal'), subtitle: 'Largest ARR first', accounts: accountsOf(open), note: (a) => noteFor(a.id, open) })}
         />
         {/* Round 44 (usability judge): total first, then the subset past deadline. */}
         {/* Round 31 (front-line judge): in My book the overdue and unanswered tiles were often the same number; one tile there. */}
@@ -44,7 +44,7 @@ export function SignalsView({ manager = false }: { manager?: boolean }) {
           value={overdue.length}
           danger={overdue.length > 0}
           foot={`${plural(overdueAccts.length, 'account')} · ${fmtMoney(M.totalArr(overdueAccts))} ARR`}
-          onClick={() => openList({ title: 'Signals past deadline', subtitle: 'Past the response deadline with no answer', accounts: overdueAccts, note: (a) => noteFor(a.id, overdue) })}
+          onClick={() => openList({ noteLabel: 'Signals', title: 'Signals past deadline', total: plural(overdue.length, 'signal'), subtitle: 'Past the response deadline with no answer', accounts: overdueAccts, note: (a) => noteFor(a.id, overdue) })}
         />}
         <Tile
           label="Answered on time"
@@ -52,7 +52,7 @@ export function SignalsView({ manager = false }: { manager?: boolean }) {
           foot={`Signals raised in the last ${p} days`}
           onClick={() => {
             const late = windowed.filter((s) => (s.respondedDay !== null && s.respondedDay > s.dueDay) || (s.respondedDay === null && s.dueDay < 0))
-            openList({ title: 'Answered late or not yet', subtitle: `Signals raised in the last ${p} days that missed their deadline`, accounts: accountsOf(late), note: (a) => noteFor(a.id, late) })
+            openList({ noteLabel: 'Missed deadline', title: 'Answered late or not yet', subtitle: `${fmtPct(winStats.onTime)} of signals raised in the last ${p} days were answered on time. These ${late.length} were not, on ${plural(accountsOf(late).length, 'account')}`, accounts: accountsOf(late), note: (a) => late.filter((s) => s.accountId === a.id).map((s) => { const d = Math.max(1, Math.round((s.respondedDay ?? 0) - s.dueDay)); return `${s.type}: ${s.respondedDay === null ? `unanswered, ${plural(d, 'day')} late` : `answered ${plural(d, 'day')} late`}` }).join(' · ') })
           }}
         />
         <Tile
@@ -60,8 +60,9 @@ export function SignalsView({ manager = false }: { manager?: boolean }) {
           value={fmtPct(stats.saveRate)}
           foot="Save actions closed in 12 months"
           onClick={() => {
+            const pressing = (a: Account) => a.stage !== 'Churned' && (M.isAtRisk(a) || (a.renewalDay !== null && a.renewalDay <= 120))
             const closed = signals.filter((s) => s.status === 'Saved' || s.status === 'Lost')
-            openList({ title: 'Save actions closed', subtitle: 'Saved or lost, last 12 months', accounts: accountsOf(closed), note: (a) => closed.filter((s) => s.accountId === a.id).map((s) => `${s.type}: ${s.status}`).join('; ') })
+            openList({ noteLabel: 'Outcome', title: 'Save actions closed', subtitle: `${closed.filter((s) => s.status === 'Saved').length} saved, ${closed.filter((s) => s.status === 'Lost').length} lost in 12 months. Lost is the outcome recorded when the playbook closed; the account can still be a customer. Lost first, then accounts at risk or renewing within 120 days`, keepOrder: true, accounts: accountsOf(closed).sort((x, y) => Number(closed.some((s) => s.accountId === y.id && s.status === 'Lost')) - Number(closed.some((s) => s.accountId === x.id && s.status === 'Lost')) || Number(pressing(y)) - Number(pressing(x)) || y.arr - x.arr), note: (a) => closed.filter((s) => s.accountId === a.id).map((s) => `${s.type}: ${s.status.toLowerCase()}, raised ${fmtDate(s.createdDay)}`).join('; ') })
           }}
         />
       </div>
@@ -96,7 +97,7 @@ export function SignalsView({ manager = false }: { manager?: boolean }) {
 
 const accountsOf = (xs: Signal[]) => [...new Set(xs.map((s) => s.accountId))].map((id) => ACCOUNT_BY_ID.get(id)!)
 const noteFor = (id: string, xs: Signal[]) =>
-  xs.filter((s) => s.accountId === id).map((s) => `${s.type} (${signalDeadline(s).text.toLowerCase()})`).join('; ')
+  xs.filter((s) => s.accountId === id).map((s) => { const due = s.type === 'CTA' ? livePromiseDue(ACCOUNT_BY_ID.get(id)!) : null; return `${s.type} (${signalDeadline(s).text.toLowerCase()}${due !== null ? `, promise ${fmtLate(due)}` : s.type === 'CTA' ? ', promise over a year late' : ''})` }).join('; ')
 
 function Feed({ manager = false }: { manager?: boolean }) {
   const { signals, filters, openAccount } = useAppState()
@@ -206,7 +207,7 @@ function SaveRateCard() {
   return (
     <Card
       title="Save rate by playbook"
-      sub="Closed save actions in the last 12 months: share where the account was still active and healthy 60 days later"
+      sub="Closed save actions in the last 12 months: share recorded as saved when the playbook closed"
       table={{ head: ['Playbook', 'Closed', 'Saved'], rows: rows.map((r) => [r.action, r.closed, fmtPct(r.rate)]) }}
     >
       {rows.length ? (
@@ -372,7 +373,7 @@ function SignalBoard() {
               <h3 className="sb-title">By CSM</h3>
               <div className="small muted sb-note">ARR: the accounts with these signals. Click a CSM to list them.</div>
               <div>{byCsm.map((r) => (
-                <button key={r.csm} type="button" className="sb-row" onClick={() => openList({ title: `${r.csm}: signals ${viewLabel}`, subtitle: `${plural(r.n, 'signal')} on ${plural(r.accounts.length, 'account')}`, accounts: r.accounts, note: (a) => noteFor(a.id, r.xs) })}>
+                <button key={r.csm} type="button" className="sb-row" onClick={() => openList({ noteLabel: 'Signals', title: `${r.csm}: signals ${viewLabel}`, subtitle: `${plural(r.n, 'signal')} on ${plural(r.accounts.length, 'account')}`, accounts: r.accounts, note: (a) => noteFor(a.id, r.xs) })}>
                   <span className="sb-label">{r.csm}<span className="muted"> · {fmtMoney(r.arr)}</span></span>
                   {bar(r.n, r.late, csmMax)}
                   <span className="num sb-n">{r.n}{r.late > 0 && r.late < r.n ? <span className="muted small"> · {r.late} late</span> : null}</span>

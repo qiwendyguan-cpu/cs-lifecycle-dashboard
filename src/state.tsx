@@ -3,7 +3,7 @@
 // &account=<id> (UX judge, round 20), so a link opens on that account; lists and other panels stay in memory.
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { applyEdits, EDITS_KEY, type EditStore } from './data/edits.ts'
-import { PROMISES_KEY, type PromiseMarks } from './data/generate.ts'
+import { CSM_KEY, PROMISES_KEY, type CsmMoves, type PromiseMarks } from './data/generate.ts'
 import { ACCOUNTS, CHECKPOINTS_KEY, SIGNALS, CSMS, type Account, type Segment, type Region, type Signal } from './data/generate.ts'
 import { withPlay } from './data/playbooks.ts'
 import { useLocalState } from './localState.ts'
@@ -104,10 +104,10 @@ function replaceHash(tab: TabId, f: Filters, account: string | null) {
 }
 
 export type DrawerView =
-  | { kind: 'list'; title: string; subtitle?: string; accounts: Account[]; note?: (a: Account) => ReactNode; keepOrder?: boolean /* show in the order given, not by ARR */; arrOf?: (a: Account) => number /* ARR lost, for churned accounts whose ARR is now 0 */; story?: { title: string; lines: string[] } /* what moved the number, above the list */ }
+  | { kind: 'list'; title: string; subtitle?: string; accounts: Account[]; note?: (a: Account) => ReactNode; total?: string /* header total when the number clicked is not ARR, e.g. pipeline or money overdue */; noteLabel?: string /* what the last column holds (round 70) */; keepOrder?: boolean /* show in the order given, not by ARR */; arrOf?: (a: Account) => number /* ARR lost, for churned accounts whose ARR is now 0 */; story?: { title: string; lines: string[] } /* what moved the number, above the list */ }
   | { kind: 'account'; id: string; context?: string /* why it was opened, e.g. the invoice row it came from */; focus?: string /* a signal id to scroll to */ }
   /** Any other panel (a handoff, QBR prep, a feature request): its own step in Back history. */
-  | { kind: 'view'; title: string; subtitle?: string; wide?: boolean; body: () => ReactNode; context?: string; focus?: string }
+  | { kind: 'view'; title: string; subtitle?: string; wide?: boolean; jump?: [string, string][] /* section key and label: jump links under the header */; status?: () => ReactNode /* one status line under the CSM */; accountId?: string /* the header ends with this account's CSM dropdown */; body: () => ReactNode; context?: string; focus?: string }
 
 interface Ctx {
   tab: TabId
@@ -130,9 +130,9 @@ interface Ctx {
 const StateContext = createContext<Ctx | null>(null)
 
 /** A link that names an account: the page without the panel first, then the panel, so Back closes it. */
-function linkEntries(h: ReturnType<typeof readHash>) {
+function linkEntries(h: ReturnType<typeof readHash>, k: string) {
   window.history.replaceState({ d: 0 }, '', hashFor(h.tab, h.filters))
-  window.history.pushState({ d: 1 }, '', hashFor(h.tab, h.filters, h.account))
+  window.history.pushState({ d: 1, k }, '', hashFor(h.tab, h.filters, h.account))
 }
 
 export function StateProvider({ children }: { children: ReactNode }) {
@@ -157,9 +157,13 @@ export function StateProvider({ children }: { children: ReactNode }) {
     setDrawer(next)
   }
   const openFromLink = (h: ReturnType<typeof readHash>) => {
-    linkEntries(h)
+    // Round 67 (UX judge): keyed like any other panel, so Back to it returns the same panel, scrolled where it was.
+    const k = `link-${Date.now().toString(36)}${Math.random().toString(36).slice(2, 7)}`
+    const chain: DrawerView[] = [{ kind: 'account', id: h.account! }]
+    chains.current.set(k, chain)
+    linkEntries(h, k)
     depth.current = 1
-    show([{ kind: 'account', id: h.account! }])
+    show(chain)
   }
   useEffect(() => {
     filtersRef.current = filters
@@ -172,7 +176,11 @@ export function StateProvider({ children }: { children: ReactNode }) {
     if (initial.account && d && d > 0) {
       // Reload with an account panel open: show it again at the same history step.
       depth.current = d
-      show([{ kind: 'account', id: initial.account }])
+      const chain: DrawerView[] = [{ kind: 'account', id: initial.account }]
+      const k = window.history.state?.k ?? `reload-${Date.now().toString(36)}`
+      chains.current.set(k, chain)
+      window.history.replaceState({ ...window.history.state, k }, '')
+      show(chain)
     } else if (initial.account) openFromLink(initial)
     else if (d === undefined) window.history.replaceState({ d: 0 }, '', window.location.hash || '#/overview')
   }, [initial])
@@ -282,6 +290,7 @@ export function StateProvider({ children }: { children: ReactNode }) {
   const [edits] = useLocalState<EditStore>(EDITS_KEY, {})
   const [checkpoints] = useLocalState<Record<string, number[]>>(CHECKPOINTS_KEY, {}) // a checkpoint marked done updates every list
   const [promises] = useLocalState<PromiseMarks>(PROMISES_KEY, {})
+  const [csmMoves] = useLocalState<CsmMoves>(CSM_KEY, {}) // an account passed to another CSM changes books
   const accounts = useMemo(
     () =>
       ACCOUNTS.filter(
@@ -291,7 +300,7 @@ export function StateProvider({ children }: { children: ReactNode }) {
           (filters.csm === 'All' || a.csm === filters.csm),
       ).map((a) => applyEdits(a, edits[a.id])),
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [filters.segment, filters.region, filters.csm, edits, checkpoints, promises],
+    [filters.segment, filters.region, filters.csm, edits, checkpoints, promises, csmMoves],
   )
   // An outcome recorded in this browser (Saved, Lost, Resolved) closes the signal everywhere: feed, tiles,
   // counts and the work queue all read this one list.
